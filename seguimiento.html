@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex,nofollow" />
+  <meta name="theme-color" content="#111613" />
+  <title>Tu pedido — 3dproject.ve</title>
+  <!-- Página pública del cliente. Debe subirse en la MISMA carpeta que index.html.
+       El cliente la abre con el enlace que le llega por WhatsApp; no pide usuario ni contraseña.
+       Aquí revisa y aprueba su cotización, ve cómo pagar, reporta su pago y sigue las etapas del pedido. -->
+  <style>
+    :root{--bg:#111613;--surface:#1a211d;--field:#131915;--border:#2b352f;--text:#eef2ee;--text2:#a3ada6;--text3:#6f7a73;--green:#6fcf9f;--green-solid:#2e6b50;--amber:#e0b25a;--neg:#e58577;}
+    @media(prefers-color-scheme:light){:root{--bg:#f6f1e7;--surface:#fffdf8;--field:#fff;--border:#e2dacb;--text:#212522;--text2:#6e716a;--text3:#a09c90;--green:#1f4d3a;--green-solid:#1f4d3a;--amber:#a8741a;--neg:#b3402f;}}
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{background:var(--bg);color:var(--text);font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100dvh;display:flex;justify-content:center;padding:24px 16px calc(32px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased;}
+    main{width:100%;max-width:460px;}
+    .brand{font-size:20px;font-weight:800;letter-spacing:-.3px;color:var(--green);margin-bottom:2px;}
+    .tag{font-size:12.5px;color:var(--text3);margin-bottom:22px;}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px 18px;margin-bottom:14px;}
+    .num{font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--text3);text-transform:uppercase;}
+    h1{font-size:22px;line-height:1.25;margin:6px 0 4px;text-wrap:balance;}
+    h2{font-size:16px;margin-bottom:8px;}
+    .sub{font-size:14px;color:var(--text2);line-height:1.5;}
+    .items{list-style:none;margin-top:14px;border-top:1px solid var(--border);padding-top:12px;}
+    .items li{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:3px 0;color:var(--text2);}
+    .items li span:first-child{color:var(--text);overflow-wrap:anywhere;}
+    .total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);}
+    .total span{font-size:13px;color:var(--text2);}
+    .total strong{font-size:24px;font-variant-numeric:tabular-nums;}
+    .small{font-size:12.5px;color:var(--text3);line-height:1.5;margin-top:6px;}
+    .steps{list-style:none;position:relative;}
+    .step{position:relative;padding:0 0 22px 38px;}
+    .step:last-child{padding-bottom:0;}
+    .step::before{content:"";position:absolute;left:11px;top:24px;bottom:0;width:2px;background:var(--border);}
+    .step:last-child::before{display:none;}
+    .step.done::before{background:var(--green-solid);}
+    .dot{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;border:2px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:transparent;}
+    .step.done .dot{background:var(--green-solid);border-color:var(--green-solid);color:#fff;}
+    .step.now .dot{border-color:var(--amber);background:var(--amber);animation:pulse 1.8s ease-out infinite;}
+    @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(224,178,90,.55);}100%{box-shadow:0 0 0 12px rgba(224,178,90,0);}}
+    @media(prefers-reduced-motion:reduce){.step.now .dot{animation:none;}}
+    .step-t{font-size:15.5px;font-weight:700;color:var(--text3);line-height:24px;}
+    .step.done .step-t,.step.now .step-t{color:var(--text);}
+    .step-d{font-size:13px;color:var(--text2);line-height:1.45;margin-top:2px;}
+    .step-w{font-size:12px;color:var(--text3);margin-top:3px;font-variant-numeric:tabular-nums;}
+    .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:var(--green-solid);color:#fff;border:none;text-decoration:none;font-family:inherit;font-weight:700;font-size:15px;border-radius:12px;padding:14px;cursor:pointer;}
+    .btn:disabled{opacity:.6;cursor:default;}
+    .btn.ghost{background:transparent;color:var(--green);border:1px solid var(--border);}
+    .ok{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--text);border:1px solid var(--green-solid);border-radius:12px;padding:12px;margin-top:14px;}
+    .ok b{color:var(--green);}
+    .due{font-size:14px;color:var(--text2);line-height:1.55;}
+    .due strong{color:var(--text);font-variant-numeric:tabular-nums;}
+    .payinfo{white-space:pre-wrap;font-size:14px;line-height:1.55;background:var(--field);border:1px solid var(--border);border-radius:12px;padding:12px;margin:12px 0;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;}
+    details{margin-top:12px;}
+    summary{cursor:pointer;font-weight:700;font-size:15px;color:var(--green);padding:6px 0;}
+    label{display:block;font-size:12.5px;font-weight:600;color:var(--text2);margin:12px 0 5px;}
+    input,select{width:100%;font-family:inherit;font-size:16px;color:var(--text);background:var(--field);border:1px solid var(--border);border-radius:10px;padding:11px 12px;}
+    input[type=file]{font-size:14px;padding:9px;}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .err{color:var(--neg);font-size:13.5px;margin-top:10px;line-height:1.45;}
+    .foot{font-size:12px;color:var(--text3);text-align:center;margin-top:14px;line-height:1.6;}
+    .msg{text-align:center;padding:34px 10px;}
+    .msg h1{margin-bottom:8px;}
+    .bad{color:var(--neg);}
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand">3dproject.ve</div>
+  <div class="tag">Impresión 3D profesional</div>
+  <div id="app"><div class="card msg"><div class="sub">Buscando tu pedido…</div></div></div>
+  <a class="btn ghost" id="wa" href="https://wa.me/584223758016" target="_blank" rel="noopener">Escríbenos por WhatsApp</a>
+  <div class="foot" id="foot"></div>
+</main>
+<script>
+(function(){
+  var PROJECT='dprojectve',KEY='AIzaSyAfaZgFvqJSmJTv3F0szctki4Y-X9tZcsw';
+  var BASE='https://firestore.googleapis.com/v1/projects/'+PROJECT+'/databases/(default)/documents/';
+  var ANTICIPO=0.7; // para iniciar la producción se paga el 70 %
+  var token=(new URLSearchParams(location.search).get('p')||location.hash.slice(1)||'').replace(/[^a-z0-9]/gi,'').slice(0,40);
+  var app=document.getElementById('app'),foot=document.getElementById('foot'),last=null,cur=null;
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+  var usd=function(v){return '$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  var bs=function(v){return 'Bs. '+Number(v||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  var store={get:function(k){try{return localStorage.getItem(k);}catch(e){return null;}},set:function(k,v){try{localStorage.setItem(k,v);}catch(e){}}};
+
+  // Convierte la respuesta de Firestore a un objeto normal
+  function val(v){
+    if(!v)return null;
+    if('stringValue' in v)return v.stringValue;
+    if('integerValue' in v)return Number(v.integerValue);
+    if('doubleValue' in v)return v.doubleValue;
+    if('booleanValue' in v)return v.booleanValue;
+    if('mapValue' in v)return obj(v.mapValue.fields);
+    if('arrayValue' in v)return (v.arrayValue.values||[]).map(val);
+    return null;
+  }
+  function obj(f){var o={};for(var k in (f||{}))o[k]=val(f[k]);return o;}
+
+  function day(ms){return new Date(ms).toLocaleDateString('es-VE',{day:'numeric',month:'long'});}
+  function when(ms){
+    if(!ms)return '';
+    return day(ms)+' · '+new Date(ms).toLocaleTimeString('es-VE',{hour:'numeric',minute:'2-digit'});
+  }
+  function message(title,text,bad){
+    app.innerHTML='<div class="card msg"><h1 class="'+(bad?'bad':'')+'">'+esc(title)+'</h1><div class="sub">'+esc(text)+'</div></div>';
+  }
+  function itemsHTML(o){
+    var li=(o.items||[]).map(function(i){return '<li><span>'+esc(i.n)+'</span><span>× '+esc(i.c)+'</span></li>';}).join('');
+    return li?'<ul class="items">'+li+'</ul>':'';
+  }
+  function totalHTML(o){
+    if(!(o.total>0))return '';
+    return '<div class="total"><span>Total</span><strong>'+usd(o.total)+'</strong></div>'+
+      '<div class="small">Precio en dólares referenciales a tasa BCV.'+(o.bcv>0?' Hoy equivale a <b>'+bs(o.total*o.bcv)+'</b>. Si pagas en bolívares otro día, se calcula a la tasa BCV de ese día.':'')+'</div>';
+  }
+
+  // Bloque de pago: cuánto toca pagar, cómo pagar y el formulario para reportar el pago
+  function payHTML(o){
+    if(!(o.total>0))return '';
+    var paid=Math.min(1,o.paid||0),saldo=(1-paid)*o.total;
+    if(saldo<0.01)return '<div class="card"><div class="ok"><span>✅</span><span><b>Pago completo.</b> No tienes saldo pendiente en este pedido.</span></div></div>';
+    var first=paid<0.001,ahora=first?ANTICIPO*o.total:saldo;
+    var due=first
+      ?'Para iniciar la producción se paga el 70 %: <strong>'+usd(ahora)+'</strong>'+(o.bcv>0?' (<strong>'+bs(ahora*o.bcv)+'</strong> a tasa BCV de hoy)':'')+'. El resto se paga al recibir.'
+      :'Saldo pendiente: <strong>'+usd(saldo)+'</strong>'+(o.bcv>0?' (<strong>'+bs(saldo*o.bcv)+'</strong> a tasa BCV de hoy)':'')+'.';
+    var sent=store.get('3dp-pago-'+token);
+    return '<div class="card" id="pay"><h2>Pago</h2><div class="due">'+due+'</div>'+
+      (o.pago?'<div class="payinfo">'+esc(o.pago)+'</div>':'<div class="small">Escríbenos por WhatsApp y te enviamos los datos para pagar.</div>')+
+      (sent?'<div class="ok"><span>📩</span><span><b>Recibimos tu reporte de pago</b> del '+esc(day(Number(sent)))+'. Lo verificamos y actualizamos tu pedido.</span></div>':'')+
+      '<details'+(sent?'':' open')+'><summary>'+(sent?'Reportar otro pago':'Ya pagué: reportar mi pago')+'</summary>'+
+      '<div class="row"><div><label for="p-monto">Monto pagado</label><input id="p-monto" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0,00"/></div>'+
+      '<div><label for="p-moneda">Moneda</label><select id="p-moneda"><option value="Bs">Bolívares</option><option value="USD">Dólares</option></select></div></div>'+
+      '<label for="p-metodo">¿Cómo pagaste?</label><select id="p-metodo"><option>Pago Móvil</option><option>Zelle</option><option>Binance</option><option>PayPal</option><option>Efectivo</option></select>'+
+      '<label for="p-ref">Número de referencia</label><input id="p-ref" type="text" inputmode="numeric" maxlength="40" placeholder="Los últimos dígitos sirven"/>'+
+      '<label for="p-foto">Foto del comprobante (opcional)</label><input id="p-foto" type="file" accept="image/*"/>'+
+      '<div class="err" id="p-err"></div>'+
+      '<button class="btn" id="p-btn" style="margin-top:14px">Enviar reporte de pago</button></details></div>';
+  }
+
+  function draw(o){
+    cur=o;
+    var name=o.cliente?' '+esc(o.cliente):'';
+    document.title=(o.status==='enviada'?'Cotización ':'Pedido ')+o.num+' — 3dproject.ve';
+    document.getElementById('wa').href='https://wa.me/584223758016?text='+encodeURIComponent('Hola, escribo por '+(o.status==='enviada'?'la cotización ':'mi pedido ')+o.num);
+    if(o.status==='cancelado'){
+      app.innerHTML='<div class="card"><div class="num">Pedido '+esc(o.num)+'</div><h1>Este pedido fue cancelado</h1><div class="sub">Si crees que es un error, escríbenos y lo revisamos.</div></div>';
+      return;
+    }
+
+    // ── Cotización todavía sin confirmar: el cliente la revisa y la aprueba ──
+    if(o.status==='enviada'){
+      var vencida=o.validUntil>0&&Date.now()>o.validUntil;
+      var accion=o.clientOk
+        ?'<div class="ok"><span>✅</span><span><b>Aprobaste esta cotización</b>'+(o.clientOkAt?' el '+esc(day(o.clientOkAt)):'')+'. Apenas verifiquemos tu pago la pasamos a producción y aquí mismo verás cómo avanza.</span></div>'
+        :vencida
+          ?'<div class="ok" style="border-color:var(--neg)"><span>⏰</span><span><b class="bad">Esta cotización venció</b> el '+esc(day(o.validUntil))+'. Escríbenos y te la actualizamos.</span></div>'
+          :'<button class="btn" id="ok-btn" style="margin-top:16px">Aprobar cotización</button><div class="err" id="ok-err"></div>'+
+           (o.validUntil>0?'<div class="small" style="text-align:center">Válida hasta el '+esc(day(o.validUntil))+'</div>':'');
+      app.innerHTML='<div class="card"><div class="num">Cotización '+esc(o.num)+'</div><h1>Hola'+name+', esta es tu cotización</h1>'+
+        '<div class="sub">Revísala y, si estás de acuerdo, apruébala aquí mismo.</div>'+itemsHTML(o)+totalHTML(o)+accion+'</div>'+
+        (o.clientOk?payHTML(o):'');
+      bind();
+      return;
+    }
+
+    // ── Pedido confirmado: etapas ──
+    var steps=[
+      ['aprobada','Pedido confirmado','Recibimos tu confirmación y tu pedido entró en la cola de producción.'],
+      ['imprimiendo','Imprimiendo','Tu pedido está en la impresora.'],
+      ['empacando','Empacando','Ya salió de la impresora: lo estamos revisando y empacando.'],
+      ['lista','Listo para entregar','¡Tu pedido está listo! Te escribimos para coordinar la entrega.'],
+      ['entregada','Entregado','Pedido entregado. ¡Gracias por confiar en nosotros!']
+    ];
+    // Las piezas muy grandes no llevan empaque: esa etapa no se muestra
+    if(o.noPack)steps=steps.filter(function(s){return s[0]!=='empacando';});
+    var idx=-1;steps.forEach(function(s,i){if(s[0]===o.status)idx=i;});
+    if(idx<0)idx=0;
+    var finished=o.status==='entregada';
+    var head=finished?'¡Pedido entregado'+(o.cliente?', '+esc(o.cliente):'')+'!':o.status==='lista'?'¡Tu pedido está listo'+(o.cliente?', '+esc(o.cliente):'')+'!':'Hola'+name+', así va tu pedido';
+    var list=steps.map(function(s,i){
+      var cls=i<idx||finished?'done':i===idx?'now':'';
+      var t=(o.steps||{})[s[0]];
+      return '<li class="step '+cls+'"><div class="dot">'+(cls==='done'?'✓':'')+'</div><div class="step-t">'+s[1]+'</div>'+
+        (cls?'<div class="step-d">'+s[2]+'</div>':'')+(cls&&t?'<div class="step-w">'+esc(when(t))+'</div>':'')+'</li>';
+    }).join('');
+    app.innerHTML='<div class="card"><div class="num">Pedido '+esc(o.num)+'</div><h1>'+head+'</h1>'+
+      '<div class="sub">Esta página se actualiza sola. Puedes volver a abrirla cuando quieras.</div>'+itemsHTML(o)+totalHTML(o)+'</div>'+
+      '<div class="card"><ol class="steps">'+list+'</ol></div>'+payHTML(o);
+    bind();
+  }
+
+  // ── Acciones del cliente ──
+  function bind(){
+    var ok=document.getElementById('ok-btn');if(ok)ok.onclick=approve;
+    var pb=document.getElementById('p-btn');if(pb)pb.onclick=sendPay;
+  }
+  function approve(){
+    var b=document.getElementById('ok-btn'),e=document.getElementById('ok-err');
+    if(!confirm('¿Confirmas que apruebas la cotización '+cur.num+' por '+usd(cur.total)+'?'))return;
+    b.disabled=true;b.textContent='Enviando…';e.textContent='';
+    var now=Date.now();
+    fetch(BASE+'seguimiento/'+token+'?updateMask.fieldPaths=clientOk&updateMask.fieldPaths=clientOkAt&currentDocument.exists=true&key='+KEY,{
+      method:'PATCH',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({fields:{clientOk:{booleanValue:true},clientOkAt:{integerValue:String(now)}}})
+    }).then(function(r){if(!r.ok)throw new Error('http');last=null;load();})
+      .catch(function(){b.disabled=false;b.textContent='Aprobar cotización';e.textContent='No se pudo enviar tu aprobación. Revisa tu conexión o escríbenos por WhatsApp.';});
+  }
+  // Reduce la foto para que suba rápido incluso con poca señal
+  function shrink(file){
+    return new Promise(function(res){
+      if(!file)return res('');
+      var img=new Image(),url=URL.createObjectURL(file);
+      img.onload=function(){
+        var out='';
+        [[1100,0.6],[900,0.45],[700,0.35]].some(function(t){
+          var k=Math.min(1,t[0]/Math.max(img.width,img.height)),c=document.createElement('canvas');
+          c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+          c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+          out=c.toDataURL('image/jpeg',t[1]);
+          return out.length<600000;
+        });
+        URL.revokeObjectURL(url);res(out.length<600000?out:'');
+      };
+      img.onerror=function(){URL.revokeObjectURL(url);res('');};
+      img.src=url;
+    });
+  }
+  function sendPay(){
+    var g=function(id){return document.getElementById(id);},e=g('p-err'),b=g('p-btn');
+    var monto=parseFloat(String(g('p-monto').value).replace(',','.')),ref=g('p-ref').value.trim();
+    e.textContent='';
+    if(!(monto>0)){e.textContent='Escribe el monto que pagaste.';return;}
+    if(g('p-metodo').value!=='Efectivo'&&ref.length<4){e.textContent='Escribe el número de referencia (al menos los últimos 4 dígitos).';return;}
+    b.disabled=true;b.textContent='Enviando…';
+    shrink(g('p-foto').files[0]).then(function(foto){
+      var f={ws:{stringValue:cur.ws},track:{stringValue:token},num:{stringValue:String(cur.num||'')},
+        monto:{doubleValue:Math.round(monto*100)/100},moneda:{stringValue:g('p-moneda').value},metodo:{stringValue:g('p-metodo').value},
+        ref:{stringValue:ref.slice(0,40)},estado:{stringValue:'nuevo'},creadoEn:{integerValue:String(Date.now())}};
+      if(foto)f.foto={stringValue:foto};
+      return fetch(BASE+'comprobantes?key='+KEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:f})});
+    }).then(function(r){
+      if(!r.ok)throw new Error('http');
+      store.set('3dp-pago-'+token,String(Date.now()));
+      draw(cur);
+      var p=document.getElementById('pay');if(p)p.scrollIntoView({behavior:'smooth',block:'start'});
+    }).catch(function(){b.disabled=false;b.textContent='Enviar reporte de pago';e.textContent='No se pudo enviar. Revisa tu conexión e inténtalo de nuevo, o envíanos el comprobante por WhatsApp.';});
+  }
+  // No se redibuja la página mientras el cliente está llenando el formulario de pago
+  function typing(){
+    return ['p-monto','p-ref'].some(function(id){var el=document.getElementById(id);return el&&el.value;})||
+      (document.getElementById('p-foto')||{files:[]}).files.length>0;
+  }
+
+  function load(){
+    if(!token){message('Enlace incompleto','Abre el enlace completo que te enviamos por WhatsApp.',true);return;}
+    fetch(BASE+'seguimiento/'+token+'?key='+KEY,{cache:'no-store'})
+      .then(function(r){
+        if(r.status===404){message('No encontramos este pedido','Revisa que el enlace esté completo o escríbenos por WhatsApp.',true);return null;}
+        if(!r.ok)throw new Error('http');
+        return r.json();
+      })
+      .then(function(j){
+        if(!j)return;
+        var o=obj(j.fields),sig=JSON.stringify(o);
+        if(sig!==last&&!typing()){last=sig;draw(o);}
+        foot.textContent='Última revisión: '+new Date().toLocaleTimeString('es-VE',{hour:'numeric',minute:'2-digit'})+(o.updatedAt?' · Último cambio: '+when(o.updatedAt):'');
+      })
+      .catch(function(){
+        if(!last)message('No se pudo cargar','Revisa tu conexión a internet e inténtalo de nuevo.',true);
+      });
+  }
+  load();
+  setInterval(function(){if(!document.hidden)load();},30000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)load();});
+})();
+</script>
+</body>
+</html>
