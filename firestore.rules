@@ -1,0 +1,239 @@
+rules_version = '2';
+
+// Reglas de Firestore del proyecto dprojectve.
+// OJO: este proyecto lo comparten DOS apps (la tienda/catálogo y la app de finanzas),
+// y Firestore tiene un solo juego de reglas para todo el proyecto.
+// Por eso aquí van juntas: la parte de la tienda queda igual que antes y solo cambia la de finanzas.
+//
+// Forma más segura de aplicarlo: en Firebase Console → Firestore → Reglas, deja todo lo de la tienda
+// como está, borra solo el bloque "App de finanzas" (match /users/{uid}/{documento=**} ...) y pega en su
+// lugar lo que está entre las marcas  >>> PEGAR DESDE AQUÍ  y  <<< HASTA AQUÍ.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ───────────── TIENDA (sin cambios) ─────────────
+    // IMPORTANTE: revisa que este identificador sea idéntico, letra por letra, al que ya tienes.
+    function esAdmin() {
+      return request.auth != null && request.auth.uid in ["Rsj0XrkxkQRpabCqmHlRCYjC6QJ2"];
+    }
+
+    // Catálogo: cualquiera lo ve, solo el dueño lo modifica.
+    match /productos/{id} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+    match /categorias/{id} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+
+    // Pedidos: los clientes solo pueden crear un pedido nuevo y bien formado.
+    // Solo el dueño puede leerlos (tienen nombre, cédula y teléfono).
+    match /pedidos/{id} {
+      allow create: if request.resource.data.keys().hasOnly(
+                          ["items", "total", "cliente", "metodoPago", "referencia",
+                           "comprobanteUrl", "estado", "creadoEn"])
+                    && request.resource.data.estado == "pendiente"
+                    && request.resource.data.items is list
+                    && request.resource.data.items.size() > 0
+                    && request.resource.data.items.size() <= 50
+                    && request.resource.data.total is number;
+      allow read, update, delete: if esAdmin();
+    }
+
+    // >>> PEGAR DESDE AQUÍ ─────────────────────────────────────────────────────────────
+    // ───────────── APP DE FINANZAS: usuarios con roles sobre los mismos datos ─────────────
+    //  - Los datos del negocio viven en /users/{propietario}/...  (igual que antes).
+    //  - /members/{uid} dice a qué espacio pertenece cada usuario y con qué rol:
+    //      { workspace: <uid del propietario>, role: 'admin' | 'editor' | 'viewer', active: true|false }
+    //  - admin  : todo (registrar, borrar, ajustes, usuarios)
+    //    editor : registrar movimientos y pedidos; no borra ni cambia ajustes
+    //    viewer : solo lectura
+
+    function signedIn() { return request.auth != null; }
+    function hasDoc()   { return exists(/databases/$(database)/documents/members/$(request.auth.uid)); }
+    function myDoc()    { return get(/databases/$(database)/documents/members/$(request.auth.uid)).data; }
+
+    function isOwner(ws)  { return signedIn() && request.auth.uid == ws; }
+    function isMember(ws) { return signedIn() && hasDoc() && myDoc().workspace == ws && myDoc().active == true; }
+    function isAdmin(ws)  { return isOwner(ws) || (isMember(ws) && myDoc().role == 'admin'); }
+    function canWrite(ws) { return isOwner(ws) || (isMember(ws) && myDoc().role in ['admin', 'editor']); }
+    function canRead(ws)  { return isOwner(ws) || isMember(ws); }
+    function validRole(r) { return r in ['admin', 'editor', 'viewer']; }
+
+    // El propietario conserva acceso total a todo lo suyo (igual que la regla anterior).
+    match /users/{ws}/{document=**} {
+      allow read, write: if isOwner(ws);
+    }
+
+    // Movimientos (ingresos y egresos)
+    match /users/{ws}/transactions/{id} {
+      allow read: if canRead(ws);
+      allow create: if canWrite(ws);
+      allow update, delete: if isAdmin(ws);
+    }
+
+    // Cotizaciones / pedidos de impresión y bobinas de filamento
+    match /users/{ws}/quotes/{id} {
+      allow read: if canRead(ws);
+      allow create, update: if canWrite(ws);
+      allow delete: if isAdmin(ws);
+    }
+    match /users/{ws}/spools/{id} {
+      allow read: if canRead(ws);
+      allow create, update: if canWrite(ws);
+      allow delete: if isAdmin(ws);
+    }
+
+    // Ajustes del negocio (tasa de cobro, parámetros del cotizador)
+    match /users/{ws}/settings/{id} {
+      allow read: if canRead(ws);
+      allow write: if isAdmin(ws);
+    }
+
+    // Usuarios y roles
+    match /members/{memberId} {
+      // Cada quien puede leer su propia ficha (para saber su espacio y su rol).
+      allow get: if signedIn() && request.auth.uid == memberId;
+      // Un administrador ve las fichas de su espacio.
+      allow read: if signedIn() && isAdmin(resource.data.workspace);
+
+      allow create: if signedIn() && (
+        // a) La primera vez, cada cuenta se registra como propietaria de su propio espacio.
+        (memberId == request.auth.uid
+          && request.resource.data.workspace == request.auth.uid
+          && request.resource.data.role == 'admin')
+        ||
+        // b) Un administrador da de alta a otra persona en su espacio.
+        (memberId != request.auth.uid
+          && isAdmin(request.resource.data.workspace)
+          && validRole(request.resource.data.role))
+        ||
+        // c) Alguien crea su propia cuenta con un código de invitación válido:
+        //    entra como "solo lectura" y DESACTIVADA, hasta que un administrador la apruebe.
+        (memberId == request.auth.uid
+          && request.resource.data.workspace != request.auth.uid
+          && request.resource.data.role == 'viewer'
+          && request.resource.data.active == false
+          && exists(/databases/$(database)/documents/invites/$(request.resource.data.invite))
+          && get(/databases/$(database)/documents/invites/$(request.resource.data.invite)).data.ws
+               == request.resource.data.workspace)
+      );
+
+      // Un administrador cambia rol o activa/desactiva a otros.
+      // Nadie puede modificar la ficha del propietario ni la suya propia, ni mover a alguien de espacio.
+      allow update: if signedIn()
+        && memberId != resource.data.workspace
+        && memberId != request.auth.uid
+        && isAdmin(resource.data.workspace)
+        && request.resource.data.workspace == resource.data.workspace
+        && validRole(request.resource.data.role);
+
+      // Las fichas no se borran: se desactivan (así el usuario no vuelve a entrar).
+      allow delete: if false;
+    }
+
+    // Códigos de invitación: solo sirven si se conoce el código exacto; los crea y borra un administrador.
+    match /invites/{codigo} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && isAdmin(request.resource.data.ws);
+      allow update: if false;
+      allow delete: if signedIn() && isAdmin(resource.data.ws);
+    }
+
+    // Nombres de usuario: dicen a qué correo pertenece cada usuario, para poder entrar sin escribir el correo.
+    // Cada quien registra solo el suyo, con su propio correo, y nadie puede quitarle el nombre a otro.
+    match /usernames/{usuario} {
+      allow get: if true;
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.email == request.auth.token.email;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Seguimiento público de pedidos: el cliente abre un enlace y ve en qué etapa va su pedido.
+    // Cada ficha solo tiene número, nombre de pila, piezas y etapa (sin precios ni teléfono).
+    // Se lee únicamente conociendo la clave exacta del enlace; nadie puede listar las fichas.
+    match /seguimiento/{clave} {
+      allow get: if true;
+      // El equipo puede listar las fichas de su propio espacio (para ver qué cotizaciones aprobó el cliente).
+      allow list: if signedIn() && canRead(resource.data.ws);
+      allow create: if signedIn() && canWrite(request.resource.data.ws);
+      // Solo el equipo cambia la ficha. El cliente la ve, pero no puede aprobar ni modificar nada en ella.
+      allow update: if signedIn() && canWrite(resource.data.ws)
+                    && request.resource.data.ws == resource.data.ws;
+      allow delete: if signedIn() && isAdmin(resource.data.ws);
+    }
+
+    // Datos de envío nacional que el cliente llena desde su enlace (agencia, nombre, cédula, teléfono, dirección).
+    // Se guardan aparte de la ficha pública: el cliente los puede escribir, pero SOLO el equipo los puede leer.
+    // Solo se aceptan si el enlace es válido y ese pedido está marcado como envío nacional.
+    match /envios/{clave} {
+      allow create, update: if request.resource.data.keys().hasOnly(
+                          ['ws', 'num', 'agencia', 'nombre', 'cedula', 'telefono', 'ciudad', 'direccion', 'confirmado', 'creadoEn'])
+                    && request.resource.data.agencia in ['MRW', 'Zoom', 'Tealca']
+                    && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 80
+                    && request.resource.data.cedula is string && request.resource.data.cedula.size() <= 14
+                    && request.resource.data.telefono is string && request.resource.data.telefono.size() <= 20
+                    && request.resource.data.ciudad is string && request.resource.data.ciudad.size() <= 80
+                    && request.resource.data.direccion is string && request.resource.data.direccion.size() <= 300
+                    && request.resource.data.creadoEn is int
+                    && exists(/databases/$(database)/documents/seguimiento/$(clave))
+                    && get(/databases/$(database)/documents/seguimiento/$(clave)).data.ws == request.resource.data.ws
+                    && get(/databases/$(database)/documents/seguimiento/$(clave)).data.envio == true;
+      allow read: if signedIn() && canRead(resource.data.ws);
+      allow delete: if signedIn() && isAdmin(resource.data.ws);
+    }
+
+    // Foto de la pieza terminada: la sube el equipo y la ve el cliente en su enlace (solo conociendo la clave exacta).
+    match /fotos/{clave} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if signedIn() && canWrite(request.resource.data.ws)
+                    && request.resource.data.foto is string && request.resource.data.foto.size() < 700000;
+      allow delete: if signedIn() && isAdmin(resource.data.ws);
+    }
+
+    // Calificación del cliente al recibir su pedido (1 a 5 estrellas y un comentario opcional).
+    // Solo se acepta con un enlace válido y cuando ese pedido ya está entregado. Solo el equipo la lee.
+    match /opiniones/{clave} {
+      allow create, update: if request.resource.data.keys().hasOnly(['ws', 'num', 'estrellas', 'comentario', 'creadoEn'])
+                    && request.resource.data.estrellas is int
+                    && request.resource.data.estrellas >= 1 && request.resource.data.estrellas <= 5
+                    && request.resource.data.comentario is string && request.resource.data.comentario.size() <= 500
+                    && request.resource.data.creadoEn is int
+                    && exists(/databases/$(database)/documents/seguimiento/$(clave))
+                    && get(/databases/$(database)/documents/seguimiento/$(clave)).data.ws == request.resource.data.ws
+                    && get(/databases/$(database)/documents/seguimiento/$(clave)).data.status == 'entregada';
+      allow read: if signedIn() && canRead(resource.data.ws);
+      allow delete: if signedIn() && isAdmin(resource.data.ws);
+    }
+
+    // Pagos reportados por el cliente desde su enlace (monto, referencia y foto opcional).
+    // Cualquiera con un enlace válido puede CREAR un reporte bien formado; solo el equipo los lee y los revisa.
+    match /comprobantes/{id} {
+      allow create: if request.resource.data.keys().hasOnly(
+                          ['ws', 'track', 'num', 'monto', 'moneda', 'metodo', 'ref', 'foto', 'estado', 'creadoEn'])
+                    && request.resource.data.estado == 'nuevo'
+                    && request.resource.data.monto is number && request.resource.data.monto > 0
+                    && request.resource.data.ref is string && request.resource.data.ref.size() <= 40
+                    && request.resource.data.moneda in ['Bs', 'USD']
+                    && request.resource.data.metodo is string && request.resource.data.metodo.size() <= 30
+                    && request.resource.data.creadoEn is int
+                    && request.resource.data.track is string
+                    && exists(/databases/$(database)/documents/seguimiento/$(request.resource.data.track))
+                    && get(/databases/$(database)/documents/seguimiento/$(request.resource.data.track)).data.ws
+                         == request.resource.data.ws
+                    && (!('foto' in request.resource.data) || request.resource.data.foto.size() < 700000);
+      allow read: if signedIn() && canRead(resource.data.ws);
+      allow update: if signedIn() && canWrite(resource.data.ws)
+                    && request.resource.data.ws == resource.data.ws;
+      allow delete: if signedIn() && isAdmin(resource.data.ws);
+    }
+    // <<< HASTA AQUÍ ───────────────────────────────────────────────────────────────────
+  }
+}
