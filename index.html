@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2026.12.19" />
+  <meta name="app-version" content="2026.12.20" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -987,6 +987,7 @@
 
     // ── Render ────────────────────────────────
     function render(){
+      document.body.dataset.tab=activeTab;
       if(activeTab==='dashboard')renderDashboard();
       else if(activeTab==='converter')renderConverter();
       else if(activeTab==='cotizador')renderCotizador();
@@ -1036,8 +1037,6 @@
           <div class="page-sub">Todos los movimientos registrados</div>
         </div>
         ${ordersAlertsHTML()}
-        ${remindersBtnHTML()}
-        ${activeOrdersHTML()}
         ${monthlyHTML()}
         <div class="summary-cards">
           <div class="sum-card sum-income">
@@ -2685,7 +2684,7 @@
     window.setOrdersView=v=>{ordersView=v;render();};
     window.setOrdersFilter=f=>{ordersFilter=f;render();};
     function renderOrders(){
-      const views=[['pedidos','Pedidos','fa-clipboard-list'],['produccion','Producción','fa-industry'],['clientes','Clientes','fa-address-book'],['filamento','Filamento','fa-circle-notch'],['aprendizaje','Aprendizaje','fa-brain']];
+      const views=[['pedidos','Pedidos','fa-clipboard-list'],['estados','Estados','fa-list-check'],['produccion','Producción','fa-industry'],['clientes','Clientes','fa-address-book'],['filamento','Filamento','fa-circle-notch'],['aprendizaje','Aprendizaje','fa-brain']];
       document.getElementById('main-content').innerHTML=`
         <div class="page-head">
           <div class="page-title">Pedidos</div>
@@ -2693,7 +2692,7 @@
         </div>
         ${ordersView==='pedidos'?remindersBtnHTML():''}
         <div class="seg">${views.map(([k,l,i])=>`<button class="seg-btn ${ordersView===k?'on':''}" onclick="setOrdersView('${k}')"><i class="fa-solid ${i}"></i> ${l}</button>`).join('')}</div>
-        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersListHTML()}`;
+        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
     }
     function ordersListHTML(){
       const now=new Date();
@@ -3073,7 +3072,7 @@
       const act=['enviada','aprobada','imprimiendo','empacando','lista'];
       const list=quotes.filter(q=>act.includes(q.status)).sort((a,b)=>act.indexOf(b.status)-act.indexOf(a.status)||(a.fechaEntrega||'9999').localeCompare(b.fechaEntrega||'9999')||qDate(b)-qDate(a));
       if(!list.length)return '';
-      const w=canWrite(),MAX=10;
+      const w=canWrite(),MAX=200;
       const row=q=>{
         const st=q.status||'borrador';
         return `<div class="act-row">
@@ -3081,7 +3080,7 @@
           ${w?`<select class="st-select st-${st}" aria-label="Estado de ${esc(q.num||'')}" onchange="changeStatus('${q.id}',this)">${stFlow(q).map(s=>`<option value="${s}" ${s===st?'selected':''}>${Q_STATUS[s]||s}</option>`).join('')}</select>`:`<span class="st st-${st}">${Q_STATUS[st]||st}</span>`}
         </div>`;
       };
-      return `<div class="act-box"><div class="section-label">Pedidos en curso · cambia el estado aquí</div>${list.slice(0,MAX).map(row).join('')}${list.length>MAX?`<button class="btn-ghost act-more" onclick="goTab('orders')">Ver los ${list.length} en Pedidos</button>`:''}</div>`;
+      return `<div class="act-box"><div class="section-label">Pedidos en curso · elige el estado nuevo</div>${list.slice(0,MAX).map(row).join('')}${list.length>MAX?`<button class="btn-ghost act-more" onclick="goTab('orders')">Ver los ${list.length} en Pedidos</button>`:''}</div>`;
     }
 
     // ── Resumen por mes (inicio): ingresos, gastos y ganancia de los últimos 6 meses ──
@@ -3166,9 +3165,8 @@
       const s=fechaSugerida();
       if(!s){el.innerHTML='';return;}
       const cur=document.getElementById('q-fecha')?.value||'';
-      el.innerHTML=`Sugerida: <strong>${fmtFecha(s.iso)}</strong> · en cola ${s.cola?fmtMin(s.cola):'nada'} + este pedido ${fmtMin(s.mine)}, imprimiendo ${prodHoras()} h al día. `
-        +(cur===s.iso?'':`<button type="button" class="link-btn" onclick="useFechaSug('${s.iso}')">Usar esta fecha</button> · `)
-        +`<button type="button" class="link-btn" onclick="setProdHoras()">Cambiar horas</button>`;
+      el.innerHTML=`<span class="sug-main">Sugerida: <strong>${fmtFecha(s.iso)}</strong>`+(cur===s.iso?' ✓':` <button type="button" class="link-btn" onclick="useFechaSug('${s.iso}')">Usar</button>`)+`</span>`
+        +`<span class="sug-detail">En cola ${s.cola?fmtMin(s.cola):'nada'} + este pedido ${fmtMin(s.mine)}, a ${prodHoras()} h de impresión al día. <button type="button" class="link-btn" onclick="setProdHoras()">Cambiar horas</button></span>`;
     }
     window.useFechaSug=iso=>{const el=document.getElementById('q-fecha');if(el){el.value=iso;calcQuote();}};
     window.setProdHoras=()=>{
@@ -3981,10 +3979,42 @@ ${JSON.stringify(asstPending())}`;
     .asst-form input{flex:1;min-width:0;}
     .asst-form .btn-action{flex:none;width:48px;justify-content:center;padding:0;}
     @media(min-width:900px){.asst-fab{bottom:24px;right:24px;}.asst{align-items:center;}.asst-box{border-radius:18px;}}
+    /* ── Orden en el teléfono ── */
+    /* "Nueva" (movimiento) solo en Inicio e Historial; el asistente va encima de ella y más pequeño */
+    body:not([data-tab="dashboard"]):not([data-tab="history"]) .fab{display:none;}
+    .asst-fab{width:48px;height:48px;font-size:19px;}
+    body[data-tab="dashboard"]:not([data-role="viewer"]) .asst-fab,body[data-tab="history"]:not([data-role="viewer"]) .asst-fab{bottom:calc(142px + env(safe-area-inset-bottom,0px));}
+    @media(min-width:720px){body[data-tab="dashboard"]:not([data-role="viewer"]) .asst-fab,body[data-tab="history"]:not([data-role="viewer"]) .asst-fab{bottom:88px;right:28px;}}
+    .sug-main{display:block;font-size:13px;color:var(--text);margin-top:2px;}
+    .sug-detail{display:block;margin-top:3px;line-height:1.45;}
+    @media(max-width:560px){
+      #main-content{padding-bottom:110px;}
+      /* secciones de Pedidos en una cuadrícula pareja, sin deslizar hacia los lados */
+      .seg{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible;gap:4px;}
+      .seg-btn{flex:none;padding:10px 4px;font-size:12.5px;gap:5px;min-width:0;}
+      /* botones del pedido alineados: el principal a todo el ancho, el resto de dos en dos */
+      .order-card>.order-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;}
+      .order-card>.order-actions .ord-btn{justify-content:center;text-align:center;padding:10px 8px;min-width:0;}
+      .order-card>.order-actions .ord-btn--main{grid-column:1/-1;padding:12px 10px;font-size:14px;}
+      .order-card{padding:16px;margin-bottom:14px;}
+      .ord-note{margin-top:10px;}
+      .ord-check{margin:12px 0 0;}
+      .act-box{padding:12px 14px 4px;}
+      .act-row{flex-wrap:wrap;gap:8px;padding:12px 0;}
+      .act-info{flex:1 1 100%;}
+      .st-select{max-width:none;width:100%;padding:11px 12px;font-size:14px;}
+      .rem-wrap{margin-bottom:12px;}
+      /* el cotizador no debe salirse de la pantalla hacia la derecha */
+      .cotiz-grid{grid-template-columns:minmax(0,1fr);}
+      .cotiz-grid>*,.cotiz-form-card *{min-width:0;}
+      .cotiz-form-card select,.cotiz-form-card input{max-width:100%;}
+      /* Enviar/Recordar ocupa todo el ancho cuando va justo antes del botón principal */
+      .order-card>.order-actions .ord-btn--wa:has(+ .ord-btn--main){grid-column:1/-1;}
+    }
     .rem-wrap .btn-action{width:100%;justify-content:center;}
     .link-btn{background:none;border:0;padding:0;color:var(--green);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;}
     .tpl-row{display:flex;gap:6px;margin-bottom:14px;}
-    .tpl-row select{flex:1;min-width:0;}
+    .tpl-row select{flex:1;min-width:0;background:var(--bg);border:1px solid var(--border2);border-radius:var(--r-sm);color:var(--text);font-family:var(--font);font-size:14px;padding:10px 12px;}
     .tpl-row .btn-ghost{flex:none;padding:8px 12px;}
     .search-box{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-sm);padding:0 12px;margin-bottom:10px;}
     .search-box i{color:var(--text3);font-size:13px;}
@@ -4000,8 +4030,8 @@ ${JSON.stringify(asstPending())}`;
     .month-box summary i{color:var(--green);margin-right:6px;}
     .month-now{font-size:13px;font-variant-numeric:tabular-nums;text-transform:capitalize;}
     .month-now.pos,.month-num.pos{color:var(--pos);} .month-now.neg,.month-num.neg{color:var(--neg);}
-    .month-rows{padding:4px 0 8px;border-top:1px solid var(--border);}
-    .month-row{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:10px;padding:6px 0;}
+    .month-box .month-rows{padding:4px 0 8px;border-top:1px solid var(--border);}
+    .month-box .month-row{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:10px;padding:6px 0;}
     .month-label{font-size:12px;font-weight:600;color:var(--text2);text-transform:capitalize;}
     .month-bars{display:flex;flex-direction:column;gap:3px;min-width:0;}
     .mbar{height:7px;border-radius:4px;min-width:0;}
