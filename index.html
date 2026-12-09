@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2026.12.23" />
+  <meta name="app-version" content="2026.12.24" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -774,6 +774,44 @@
       },()=>{});
     }
 
+    // Qué parte de un pedido (0 a 1) cubre un movimiento. Los antiguos no la tienen guardada: se calcula.
+    let editingTx=null;
+    const r4=n=>Math.round(n*1e4)/1e4;
+    function fracFor(usd,currency,q){const tot=currency==='Bs'?qTotRef(q):qTotDiv(q);return tot>0?usd/tot:0;}
+    function txFrac(tx,q){
+      if(typeof tx.quoteFrac==='number')return tx.quoteFrac;
+      return tx.type==='Ingreso'?fracFor(tx.amount||0,tx.currency,q):0;
+    }
+    function setPaid(q,paidFrac){
+      updateDoc(qDoc(q.id),{paidFrac,updatedAt:serverTimestamp()}).catch(()=>showToast('No se pudo actualizar lo cobrado de '+q.num,'err'));
+      if(q.track)pushTrack({...q,paidFrac}); // el cliente ve su saldo al día
+    }
+
+    window.editTx=id=>{
+      if(!isAdmin()){showToast('Solo un administrador puede editar','err');return;}
+      const tx=allTxs.find(t=>t.id===id);if(!tx)return;
+      openForm();
+      editingTx=tx;
+      const el=i=>document.getElementById(i);
+      el('f-type').value=tx.type;fillCats(tx.type);
+      document.querySelectorAll('.type-btn').forEach(b=>{
+        b.classList.remove('sel-in','sel-out');
+        if(b.dataset.v===tx.type)b.classList.add(tx.type==='Ingreso'?'sel-in':'sel-out');
+      });
+      const keep=(sel,v)=>{if(!v)return;if(![...sel.options].some(o=>o.value===v))sel.add(new Option(v,v));sel.value=v;};
+      keep(el('f-cat'),tx.category);keep(el('f-method'),tx.paymentMethod);
+      el('f-concept').value=tx.concept||'';
+      el('f-date').value=today(txDate(tx));
+      const cur=tx.currency||'USD';
+      el('f-currency').value=cur;
+      el('f-rate-type').value=tx.rateType||'BCV';
+      const rate=tx.rateUsed||tx.bcvRate||0;
+      el('f-par-rate').value=rate>0?nv(rate):'';
+      el('f-amount').value=nv(cur==='Bs'?tx.amountBs:tx.amount);
+      updateFormRate();
+      el('modal-title').textContent='Editar movimiento';
+    };
+
     window.saveTx=async()=>{
       if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
       const concept=document.getElementById('f-concept').value.trim();
@@ -785,43 +823,59 @@
       const currency=document.getElementById('f-currency')?.value||'USD';
       const rateType=document.getElementById('f-rate-type')?.value||'BCV';
       const rateUsed=pn(document.getElementById('f-par-rate').value)||rateForType(rateType);
-      if(!concept||!amount||!dateStr){showToast('Completa todos los campos','err');return;}
+      const old=editingTx;
+      if(old&&!isAdmin()){showToast('Solo un administrador puede editar','err');return;}
+      if(!concept||!(amount>0)||!dateStr){showToast('Completa todos los campos','err');return;}
       if(currency==='Bs'&&!(rateUsed>0)){showToast('Indica la tasa para convertir los Bs.','err');return;}
       const amountUSD=currency==='Bs'?Math.round(amount/rateUsed*100)/100:amount;
-      const parUsed=rateType==='Paralelo'?rateUsed:parRate;
-      const bcvUsed=rateType==='BCV'?rateUsed:bcvRate;
+      const parUsed=rateType==='Paralelo'?rateUsed:(old?.parRate||parRate);
+      const bcvUsed=rateType==='BCV'?rateUsed:(old?.bcvRate||bcvRate);
       const btn=document.querySelector('.btn-save');
       if(btn)btn.disabled=true;
-      try{await addDoc(collection(db,'users',ws,'transactions'),{
+      const data={
         concept,amount:amountUSD,type,category:cat,paymentMethod:method,
         bcvRate:bcvUsed,parRate:parUsed,
         rateType,rateUsed:rateUsed||0,currency,amountBs:currency==='Bs'?amount:Math.round(amountUSD*(rateUsed||0)*100)/100,
-        date:new Date(dateStr+'T12:00:00'),createdAt:serverTimestamp(),by:currentUser.email||'',quoteId:pendingPay?.id||null
-      });}catch(_){if(btn)btn.disabled=false;showToast('No se pudo guardar. Revisa tu conexión o tus permisos.','err');return;}
-      if(btn)btn.disabled=false;
-      // Si el pago es de un pedido, se suma a lo cobrado de ese pedido
-      if(pendingPay){
-        const pq=findQ(pendingPay.id);
-        if(pq){
-          const tot=currency==='Bs'?qTotRef(pq):qTotDiv(pq);
-          const nf=tot>0?Math.min(1,r2((pq.paidFrac||0)+amountUSD/tot)):(pq.paidFrac||0);
-          if(tot>0)updateDoc(qDoc(pq.id),{paidFrac:nf,updatedAt:serverTimestamp()}).catch(()=>{});
-          if(pq.track)pushTrack({...pq,paidFrac:nf}); // el cliente ve su saldo al día
-        }
-        // El comprobante del cliente queda marcado como ya registrado
-        if(pendingPay.proof)updateDoc(doc(db,'comprobantes',pendingPay.proof),{estado:'registrado',revisadoPor:currentUser.email||''}).catch(()=>{});
+        date:new Date(dateStr+'T12:00:00')
+      };
+      // Pedido al que pertenece este pago (si es de uno) y cómo cambia lo cobrado
+      const qid=old?old.quoteId:pendingPay?.id;
+      const q=qid?findQ(qid):null;
+      let paid=null;
+      if(q){
+        const prev=old?txFrac(old,q):0;
+        const same=old&&old.type===type&&old.currency===currency&&Math.abs((old.amount||0)-amountUSD)<0.005;
+        const next=type!=='Ingreso'?0:same?prev:fracFor(amountUSD,currency,q);
+        const base=Math.max(0,(q.paidFrac||0)-prev);
+        paid=r4(Math.min(1,base+next));
+        data.quoteFrac=r4(paid-base);
       }
+      try{
+        if(old)await updateDoc(doc(db,'users',ws,'transactions',old.id),{...data,editedAt:serverTimestamp(),editedBy:currentUser.email||''});
+        else await addDoc(collection(db,'users',ws,'transactions'),{...data,createdAt:serverTimestamp(),by:currentUser.email||'',
+          quoteId:pendingPay?.id||null,proofId:pendingPay?.proof||null});
+      }catch(_){if(btn)btn.disabled=false;showToast('No se pudo guardar. Revisa tu conexión o tus permisos.','err');return;}
+      if(btn)btn.disabled=false;
+      if(q&&paid!==(q.paidFrac||0))setPaid(q,paid);
+      // El comprobante del cliente queda marcado como ya registrado
+      if(!old&&pendingPay?.proof)updateDoc(doc(db,'comprobantes',pendingPay.proof),{estado:'registrado',revisadoPor:currentUser.email||''}).catch(()=>{});
       document.getElementById('tx-form').reset();
-      document.getElementById('f-date').value=new Date().toISOString().slice(0,10);
+      document.getElementById('f-date').value=today();
       closeForm();
-      showToast('Transacción guardada ✓');
+      showToast(old?'Movimiento actualizado ✓':'Transacción guardada ✓');
     };
 
     window.deleteTx=async id=>{
       if(!isAdmin()){showToast('Solo un administrador puede eliminar','err');return;}
-      if(!confirm('¿Eliminar esta transacción?'))return;
-      try{await deleteDoc(doc(db,'users',ws,'transactions',id));showToast('Eliminado');}
-      catch(_){showToast('No se pudo eliminar','err');}
+      const tx=allTxs.find(t=>t.id===id);if(!tx)return;
+      const q=tx.quoteId?findQ(tx.quoteId):null;
+      if(!confirm('¿Eliminar esta transacción?'+(q?'\nTambién se descuenta de lo cobrado en '+q.num+'.':'')))return;
+      try{await deleteDoc(doc(db,'users',ws,'transactions',id));}
+      catch(_){showToast('No se pudo eliminar','err');return;}
+      if(q){const f=txFrac(tx,q);if(f)setPaid(q,r4(Math.max(0,(q.paidFrac||0)-f)));}
+      // El comprobante del cliente vuelve a quedar pendiente de revisar
+      if(tx.proofId)updateDoc(doc(db,'comprobantes',tx.proofId),{estado:'nuevo'}).catch(()=>{});
+      showToast('Eliminado');
     };
 
     // ── Navigation ────────────────────────────
@@ -851,14 +905,15 @@
     window.exportCSV=()=>{
       const rows=[['Fecha','Tipo','Concepto','Categoria','Metodo de pago','Monto USD','Tasa BCV','Tasa Paralelo','Tasa usada','Valor tasa usada','Moneda','Monto Bs']];
       filteredTxs().forEach(tx=>{
-        rows.push([txDate(tx).toISOString().slice(0,10),tx.type,tx.concept,tx.category,tx.paymentMethod,
+        rows.push([today(txDate(tx)),tx.type,tx.concept,tx.category,tx.paymentMethod,
           (tx.amount||0).toFixed(2),tx.bcvRate?Number(tx.bcvRate).toFixed(2):'',tx.parRate?Number(tx.parRate).toFixed(2):'',
           tx.rateType||'',tx.rateUsed?Number(tx.rateUsed).toFixed(2):'',tx.currency||'USD',tx.amountBs?Number(tx.amountBs).toFixed(2):'']);
       });
       downloadCSV('Movimientos',rows);
     };
     // ── Respaldo y exportación ──
-    const today=()=>new Date().toISOString().slice(0,10);
+    // Fecha local AAAA-MM-DD (toISOString usa hora universal y de noche adelantaba un día)
+    const today=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
     function downloadBlob(name,blob){
       const a=document.createElement('a');
       a.href=URL.createObjectURL(blob);a.download=name;
@@ -874,15 +929,15 @@
     const n2=v=>(Number(v)||0).toFixed(2).replace('.',',');
     window.exportAllTxs=()=>{
       const rows=[['Fecha','Tipo','Concepto','Categoria','Metodo de pago','Monto USD','Moneda','Monto Bs','Tasa usada','Valor tasa','Pedido','Registrado por']];
-      allTxs.forEach(tx=>rows.push([txDate(tx).toISOString().slice(0,10),tx.type,tx.concept,tx.category,tx.paymentMethod,n2(tx.amount),
+      allTxs.forEach(tx=>rows.push([today(txDate(tx)),tx.type,tx.concept,tx.category,tx.paymentMethod,n2(tx.amount),
         tx.currency||'USD',tx.amountBs?n2(tx.amountBs):'',tx.rateType||'',tx.rateUsed?n2(tx.rateUsed):'',(quotes.find(q=>q.id===tx.quoteId)||{}).num||'',tx.by||'']));
       downloadCSV('Movimientos',rows);
     };
     window.exportQuotes=()=>{
       const rows=[['Numero','Fecha','Estado','Cliente','WhatsApp','Piezas','Gramos','Minutos','Costo USD','Precio divisas USD','Precio ref. BCV USD','Cobrado %','Falta USD ref.','Valida hasta','Creada por']];
-      quotes.forEach(q=>rows.push([q.num,qDate(q).toISOString().slice(0,10),Q_STATUS[q.status]||q.status,q.cliente,q.telefono,qLabel(q),
+      quotes.forEach(q=>rows.push([q.num,today(qDate(q)),Q_STATUS[q.status]||q.status,q.cliente,q.telefono,qLabel(q),
         n2((q.gramos||0)*(q.cant||1)),Math.round((q.minutos||0)*(q.cant||1)),n2((q.costoUnit||0)*(q.cant||1)),n2(qTotDiv(q)),n2(qTotRef(q)),
-        Math.round((q.paidFrac||0)*100),isWon(q)?n2(qPend(q)*qTotRef(q)):'',q.validUntil?new Date(q.validUntil).toISOString().slice(0,10):'',q.by||'']));
+        Math.round((q.paidFrac||0)*100),isWon(q)?n2(qPend(q)*qTotRef(q)):'',q.validUntil?today(new Date(q.validUntil)):'',q.by||'']));
       downloadCSV('Pedidos',rows);
     };
     window.exportSpools=()=>{
@@ -934,10 +989,11 @@
     };
 
     window.openForm=()=>{
+      pendingPay=null;editingTx=null;
       if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
       pendingPay=null;
       document.getElementById('tx-form').reset();
-      document.getElementById('f-date').value=new Date().toISOString().slice(0,10);
+      document.getElementById('f-date').value=today();
       document.getElementById('f-type').value='Ingreso';
       fillCats('Ingreso');
       document.getElementById('f-rate-type').value='BCV';
@@ -977,7 +1033,7 @@
       if(cur==='Bs')ri.textContent=amt?`Bs. ${fmt(amt)} ÷ ${fmt(r)} = se registran $${fmt(amt/r)}`:`Se convertirá a USD con Bs. ${fmt(r)} por dólar`;
       else ri.textContent=amt?`$${fmt(amt)} × ${fmt(r)} = Bs. ${fmt(amt*r)}`:`BCV hoy: Bs.${fmt(bcvRate)} · Paralelo: Bs.${fmt(parRate)}`;
     };
-    window.closeForm=()=>{document.getElementById('tx-modal').style.display='none';pendingPay=null;};
+    window.closeForm=()=>{document.getElementById('tx-modal').style.display='none';pendingPay=null;editingTx=null;};
     window.refetchRates=async()=>{showToast('Actualizando…');await fetchRates();render();showToast('Tasas actualizadas ✓');};
 
     // ── Toast ─────────────────────────────────
@@ -1010,16 +1066,33 @@
     }
 
     // ── Dashboard ─────────────────────────────
+    const PERIODS={todo:'Todo el historial',mes:'Este mes',anterior:'Mes pasado',ano:'Este año'};
+    let dashPeriod='todo';
+    try{const v=localStorage.getItem('3dp-periodo');if(PERIODS[v])dashPeriod=v;}catch(_){}
+    window.setPeriod=v=>{dashPeriod=v;try{localStorage.setItem('3dp-periodo',v);}catch(_){}render();};
+    function inPeriod(t){
+      if(dashPeriod==='todo')return true;
+      const d=txDate(t),n=new Date();
+      if(dashPeriod==='ano')return d.getFullYear()===n.getFullYear();
+      const m=new Date(n.getFullYear(),n.getMonth()-(dashPeriod==='anterior'?1:0),1);
+      return d.getFullYear()===m.getFullYear()&&d.getMonth()===m.getMonth();
+    }
+    // Bolívares de cada movimiento a la tasa del día en que se registró (no a la de hoy)
+    const txBs=t=>t.amountBs||(t.amount||0)*(t.rateUsed||t.bcvRate||bcvRate);
+
     function renderDashboard(){
-      const income=allTxs.filter(t=>t.type==='Ingreso').reduce((s,t)=>s+t.amount,0);
-      const expense=allTxs.filter(t=>t.type==='Egreso').reduce((s,t)=>s+t.amount,0);
+      const txs=allTxs.filter(inPeriod);
+      const income=txs.filter(t=>t.type==='Ingreso').reduce((s,t)=>s+t.amount,0);
+      const expense=txs.filter(t=>t.type==='Egreso').reduce((s,t)=>s+t.amount,0);
+      const incomeBs=txs.filter(t=>t.type==='Ingreso').reduce((s,t)=>s+txBs(t),0);
+      const expenseBs=txs.filter(t=>t.type==='Egreso').reduce((s,t)=>s+txBs(t),0);
       const net=income-expense;
       const byMethod={};METHODS.forEach(m=>byMethod[m]=0);
       allTxs.forEach(t=>{byMethod[t.paymentMethod]=(byMethod[t.paymentMethod]||0)+(t.type==='Ingreso'?t.amount:-t.amount);});
       const pct=income+expense>0?Math.round((income/(income+expense))*100):0;
 
       // Utilidad estimada: ingresos − egresos operativos (no resta inversión ni pago a socios)
-      const opex=allTxs.filter(t=>t.type==='Egreso'&&!NON_OPEX.includes(t.category)).reduce((s,t)=>s+t.amount,0);
+      const opex=txs.filter(t=>t.type==='Egreso'&&!NON_OPEX.includes(t.category)).reduce((s,t)=>s+t.amount,0);
       const utilidad=income-opex;
       // Mes en curso
       const now=new Date();
@@ -1029,14 +1102,19 @@
       const mOpex=allTxs.filter(t=>t.type==='Egreso'&&inMonth(t)&&!NON_OPEX.includes(t.category)).reduce((s,t)=>s+t.amount,0);
       const monthName=(m=>m.charAt(0).toUpperCase()+m.slice(1))(now.toLocaleDateString('es-VE',{month:'long',year:'numeric'}));
       // Egresos por categoría
-      const byCat={};allTxs.filter(t=>t.type==='Egreso').forEach(t=>{byCat[t.category]=(byCat[t.category]||0)+t.amount;});
+      const byCat={};txs.filter(t=>t.type==='Egreso').forEach(t=>{byCat[t.category]=(byCat[t.category]||0)+t.amount;});
       const catRows=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
       const catMax=catRows.length?catRows[0][1]:0;
 
       document.getElementById('main-content').innerHTML=`
         <div class="page-head">
           <div class="page-title">Resumen</div>
-          <div class="page-sub">Todos los movimientos registrados</div>
+          <div class="page-sub">${PERIODS[dashPeriod]}</div>
+        </div>
+        <div class="filter-row">
+          <select onchange="setPeriod(this.value)" aria-label="Período del resumen">
+            ${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===dashPeriod?'selected':''}>${v}</option>`).join('')}
+          </select>
         </div>
         ${ordersAlertsHTML()}
         ${monthlyHTML()}
@@ -1046,7 +1124,7 @@
             <div class="sum-body">
               <div class="sum-label">Ingresos</div>
               <div class="sum-value pos">$${fmt(income)}</div>
-              <div class="sum-sub">Bs. ${fmt(income*bcvRate)}</div>
+              <div class="sum-sub">Bs. ${fmt(incomeBs)}</div>
             </div>
           </div>
           <div class="sum-card sum-expense">
@@ -1054,7 +1132,7 @@
             <div class="sum-body">
               <div class="sum-label">Egresos</div>
               <div class="sum-value neg">$${fmt(expense)}</div>
-              <div class="sum-sub">Bs. ${fmt(expense*bcvRate)}</div>
+              <div class="sum-sub">Bs. ${fmt(expenseBs)}</div>
             </div>
           </div>
           <div class="sum-card sum-net">
@@ -1062,7 +1140,7 @@
             <div class="sum-body">
               <div class="sum-label">Balance neto</div>
               <div class="sum-value ${net>=0?'pos':'neg'}">$${fmt(net)}</div>
-              <div class="sum-sub">Bs. ${fmt(net*bcvRate)}</div>
+              <div class="sum-sub">Bs. ${fmt(incomeBs-expenseBs)}</div>
             </div>
           </div>
           <div class="sum-card sum-profit">
@@ -1100,7 +1178,7 @@
               </div>`).join('')}
           </div>
         </div>
-        <div class="section-label">Por método de pago</div>
+        <div class="section-label">Saldo por método de pago · todo el historial</div>
         <div class="methods-grid">
           ${METHODS.map(m=>{const v=byMethod[m]||0;return`<div class="method-card">
             <div class="method-top"><i class="fa-solid ${MICONS[m]} method-icon"></i><span class="method-name">${m}</span></div>
@@ -2106,7 +2184,7 @@
         </div>
         <div class="tx-right">
           <div class="tx-amt ${isInc?'pos':'neg'}">${isInc?'+':'-'}$${fmt(tx.amount)}</div>
-          ${full&&isAdmin()?`<button class="icon-btn del" onclick="deleteTx('${tx.id}')"><i class="fa-solid fa-trash-can"></i></button>`:''}
+          ${full&&isAdmin()?`<div style="display:flex;gap:6px;justify-content:flex-end"><button class="icon-btn" onclick="editTx('${tx.id}')" title="Editar" aria-label="Editar"><i class="fa-solid fa-pen"></i></button> <button class="icon-btn del" onclick="deleteTx('${tx.id}')" title="Eliminar" aria-label="Eliminar"><i class="fa-solid fa-trash-can"></i></button></div>`:''}
         </div>
       </div>`;
     }
@@ -2597,9 +2675,17 @@
     window.deleteQuote=async id=>{
       const q=findQ(id);if(!q)return;
       if(!isAdmin()){showToast('Solo un administrador puede eliminar','err');return;}
-      if(!confirm('¿Eliminar '+q.num+' definitivamente?'))return;
-      try{await deleteDoc(qDoc(id));if(editingQuote?.id===id)setEditing(null);showToast('Eliminada');}
-      catch(_){showToast('No se pudo eliminar','err');}
+      if(!confirm('¿Eliminar '+q.num+' definitivamente?'+((q.paidFrac||0)>0?'\nLos pagos ya registrados se quedan en el Historial; bórralos allí si también quieres quitarlos.':'')))return;
+      // Filamento descontado al confirmar: si ya se empezó a imprimir, se pregunta si de verdad vuelve a la bobina
+      const used=[...(q.spoolUse||[])];
+      if(q.spoolUsed&&q.spoolId)used.push({id:q.spoolId,g:q.spoolUsed});
+      const back=used.length&&(q.status==='aprobada'||confirm('¿Devolver a la bobina el filamento de '+q.num+'?\nAcepta solo si no se llegó a imprimir.'));
+      try{await deleteDoc(qDoc(id));}
+      catch(_){showToast('No se pudo eliminar','err');return;}
+      if(back)used.forEach(u=>updateDoc(sDoc(u.id),{restante:increment(u.g)}).catch(()=>{}));
+      if(q.track)deleteDoc(doc(db,'seguimiento',q.track)).catch(()=>{}); // el enlace del cliente deja de funcionar
+      if(editingQuote?.id===id)setEditing(null);
+      showToast('Eliminada');
     };
     // Registrar un pago: abre el formulario de transacción ya lleno (70 % si es el primero; si no, el saldo)
     window.payQuote=(id,proofId)=>{
@@ -2792,7 +2878,7 @@
         if(st==='entregada'&&!q.real)acts.push(btn(`deliverQuote('${q.id}')`,'brain','Datos reales'));
         acts.push(btn(`editQuote('${q.id}')`,'pen','Editar'),btn(`pdfQuote('${q.id}')`,'file-pdf','Enviar PDF'));
         if(st==='rechazada')acts.push(btn(`setQuoteStatus('${q.id}','enviada')`,'rotate-left','Reabrir'));
-        if(isAdmin()&&(st==='borrador'||st==='rechazada'))acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));
+        if(isAdmin())acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));
       }
       return `<div class="order-card">
         <div class="order-top"><span class="order-num">${esc(q.num||'')}</span><span class="st st-${st}">${Q_STATUS[st]||st}</span></div>
@@ -3262,29 +3348,29 @@
 
     // ═════════ ASISTENTE: cotiza por chat y recuerda lo pendiente ═════════
     // Modo gratis: entiende frases sencillas dentro de la app, sin enviar nada a ningún servidor.
-    // Modo IA (opcional): si en Ajustes se pega una clave de Anthropic, la conversación la atiende Claude.
+    // Modo IA (opcional y gratis): si en Ajustes se pega una clave de Google Gemini, la conversación la atiende Gemini.
     // La clave se guarda SOLO en este dispositivo (nunca en GitHub ni en Firebase).
-    const AI_SDK='https://esm.sh/@anthropic-ai/sdk@1.18.0';
-    const AI_MODEL='claude-opus-5-5';
-    const aiKey=()=>{try{return localStorage.getItem('3dp-ai-key')||'';}catch(_){return '';}};
+    const AI_MODEL='gemini-flash-lite-latest'; // alias de Google: apunta al modelo ligero vigente
+    const aiKey=()=>{try{return localStorage.getItem('3dp-gemini-key')||'';}catch(_){return '';}};
+    try{localStorage.removeItem('3dp-ai-key');}catch(_){} // clave del sistema anterior: ya no se usa
     window.saveAiKey=()=>{
       const v=String(document.getElementById('ai-key')?.value||'').trim();
-      if(!/^sk-ant-[\w-]{20,}$/.test(v)){msg('ai-msg','Esa no parece una clave de Anthropic. Empieza por "sk-ant-".');return;}
-      try{localStorage.setItem('3dp-ai-key',v);}catch(_){msg('ai-msg','Este navegador no deja guardar la clave.');return;}
-      aiClient=null;renderSettings();showToast('IA activada en este dispositivo ✓');
+      if(!/^[\w.-]{30,}$/.test(v)){msg('ai-msg','Esa no parece una clave de Gemini. Cópiala completa desde Google AI Studio.');return;}
+      try{localStorage.setItem('3dp-gemini-key',v);}catch(_){msg('ai-msg','Este navegador no deja guardar la clave.');return;}
+      renderSettings();showToast('IA activada en este dispositivo ✓');
     };
     window.removeAiKey=()=>{
-      if(!confirm('¿Quitar la clave de IA de este dispositivo? El asistente vuelve al modo gratis.'))return;
-      try{localStorage.removeItem('3dp-ai-key');}catch(_){}
-      aiClient=null;renderSettings();
+      if(!confirm('¿Quitar la clave de IA de este dispositivo? El asistente vuelve al modo sin IA.'))return;
+      try{localStorage.removeItem('3dp-gemini-key');}catch(_){}
+      renderSettings();
     };
     function aiSettingsHTML(){
       const on=!!aiKey();
       return `<div class="settings-section">
-          <div class="settings-label"><i class="fa-solid fa-robot"></i> Asistente con IA (opcional)</div>
-          <div class="settings-desc">El asistente (botón redondo abajo a la derecha) funciona gratis con frases sencillas. Si pegas aquí una clave de Anthropic, pasa a usar inteligencia artificial de verdad: cuesta centavos de dólar por conversación, que Anthropic cobra de tu saldo. La clave se guarda solo en este dispositivo. Con la IA activa, lo que escribes y el resumen de tus cotizaciones pendientes (número, cliente, pieza y monto, sin teléfonos) se envía a Anthropic para responderte.</div>
+          <div class="settings-label"><i class="fa-solid fa-robot"></i> Asistente con IA (gratis, opcional)</div>
+          <div class="settings-desc">El asistente (botón redondo abajo a la derecha) funciona sin IA con frases sencillas. Para que entienda mensajes libres, crea una clave gratuita en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> (sin activar la facturación) y pégala aquí. El plan gratis tiene un límite diario; al llegar a él, sigue respondiendo sin IA. La clave se guarda solo en este dispositivo. Con la IA activa, lo que escribes y tus pendientes (número, nombre de pila, pieza y monto, sin teléfonos) se envían a Google, que en el plan gratis puede usarlos para mejorar sus productos.</div>
           ${on?`<div class="settings-desc" style="margin:0 0 10px"><strong>IA activada en este dispositivo.</strong></div><div class="btn-wrap"><button class="btn-ghost" onclick="removeAiKey()"><i class="fa-solid fa-trash-can"></i> Quitar la clave</button></div>`
-             :`<div class="form-group"><label>Clave de Anthropic</label><input type="password" id="ai-key" placeholder="sk-ant-…" autocomplete="off"/></div><div class="btn-wrap"><button class="btn-action" onclick="saveAiKey()"><i class="fa-solid fa-key"></i> Activar IA</button></div>`}
+             :`<div class="form-group"><label>Clave de Gemini</label><input type="password" id="ai-key" placeholder="Pega tu clave" autocomplete="off"/></div><div class="btn-wrap"><button class="btn-action" onclick="saveAiKey()"><i class="fa-solid fa-key"></i> Activar IA</button></div>`}
           <div class="login-msg" id="ai-msg"></div>
         </div>`;
     }
@@ -3292,7 +3378,7 @@
     // ── Lo que el asistente sabe del negocio ──
     function asstPending(){
       const out={porCotizar:todos.map(n=>({nota:n.texto||'',dias:daysSince(n.creadoEn||Date.now())})),borradores:[],sinRespuesta:[],porCobrar:[],atrasados:[]};
-      const row=q=>({num:q.num||'',cliente:q.cliente||'',pieza:qLabel(q),total:r2(qTotRef(q))});
+      const row=q=>({num:q.num||'',cliente:String(q.cliente||'').trim().split(/\s+/)[0],pieza:qLabel(q),total:r2(qTotRef(q))});
       quotes.forEach(q=>{
         const st=q.status||'borrador';
         if(st==='borrador')out.borradores.push(row(q));
@@ -3386,17 +3472,11 @@
       if(/hola|buenas|buenos|ayuda|qu[eé] (puedes|sabes) hacer/.test(s))return {text:asstHelp()};
       return {text:'No entendí del todo. '+asstHelp()};
     }
-    const asstHelp=()=>'Puedo hacer dos cosas:\n\n1) Cotizar. Escríbeme la pieza, los gramos y el tiempo, por ejemplo:\n"cotiza 3 llaveros de 20 g y 1 hora 30 min en PETG para Juan"\n\n2) Recordarte lo pendiente. Escribe "pendientes" y te digo qué cotizaciones te falta hacer, cuáles quedaron sin enviar, sin respuesta o por cobrar.\n\n3) Anotar lo que te piden. Toca el micrófono y di, por ejemplo: "anota cotizar 10 llaveros para María".'+(aiKey()?'':'\n\nEstoy en modo gratis: entiendo frases con ese estilo. En Ajustes puedes activar la IA para escribirme con total libertad.');
+    const asstHelp=()=>'Puedo hacer dos cosas:\n\n1) Cotizar. Escríbeme la pieza, los gramos y el tiempo, por ejemplo:\n"cotiza 3 llaveros de 20 g y 1 hora 30 min en PETG para Juan"\n\n2) Recordarte lo pendiente. Escribe "pendientes" y te digo qué cotizaciones te falta hacer, cuáles quedaron sin enviar, sin respuesta o por cobrar.\n\n3) Anotar lo que te piden. Toca el micrófono y di, por ejemplo: "anota cotizar 10 llaveros para María".'+(aiKey()?'':'\n\nEstoy sin IA: entiendo frases con ese estilo. En Ajustes puedes activar la IA gratis para escribirme con total libertad.');
 
-    // ── Modo IA: Claude decide si hay que cotizar, recordar o solo responder ──
-    let aiClient=null;
+    // ── Modo IA: Gemini decide si hay que cotizar, recordar o solo responder ──
     const asstLog=[];   // conversación de esta sesión: [{who:'yo'|'bot',text}]
     async function asstAI(){
-      if(!aiClient){
-        const {default:Anthropic}=await import(AI_SDK);
-        // La clave es la del dueño y vive solo en su dispositivo: por eso la llamada sale directo desde el navegador
-        aiClient=new Anthropic({apiKey:aiKey(),dangerouslyAllowBrowser:true});
-      }
       const mats=[...(document.getElementById('q-material')?.options||[])].map(o=>o.value);
       const system=`Eres el asistente de 3dproject.ve, un negocio de impresión 3D en Venezuela. Hablas con el dueño dentro de su app de cotizaciones. Responde en español, corto y directo, sin formato Markdown.
 
@@ -3410,29 +3490,31 @@ Fecha de hoy: ${today()}.
 
 Pendientes del negocio ahora mismo (JSON):
 ${JSON.stringify(asstPending())}`;
-      const messages=asstLog.slice(-12).map(m=>({role:m.who==='yo'?'user':'assistant',content:m.text}));
+      const messages=asstLog.slice(-12).map(m=>({role:m.who==='yo'?'user':'model',parts:[{text:m.text}]}));
       while(messages.length&&messages[0].role!=='user')messages.shift();
-      const str={type:'string'},n={type:'number'};
-      const response=await aiClient.beta.messages.create({
-        model:AI_MODEL,
-        max_tokens:16000,
-        betas:['server-side-fallback-2026-07-01'],
-        fallbacks:'default',
-        system,
-        messages,
-        output_config:{effort:'low',format:{type:'json_schema',schema:{type:'object',additionalProperties:false,
-          required:['respuesta','accion','cotizacion'],
-          properties:{
-            respuesta:str,
-            accion:{type:'string',enum:['ninguna','cotizar','recordatorios']},
-            cotizacion:{type:'object',additionalProperties:false,
-              required:['cliente','telefono','pieza','cantidad','material','gramos','horas','minutos','envio'],
-              properties:{cliente:str,telefono:str,pieza:str,cantidad:n,material:str,gramos:n,horas:n,minutos:n,envio:{type:'boolean'}}}
-          }}}}
+      const str={type:'STRING'},n={type:'NUMBER'};
+      const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+AI_MODEL+':generateContent',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','x-goog-api-key':aiKey()},
+        body:JSON.stringify({
+          systemInstruction:{parts:[{text:system}]},
+          contents:messages,
+          generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',
+            required:['respuesta','accion','cotizacion'],
+            properties:{
+              respuesta:str,
+              accion:{type:'STRING',enum:['ninguna','cotizar','recordatorios']},
+              cotizacion:{type:'OBJECT',
+                required:['cliente','telefono','pieza','cantidad','material','gramos','horas','minutos','envio'],
+                properties:{cliente:str,telefono:str,pieza:str,cantidad:n,material:str,gramos:n,horas:n,minutos:n,envio:{type:'BOOLEAN'}}}
+            }}}
+        })
       });
-      if(response.stop_reason==='refusal')return {text:'No puedo ayudarte con eso. Prueba a pedírmelo de otra forma.'};
-      const raw=response.content.filter(b=>b.type==='text').map(b=>b.text).join('');
-      let o;try{o=JSON.parse(raw);}catch(_){return {text:raw||'No recibí respuesta. Inténtalo de nuevo.'};}
+      if(!response.ok){const e=new Error((await response.text()).slice(0,300));e.status=response.status;throw e;}
+      const out=await response.json();
+      const raw=(out.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+      if(!raw)return {text:'No puedo ayudarte con eso. Prueba a pedírmelo de otra forma.'};
+      let o;try{o=JSON.parse(raw);}catch(_){return {text:raw};}
       if(o.accion==='cotizar'){const r=asstQuote(o.cotizacion||{});return {text:(o.respuesta?o.respuesta+'\n\n':'')+r};}
       if(o.accion==='recordatorios')return {text:o.respuesta||asstPendingText(),rem:true};
       return {text:o.respuesta||'…'};
@@ -3558,7 +3640,7 @@ ${JSON.stringify(asstPending())}`;
         m.addEventListener('click',e=>{if(e.target===m)closeAssistant();});
         document.body.appendChild(m);
       }
-      document.getElementById('asst-mode').textContent=aiKey()?'con IA':'modo gratis';
+      document.getElementById('asst-mode').textContent=aiKey()?'con IA':'sin IA';
       if(!asstLog.length)asstLog.push({who:'bot',text:'¡Hola! '+asstHelp()});
       m.style.display='flex';asstDraw();
       setTimeout(()=>document.getElementById('asst-in')?.focus(),50);
@@ -3579,8 +3661,8 @@ ${JSON.stringify(asstPending())}`;
         try{r=await asstAI();}
         catch(e){
           const st=e?.status;
-          const why=st===401?'la clave de Anthropic no es válida (revísala en Ajustes)':st===429?'la cuenta de Anthropic llegó a su límite o no tiene saldo':st===400&&/credit|balance/i.test(e?.message||'')?'la cuenta de Anthropic no tiene saldo':'no pude conectar con la IA';
-          r=asstLocal(t);r.text='(Respondí en modo gratis porque '+why+'.)\n\n'+r.text;
+          const why=st===429?'se alcanzó el límite gratis de la IA; prueba más tarde':st===401||st===403||(st===400&&/api.?key/i.test(e?.message||''))?'la clave de Gemini no es válida (revísala en Ajustes)':'no pude conectar con la IA';
+          r=asstLocal(t);r.text='(Respondí sin IA porque '+why+'.)\n\n'+r.text;
         }
         asstBusy=false;
       }else r=asstLocal(t);
@@ -3591,7 +3673,7 @@ ${JSON.stringify(asstPending())}`;
     document.addEventListener('DOMContentLoaded',()=>{
       // Logo oficial en la interfaz
       document.querySelectorAll('img[data-logo]').forEach(img=>{img.src=img.dataset.logo==='icon'?(window.LOGO_3DP_ICON||window.LOGO_3DP):window.LOGO_3DP;});
-      document.getElementById('f-date').value=new Date().toISOString().slice(0,10);
+      document.getElementById('f-date').value=today();
       document.querySelectorAll('.type-btn').forEach(btn=>{
         btn.addEventListener('click',()=>{
           document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('sel-in','sel-out'));

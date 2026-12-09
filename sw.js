@@ -1,7 +1,7 @@
 // Service worker de 3dproject.ve Finanzas.
 // Debe subirse en la MISMA carpeta que index.html.
 // Cambia el número de versión cuando quieras forzar que todos los teléfonos descarguen todo de nuevo.
-const VERSION = '3dp-v9';
+const VERSION = '3dp-v10';
 
 // Librerías que nunca cambian (tienen la versión en la dirección): se guardan una vez y se sirven desde el teléfono.
 const STATIC_HOSTS = [
