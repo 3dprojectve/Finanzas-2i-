@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2026.12.30" />
+  <meta name="app-version" content="2026.12.31" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -2199,6 +2199,26 @@
 
     // ═════════ PEDIDOS · INVENTARIO · APRENDIZAJE · WHATSAPP · ARCHIVO LAMINADO ═════════
     const Q_STATUS={borrador:'Borrador',enviada:'Enviada',aprobada:'Confirmado',imprimiendo:'Imprimiendo',empacando:'Empacando',lista:'Lista para entregar',entregada:'Entregada',rechazada:'Rechazada'};
+    // Icono de cada etapa. Los mismos dibujos están en seguimiento.html (lo que ve el cliente).
+    const ST_ICONS={
+      borrador:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+      enviada:'<path d="M21 3L3 10l7 3 3 7z"/><path d="M21 3L10 13"/>',
+      aprobada:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>',
+      imprimiendo:'<path d="M5 21V3h14v18M2.5 21h19M5 6.5h14"/><path d="M9 21v-4.5h6V21"/><g class="ic-boq"><path d="M10 6.5v3l2 2.5 2-2.5v-3"/></g>',
+      empacando:'<path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9M7.5 5.5l9 5"/>',
+      lista:'<path d="M5 8h14l1 13H4z"/><path d="M9 11V7a3 3 0 016 0v4"/>',
+      listaEnvio:'<path d="M4 10v11h16V10M2 10l2-6h16l2 6z"/><path d="M9 21v-6h6v6"/>',
+      entregada:'<path d="M3 11l9-8 9 8M5 9.5V21h14V9.5"/><path d="M9 15l2 2 4-4"/>',
+      entregadaEnvio:'<g class="ic-cam"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></g>',
+      rechazada:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>'
+    };
+    const stIcon=(st,envio)=>`<svg class="st-ic" viewBox="0 0 24 24" aria-hidden="true">${(envio&&ST_ICONS[st+'Envio'])||ST_ICONS[st]||ST_ICONS.borrador}</svg>`;
+    const stName=(st,envio)=>envio&&st==='entregada'?'Enviado':envio&&st==='lista'?'Lista para enviar':Q_STATUS[st]||st;
+    // Recorrido del pedido en iconos: lo hecho, lo actual y lo que falta
+    function stTrack(q){
+      const fl=WON.filter(x=>!(x==='empacando'&&q.noPack)),at=fl.indexOf(q.status);
+      return `<div class="st-track" role="img" aria-label="Etapa ${at+1} de ${fl.length}: ${stName(q.status,q.envio)}">${fl.map((x,i)=>`<span class="${i<at?'done':i===at?'now':''}" title="${stName(x,q.envio)}">${stIcon(x,q.envio)}</span>`).join('')}</div>`;
+    }
     const WON=['aprobada','imprimiendo','empacando','lista','entregada'];
     const IN_PROD=['aprobada','imprimiendo','empacando'];
     const LOW_STOCK=150; // gramos: por debajo de esto la bobina se marca como baja
@@ -2949,7 +2969,8 @@
         if(isAdmin())acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));
       }
       return `<div class="order-card">
-        <div class="order-top"><span class="order-num">${esc(q.num||'')}</span><span class="st st-${st}">${Q_STATUS[st]||st}</span></div>
+        <div class="order-top"><span class="order-num">${esc(q.num||'')}</span><span class="st st-${st} now">${stIcon(st,q.envio)} ${stName(st,q.envio)}</span></div>
+        ${isWon(q)?stTrack(q):''}
         <div class="order-title">${esc(q.cliente||'')} — ${esc(qLabel(q))}</div>
         <div class="order-meta">$${fmt(tot)} ref. BCV · $${fmt(qTotDiv(q))} en divisas · ${fmtD(qDate(q))}${q.by?' · por '+esc(String(q.by).split('@')[0]):''}${s?' · '+esc(s.name):''}${q.dims?' · '+esc(q.dims):''}</div>
         ${isWon(q)?`<div class="pay-bar"><div class="pay-bar-fill" style="width:${paidPct}%"></div></div><div class="pay-info">${paidPct>0&&pend>0.009?'Anticipo recibido: ':'Cobrado '}${paidPct}%${paidPct>0?` ($${fmt(tot-pend)})`:''}${pend>0.009?'':' · pagado completo'}</div>${pend>0.009?`<div class="pay-rest"><span>Resta por pagar</span><strong>$${fmt(pend)}</strong>${bcvRate>0?`<em>Bs. ${fmt(pend*bcvRate)}</em><small>a tasa BCV de hoy (${fmt(bcvRate)})</small>`:'<small>sin tasa BCV del día</small>'}</div>`:''}`:''}
@@ -3276,7 +3297,7 @@
       const row=q=>{
         const st=q.status||'borrador';
         return `<div class="act-row">
-          <div class="act-info"><strong>${esc(q.num||'')} · ${esc(q.cliente||'')}</strong><span>${esc(qLabel(q))}${q.fechaEntrega&&isWon(q)?' · '+(isLate(q)?'<b class="neg">atrasado</b> ':'')+'entrega '+fmtFecha(q.fechaEntrega):''}</span></div>
+          <div class="act-info"><strong><span class="act-ic now">${stIcon(st,q.envio)}</span> ${esc(q.num||'')} · ${esc(q.cliente||'')}</strong><span>${esc(qLabel(q))}${q.fechaEntrega&&isWon(q)?' · '+(isLate(q)?'<b class="neg">atrasado</b> ':'')+'entrega '+fmtFecha(q.fechaEntrega):''}</span></div>
           ${w?`<select class="st-select st-${st}" aria-label="Estado de ${esc(q.num||'')}" onchange="changeStatus('${q.id}',this)">${stFlow(q).map(s=>`<option value="${s}" ${s===st?'selected':''}>${Q_STATUS[s]||s}</option>`).join('')}</select>`:`<span class="st st-${st}">${Q_STATUS[st]||st}</span>`}
         </div>`;
       };
@@ -4507,6 +4528,17 @@ ${JSON.stringify(asstPending())}`;
     .mic-btn.rec{background:#c0392b;border-color:#c0392b;color:#fff;animation:micpulse 1.2s ease-in-out infinite;}
     @keyframes micpulse{50%{box-shadow:0 0 0 7px rgba(192,57,43,.22);}}
     @media(prefers-reduced-motion:reduce){.mic-btn.rec{animation:none;}}
+    .st-ic{width:1.3em;height:1.3em;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.3em;overflow:visible;}
+    .now .ic-boq{animation:boquilla 1.6s ease-in-out infinite alternate;}
+    .now .ic-cam{animation:camion 1.4s ease-in-out infinite alternate;}
+    @keyframes boquilla{from{transform:translateX(-2.5px);}to{transform:translateX(2.5px);}}
+    @keyframes camion{from{transform:translateX(-1.5px);}to{transform:translateX(1.5px);}}
+    @media(prefers-reduced-motion:reduce){.ic-boq,.ic-cam{animation:none!important;}}
+    .st-track{display:flex;align-items:center;justify-content:space-between;max-width:340px;margin:10px 0 12px;}
+    .st-track span{flex:none;width:34px;height:34px;border-radius:50%;border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--text3);}
+    .st-track .done{background:var(--green-lt);border-color:var(--green);color:var(--green);}
+    .st-track .now{background:var(--green-solid,var(--green));border-color:var(--green);color:#fff;}
+    .act-info .act-ic{display:inline;font-size:17px;color:var(--green);margin-right:4px;}
     .asst-ico{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;vertical-align:-.25em;}
     .asst-fab .asst-ico{width:26px;height:26px;}
     .bell{position:relative;flex:none;width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:var(--text2);font-size:16px;cursor:pointer;}

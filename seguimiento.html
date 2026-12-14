@@ -52,17 +52,23 @@
     .total strong{font-size:24px;font-variant-numeric:tabular-nums;}
     .small{font-size:12.5px;color:var(--text3);line-height:1.5;margin-top:6px;}
     .steps{list-style:none;position:relative;}
-    .step{position:relative;padding:0 0 22px 38px;}
-    .step:last-child{padding-bottom:0;}
-    .step::before{content:"";position:absolute;left:11px;top:24px;bottom:0;width:2px;background:var(--border);}
+    .step{position:relative;padding:0 0 22px 52px;min-height:62px;}
+    .step:last-child{padding-bottom:0;min-height:40px;}
+    .step::before{content:"";position:absolute;left:19px;top:40px;bottom:0;width:2px;background:var(--border);}
     .step:last-child::before{display:none;}
     .step.done::before{background:var(--green-solid);}
-    .dot{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;border:2px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:transparent;}
+    .dot{position:absolute;left:0;top:0;width:40px;height:40px;border-radius:50%;border:2px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--text3);}
     .step.done .dot{background:var(--green-solid);border-color:var(--green-solid);color:#fff;}
-    .step.now .dot{border-color:var(--amber);background:var(--amber);animation:pulse 1.8s ease-out infinite;}
+    .step.now:not(.done) .dot{border-color:var(--amber);background:var(--amber);color:#1a211d;animation:pulse 1.8s ease-out infinite;}
     @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(224,178,90,.55);}100%{box-shadow:0 0 0 12px rgba(224,178,90,0);}}
-    @media(prefers-reduced-motion:reduce){.step.now .dot{animation:none;}}
-    .step-t{font-size:15.5px;font-weight:700;color:var(--text3);line-height:24px;}
+    @media(prefers-reduced-motion:reduce){.step.now:not(.done) .dot{animation:none;}}
+    .st-ic{width:1.3em;height:1.3em;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.3em;overflow:visible;}
+    .now .ic-boq{animation:boquilla 1.6s ease-in-out infinite alternate;}
+    .now .ic-cam{animation:camion 1.4s ease-in-out infinite alternate;}
+    @keyframes boquilla{from{transform:translateX(-2.5px);}to{transform:translateX(2.5px);}}
+    @keyframes camion{from{transform:translateX(-1.5px);}to{transform:translateX(1.5px);}}
+    @media(prefers-reduced-motion:reduce){.ic-boq,.ic-cam{animation:none!important;}}
+    .step-t{font-size:15.5px;font-weight:700;color:var(--text3);line-height:24px;padding-top:7px;}
     .step.done .step-t,.step.now .step-t{color:var(--text);}
     .step-d{font-size:13px;color:var(--text2);line-height:1.45;margin-top:2px;}
     .step-w{font-size:12px;color:var(--text3);margin-top:3px;font-variant-numeric:tabular-nums;}
@@ -417,7 +423,7 @@
       return;
     }
 
-    // ── Pedido confirmado: etapas ──
+    // ── Pedido confirmado: etapas (cada una con su icono) ──
     var steps=[
       ['aprobada','Pedido confirmado','Recibimos tu confirmación y tu pedido entró en la cola de producción.'],
       ['imprimiendo','Imprimiendo','Tu pedido está en la impresora.'],
@@ -436,7 +442,7 @@
     var list=steps.map(function(s,i){
       var cls=i<idx||finished?'done':i===idx?'now':'';
       var t=(o.steps||{})[s[0]];
-      return '<li class="step '+cls+'"><div class="dot">'+(cls==='done'?'✓':'')+'</div><div class="step-t">'+s[1]+'</div>'+
+      return '<li class="step '+cls+(finished&&i===idx?' now':'')+'"><div class="dot">'+stIcon(s[0],o.envio)+'</div><div class="step-t">'+s[1]+'</div>'+
         (cls?'<div class="step-d">'+s[2]+'</div>':'')+(cls&&t?'<div class="step-w">'+esc(when(t))+'</div>':'')+'</li>';
     }).join('');
     app.innerHTML='<div class="card"><div class="num">Pedido '+esc(o.num)+'</div><h1>'+head+'</h1>'+
@@ -452,6 +458,20 @@
     bind();
     loadPhoto(o);loadGuide(o);
   }
+
+  var ST_ICONS={
+    borrador:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+    enviada:'<path d="M21 3L3 10l7 3 3 7z"/><path d="M21 3L10 13"/>',
+    aprobada:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>',
+    imprimiendo:'<path d="M5 21V3h14v18M2.5 21h19M5 6.5h14"/><path d="M9 21v-4.5h6V21"/><g class="ic-boq"><path d="M10 6.5v3l2 2.5 2-2.5v-3"/></g>',
+    empacando:'<path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9M7.5 5.5l9 5"/>',
+    lista:'<path d="M5 8h14l1 13H4z"/><path d="M9 11V7a3 3 0 016 0v4"/>',
+    listaEnvio:'<path d="M4 10v11h16V10M2 10l2-6h16l2 6z"/><path d="M9 21v-6h6v6"/>',
+    entregada:'<path d="M3 11l9-8 9 8M5 9.5V21h14V9.5"/><path d="M9 15l2 2 4-4"/>',
+    entregadaEnvio:'<g class="ic-cam"><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="7" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></g>',
+    rechazada:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>'
+  };
+  function stIcon(st,envio){return '<svg class="st-ic" viewBox="0 0 24 24" aria-hidden="true">'+((envio&&ST_ICONS[st+'Envio'])||ST_ICONS[st]||ST_ICONS.aprobada)+'</svg>';}
 
   function fecha(s){return new Date(s+'T12:00:00').toLocaleDateString('es-VE',{weekday:'long',day:'numeric',month:'long'});}
 
