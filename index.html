@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2026.12.28" />
+  <meta name="app-version" content="2026.12.29" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -882,7 +882,7 @@
     window.goTab=tab=>{
       if(activeTab==='cotizador'&&tab!=='cotizador')autoSaveQuote(); // salir del cotizador no pierde nada
       activeTab=tab;
-      document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+      document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='history'?'orders':tab==='converter'?'dashboard':tab)));
       render();
     };
     window.applyFilter=()=>{
@@ -1113,6 +1113,7 @@
           <div class="page-sub">${PERIODS[dashPeriod]}</div>
         </div>
         <div class="filter-row">
+          <button class="btn-ghost" onclick="goTab('converter')"><i class="fa-solid fa-arrows-left-right"></i> Convertir $ / Bs.</button>
           <select onchange="setPeriod(this.value)" aria-label="Período del resumen">
             ${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===dashPeriod?'selected':''}>${v}</option>`).join('')}
           </select>
@@ -1198,6 +1199,7 @@
     // ── Converter ─────────────────────────────
     function renderConverter(){
       document.getElementById('main-content').innerHTML=`
+        <button class="btn-ghost" onclick="goTab('dashboard')"><i class="fa-solid fa-arrow-left"></i> Inicio</button>
         <div class="page-title">Conversor</div>
         <div class="converter-card">
           <div class="conv-row-top">
@@ -1994,6 +1996,7 @@
           </div>
           <button class="btn-ghost" onclick="exportCSV()"><i class="fa-solid fa-file-csv"></i> Exportar</button>
         </div>
+        ${ordersSeg('historial')}
         <div class="filter-row">
           <select id="fil-type" onchange="applyFilter()">
             <option value="">Ingresos y egresos</option>
@@ -2865,17 +2868,24 @@
     }
 
     // ── Pestaña Pedidos ──
-    window.setOrdersView=v=>{ordersView=v;render();};
+    window.setOrdersView=v=>{
+      if(v==='historial'){goTab('history');return;}
+      ordersView=v;
+      if(activeTab==='orders')render();else goTab('orders');
+    };
     window.setOrdersFilter=f=>{ordersFilter=f;render();};
+    function ordersSeg(on){
+      const views=[['pedidos','Pedidos','fa-clipboard-list'],['historial','Historial','fa-list-ul'],['estados','Estados','fa-list-check'],['produccion','Producción','fa-industry'],['clientes','Clientes','fa-address-book'],['filamento','Filamento','fa-circle-notch'],['aprendizaje','Aprendizaje','fa-brain']];
+      return `<div class="seg">${views.map(([k,l,i])=>`<button class="seg-btn ${on===k?'on':''}" onclick="setOrdersView('${k}')"><i class="fa-solid ${i}"></i> ${l}</button>`).join('')}</div>`;
+    }
     function renderOrders(){
-      const views=[['pedidos','Pedidos','fa-clipboard-list'],['estados','Estados','fa-list-check'],['produccion','Producción','fa-industry'],['clientes','Clientes','fa-address-book'],['filamento','Filamento','fa-circle-notch'],['aprendizaje','Aprendizaje','fa-brain']];
       document.getElementById('main-content').innerHTML=`
         <div class="page-head">
           <div class="page-title">Pedidos</div>
           <div class="page-sub">De la cotización al cobro, sin volver a escribir</div>
         </div>
         ${ordersView==='pedidos'?remindersBtnHTML():''}
-        <div class="seg">${views.map(([k,l,i])=>`<button class="seg-btn ${ordersView===k?'on':''}" onclick="setOrdersView('${k}')"><i class="fa-solid ${i}"></i> ${l}</button>`).join('')}</div>
+        ${ordersSeg(ordersView)}
         ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
     }
     function ordersListHTML(){
@@ -4799,20 +4809,18 @@ ${JSON.stringify(asstPending())}`;
       <div class="brand-text">3dproject<span>.ve</span></div>
     </div>
     <div class="topbar-rates">
-      <div class="rate-pill" id="bcv-pill">BCV —</div>
+      <div class="rate-pill" id="bcv-pill" role="button" tabindex="0" title="Abrir el conversor" style="cursor:pointer" onclick="goTab('converter')">BCV —</div>
       <div class="rate-pill" id="par-pill">Par —</div>
-      <div class="rate-pill" id="cobro-pill" title="Tasa de cobro protegida (paralelo + colchón)">Cobro —</div>
+      <div class="rate-pill" id="cobro-pill" role="button" tabindex="0" title="Tasa de cobro protegida (paralelo + colchón). Toca para convertir." style="cursor:pointer" onclick="goTab('converter')">Cobro —</div>
     </div>
   </div>
 
   <div class="app-body">
     <nav class="sidenav">
       <button class="nav-item active" data-tab="dashboard" onclick="goTab('dashboard')"><i class="fa-solid fa-chart-pie"></i> Inicio</button>
-      <button class="nav-item" data-tab="converter" onclick="goTab('converter')"><i class="fa-solid fa-arrows-left-right"></i> Convertir</button>
       <button class="nav-item" data-tab="cotizador" onclick="goTab('cotizador')"><i class="fa-solid fa-file-invoice-dollar"></i> Cotizador</button>
       <button class="nav-item" data-tab="orders" onclick="goTab('orders')"><i class="fa-solid fa-clipboard-list"></i> Pedidos</button>
     <button class="nav-item" data-tab="tasks" onclick="goTab('tasks')"><i class="fa-solid fa-square-check"></i> Tareas</button>
-    <button class="nav-item" data-tab="history" onclick="goTab('history')"><i class="fa-solid fa-list-ul"></i> Historial</button>
       <button class="nav-item" data-tab="settings" onclick="goTab('settings')"><i class="fa-solid fa-gear"></i> Ajustes</button>
     </nav>
     <main id="main-content"></main>
@@ -4821,11 +4829,9 @@ ${JSON.stringify(asstPending())}`;
   <button class="asst-fab" onclick="openAssistant()" aria-label="Abrir el asistente"><i class="fa-solid fa-robot"></i></button>
   <nav class="bottomnav">
     <button class="nav-item active" data-tab="dashboard" onclick="goTab('dashboard')"><i class="fa-solid fa-chart-pie"></i> Inicio</button>
-    <button class="nav-item" data-tab="converter" onclick="goTab('converter')"><i class="fa-solid fa-arrows-left-right"></i> Convertir</button>
     <button class="nav-item" data-tab="cotizador" onclick="goTab('cotizador')"><i class="fa-solid fa-file-invoice-dollar"></i> Cotizar</button>
     <button class="nav-item" data-tab="orders" onclick="goTab('orders')"><i class="fa-solid fa-clipboard-list"></i> Pedidos</button>
     <button class="nav-item" data-tab="tasks" onclick="goTab('tasks')"><i class="fa-solid fa-square-check"></i> Tareas</button>
-    <button class="nav-item" data-tab="history" onclick="goTab('history')"><i class="fa-solid fa-list-ul"></i> Historial</button>
     <button class="nav-item" data-tab="settings" onclick="goTab('settings')"><i class="fa-solid fa-gear"></i> Ajustes</button>
   </nav>
 
