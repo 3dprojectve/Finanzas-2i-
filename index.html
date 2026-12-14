@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.01" />
+  <meta name="app-version" content="2027.01.02" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -2231,19 +2231,22 @@
     // Precio en $ referencial BCV de un precio en divisas, con las tasas de hoy
     // ── Tarjeta de fidelidad: un sello por compra pagada y entregada; al completarla, descuento en el pedido siguiente ──
     // Cada cliente se reconoce por su WhatsApp. "desde" evita contar compras anteriores al programa.
-    const FID_DEFAULT={on:true,min:10,n:5,pct:15,desde:'2026-12-13'};
+    const FID_DEFAULT={on:true,min:10,n:5,pct:15,desde:'2026-12-13',refPct:10};
     const fidCfg=()=>({...FID_DEFAULT,...(cotizCfg.fid||{})});
     function fidOf(q){
       const c=fidCfg(),tel=waPhone(q.telefono);
       if(!c.on||!tel)return null;
       const t0=new Date(c.desde+'T00:00:00').getTime();
       const suyos=[...quotes.filter(x=>x.id!==q.id),q].filter(x=>waPhone(x.telefono)===tel);
-      const ganados=suyos.filter(x=>x.status==='entregada'&&(x.deliveredAt||x.steps?.entregada||0)>=t0&&qPend(x)<0.005&&qTotRef(x)>=c.min-0.005).length;
+      const cuenta=x=>x.status==='entregada'&&(x.deliveredAt||x.steps?.entregada||0)>=t0&&qPend(x)<0.005&&qTotRef(x)>=c.min-0.005;
+      // También suma un sello por cada amigo recomendado que ya recibió y pagó su primera compra
+      const amigos=[...quotes.filter(x=>x.id!==q.id),q].filter(x=>x.referido?.tel===tel&&waPhone(x.telefono)!==tel&&cuenta(x)).length;
+      const ganados=suyos.filter(cuenta).length+amigos;
       const usados=suyos.reduce((a,x)=>a+(x.premio&&x.status!=='rechazada'?Number(x.premio.n)||0:0),0);
       const s=Math.max(0,ganados-usados);
-      return {s:Math.min(s,c.n),n:c.n,min:c.min,pct:c.pct,listo:s>=c.n,usado:q.premio?Number(q.premio.pct)||0:0};
+      return {s:Math.min(s,c.n),n:c.n,min:c.min,pct:c.pct,listo:s>=c.n,usado:q.premio?Number(q.premio.pct)||0:0,refPct:c.refPct,amigo:q.referido?Number(q.referido.pct)||0:0};
     }
-    const fidKey=f=>f?[f.s,f.n,f.min,f.pct,f.listo,f.usado].join('|'):'off';
+    const fidKey=f=>f?[f.s,f.n,f.min,f.pct,f.listo,f.usado,f.refPct,f.amigo].join('|'):'off';
     // Cuando cambian los sellos de un cliente, se actualizan sus enlaces recientes
     let cotizLoaded=false,quotesLive=false;
     const fidSent={};
@@ -2257,28 +2260,61 @@
         if(await pushTrack(q))updateDoc(qDoc(q.id),{fidKey:k}).catch(()=>{});
       });
     }
-    window.applyPrize=async id=>{
-      const q=findQ(id),f=q&&fidOf(q);
-      if(!f||!f.listo||q.premio||isWon(q)||q.status==='rechazada'||!canWrite())return;
+    // Precio de una cotización sin confirmar con un descuento; queda como precio puesto a mano para que no se pierda al editar
+    function discountPatch(q,pct){
       const k=bcvRate>0&&cobroRate()>0?cobroRate()/bcvRate:1;
       const baja=i=>{
-        const ref=r2(itemRef(i)*(1-f.pct/100));
+        const ref=r2(itemRef(i)*(1-pct/100));
         return {refFix:ref,precioUSD:r2(ref/k),draft:{...(i.draft||{}),'q-manual':nv(ref),'q-manual-tipo':'ref'}};
       };
-      let patch;
       if(isMulti(q)){
         const items=q.items.map(i=>({...i,...baja(i)}));
-        patch={items,precioUSD:r2(items.reduce((a,i)=>a+i.precioUSD*(i.cant||1),0)),refUnit:r2(items.reduce((a,i)=>a+i.refFix*(i.cant||1),0)),draft:items[items.length-1].draft};
-      }else{const b=baja(q);patch={...b,refUnit:b.refFix};}
-      const div=patch.precioUSD*(q.cant||1),costo=(q.costoUnit||0)*(q.cant||1);
-      if(!confirm('¿Aplicar el premio de '+f.pct+' % a '+q.num+'?\nTotal: $'+fmt(qTotRef(q))+' → $'+fmt(patch.refUnit*(q.cant||1))+' ref. BCV\nTe quedan $'+fmt(div-costo)+' de ganancia.'+(div<costo?'\n\nOJO: estarías cobrando por debajo de tu costo.':'')+'\n\nSe usan sus '+f.n+' sellos.'))return;
+        return {items,precioUSD:r2(items.reduce((a,i)=>a+i.precioUSD*(i.cant||1),0)),refUnit:r2(items.reduce((a,i)=>a+i.refFix*(i.cant||1),0)),draft:items[items.length-1].draft};
+      }
+      const b=baja(q);return {...b,refUnit:b.refFix};
+    }
+    function discountText(q,patch){
+      const n=q.cant||1,gana=(patch.precioUSD-(q.costoUnit||0))*n;
+      return 'Total: $'+fmt(qTotRef(q))+' → $'+fmt(patch.refUnit*n)+' ref. BCV\nTe quedan $'+fmt(gana)+' de ganancia.'+(gana<0?'\n\nOJO: estarías cobrando por debajo de tu costo.':'');
+    }
+    const sinDescuento=q=>!q.premio&&!q.referido&&!isWon(q)&&q.status!=='rechazada';
+    window.applyPrize=async id=>{
+      const q=findQ(id),f=q&&fidOf(q);
+      if(!f||!f.listo||!sinDescuento(q)||!canWrite())return;
+      const patch=discountPatch(q,f.pct);
+      if(!confirm('¿Aplicar el premio de '+f.pct+' % a '+q.num+'?\n'+discountText(q,patch)+'\n\nSe usan sus '+f.n+' sellos.'))return;
       patch.premio={pct:f.pct,n:f.n,at:Date.now()};
       if(await qUpdate(id,patch,'Premio aplicado a '+q.num+' ✓')&&q.track)pushTrack({...q,...patch});
+    };
+
+    // ── Referidos: el código es el número de un pedido de quien recomienda ──
+    const esNuevo=q=>{const t=waPhone(q.telefono);return !!t&&!quotes.some(x=>x.id!==q.id&&waPhone(x.telefono)===t&&(isWon(x)||(x.referido&&x.status!=='rechazada')));};
+    const puedeReferido=q=>{const c=fidCfg();return c.on&&c.refPct>0&&sinDescuento(q)&&esNuevo(q);};
+    function findReferrer(codigo){
+      const n=parseInt(String(codigo||'').replace(/\D/g,''),10);
+      if(!(n>0))return null;
+      return quotes.find(x=>isWon(x)&&waPhone(x.telefono)&&parseInt(String(x.num||'').replace(/\D/g,''),10)===n)||null;
+    }
+    window.refDialog=id=>{
+      const q=findQ(id);if(!q||!puedeReferido(q)||!canWrite())return;
+      const pct=fidCfg().refPct;
+      openModal('Vino recomendado · '+q.num,`
+        <div class="settings-desc">Escribe el código que te dio. Es el número de pedido de quien lo recomendó. Este cliente recibe ${pct} % de descuento, y quien lo recomendó gana un sello cuando este pedido esté pagado y entregado.</div>
+        <div class="form-group"><label>Código</label><input type="text" id="ref-code" maxlength="20" placeholder="Ej: COT-0007" autocomplete="off"/></div>`,
+        async()=>{
+          const r=findReferrer(document.getElementById('ref-code').value);
+          if(!r){showToast('No encontré un pedido confirmado con ese código y con WhatsApp','err');return;}
+          if(waPhone(r.telefono)===waPhone(q.telefono)){showToast('Ese código es del mismo cliente','err');return;}
+          const patch=discountPatch(q,pct);
+          if(!confirm('Lo recomendó '+(r.cliente||r.num)+'.\n¿Aplicar '+pct+' % a '+q.num+'?\n'+discountText(q,patch)))return;
+          patch.referido={tel:waPhone(r.telefono),num:r.num,nombre:String(r.cliente||'').slice(0,60),pct,at:Date.now()};
+          if(await qUpdate(id,patch,'Recomendación registrada ✓')){closeModal();if(q.track)pushTrack({...q,...patch});}
+        },'Aplicar descuento');
     };
     window.saveFid=()=>{
       if(!isAdmin())return;
       const v=(i,d,a,b)=>{const n=pn(document.getElementById(i)?.value);return isNaN(n)?d:Math.min(b,Math.max(a,n));},c=fidCfg();
-      cotizCfg={...cotizCfg,fid:{...c,on:!!document.getElementById('fid-on')?.checked,min:r2(v('fid-min',c.min,0,100000)),n:Math.round(v('fid-n',c.n,2,10)),pct:Math.round(v('fid-pct',c.pct,1,50))}};
+      cotizCfg={...cotizCfg,fid:{...c,on:!!document.getElementById('fid-on')?.checked,min:r2(v('fid-min',c.min,0,100000)),n:Math.round(v('fid-n',c.n,2,10)),pct:Math.round(v('fid-pct',c.pct,1,50)),refPct:Math.round(v('fid-ref',c.refPct,0,50))}};
       try{localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}
       setDoc(doc(db,'users',ws,'settings','cotizador'),cotizCfg).then(()=>{showToast('Tarjeta de fidelidad guardada ✓');fidSync();}).catch(()=>showToast('Guardado solo en este dispositivo','err'));
       renderSettings();
@@ -2292,6 +2328,7 @@
           <div class="form-group"><label>Compra mínima para ganar un sello ($ ref. BCV)</label><input type="text" inputmode="decimal" id="fid-min" value="${nv(c.min)}"/></div>
           <div class="form-group"><label>Sellos para ganar el premio (2 a 10)</label><input type="number" id="fid-n" min="2" max="10" value="${c.n}"/></div>
           <div class="form-group"><label>Descuento del premio (%)</label><input type="number" id="fid-pct" min="1" max="50" value="${c.pct}"/></div>
+          <div class="form-group"><label>Descuento para un amigo recomendado (%). Pon 0 para apagar los referidos</label><input type="number" id="fid-ref" min="0" max="50" value="${c.refPct}"/></div>
           <button class="btn-action" onclick="saveFid()"><i class="fa-solid fa-floppy-disk"></i> Guardar tarjeta</button>
         </div>`;
     }
@@ -3008,8 +3045,9 @@
       if(q.fechaEntrega&&isWon(q)&&st!=='entregada')notes.push(`<div class="ord-note ${isLate(q)?'ord-note--late':''}"><i class="fa-solid fa-calendar-day"></i> ${isLate(q)?'<strong>Atrasado.</strong> Se prometió para el':'Entrega prometida:'} ${fmtFecha(q.fechaEntrega)}</div>`);
       const fd=st!=='rechazada'?fidOf(q):null;
       if(q.premio)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-gift"></i> Premio de fidelidad aplicado: ${Number(q.premio.pct)||0} % de descuento</div>`);
-      else if(fd?.listo)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-gift"></i> <strong>Completó su tarjeta.</strong> ${isWon(q)?`Su próximo pedido lleva ${fd.pct} % de descuento.`:`Tiene ${fd.pct} % de descuento disponible.`}</div>`);
-      else if(fd?.s)notes.push(`<div class="ord-note"><i class="fa-solid fa-gift"></i> Tarjeta: ${fd.s} de ${fd.n} sellos</div>`);
+      if(q.referido)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-user-plus"></i> Recomendado por ${esc(q.referido.nombre||q.referido.num||'')}: ${Number(q.referido.pct)||0} % de descuento</div>`);
+      else if(fd?.listo&&!q.premio)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-gift"></i> <strong>Completó su tarjeta.</strong> ${isWon(q)?`Su próximo pedido lleva ${fd.pct} % de descuento.`:`Tiene ${fd.pct} % de descuento disponible.`}</div>`);
+      else if(fd?.s&&!q.premio)notes.push(`<div class="ord-note"><i class="fa-solid fa-gift"></i> Tarjeta: ${fd.s} de ${fd.n} sellos</div>`);
       const op=q.track&&opinions[q.track];
       if(op)notes.push(`<div class="ord-note ord-note--ok"><span class="stars">${stars(op.estrellas||0)}</span> Opinión del cliente${op.comentario?': “'+esc(op.comentario)+'”':''}</div>`);
       if(q.envio&&st!=='rechazada')notes.push(shipHTML(q));
@@ -3039,7 +3077,8 @@
         if(st==='lista')acts.push(btn(`waQuote('${q.id}','listo')`,'whatsapp','Avisar que está lista','ord-btn--wa'),btn(`deliverQuote('${q.id}')`,'truck',q.envio?'Marcar enviado':'Entregar'));
         if(st==='entregada'&&pend>0.009)acts.push(btn(`waQuote('${q.id}','cobrar')`,'whatsapp','Cobrar saldo','ord-btn--wa'));
         if(st==='entregada'&&!q.real)acts.push(btn(`deliverQuote('${q.id}')`,'brain','Datos reales'));
-        if(fd?.listo&&!q.premio&&!isWon(q))acts.push(btn(`applyPrize('${q.id}')`,'gift','Aplicar premio '+fd.pct+' %','ord-btn--main'));
+        if(puedeReferido(q))acts.push(btn(`refDialog('${q.id}')`,'user-plus','Vino recomendado'));
+        if(fd?.listo&&sinDescuento(q))acts.push(btn(`applyPrize('${q.id}')`,'gift','Aplicar premio '+fd.pct+' %','ord-btn--main'));
         acts.push(btn(`editQuote('${q.id}')`,'pen','Editar'),btn(`pdfQuote('${q.id}')`,'file-pdf','Enviar PDF'));
         if(st==='rechazada')acts.push(btn(`setQuoteStatus('${q.id}','enviada')`,'rotate-left','Reabrir'));
         if(isAdmin())acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));

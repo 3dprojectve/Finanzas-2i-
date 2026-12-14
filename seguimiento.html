@@ -456,7 +456,7 @@
       (o.entrega&&!finished?'<div class="eta"><span>📅</span><span>'+(o.envio?'Envío estimado':'Entrega estimada')+': <b>'+esc(fecha(o.entrega))+'</b></span></div>':'')+
       itemsHTML(o)+totalHTML(o)+'</div>'+
       '<div id="guia-foto"></div><div id="foto"></div>'+
-      '<div class="card"><ol class="steps">'+list+'</ol></div>'+fidHTML(o)+shipHTML(o)+payHTML(o)+opinionHTML(o)+
+      '<div class="card"><ol class="steps">'+list+'</ol></div>'+fidHTML(o)+shipHTML(o)+payHTML(o)+opinionHTML(o)+refHTML(o)+
       // Pedido entregado: repetirlo con un toque
       (finished?'<a class="btn" style="margin-bottom:14px" target="_blank" rel="noopener" href="https://wa.me/584223758016?text='+
         encodeURIComponent('Hola, quiero repetir mi pedido '+o.num+': '+(o.items||[]).map(function(i){return i.n+' x'+i.c;}).join(', '))+'">Pedir otra igual</a>':'');
@@ -474,10 +474,36 @@
     return '<div class="card fid"><h2>Tu tarjeta 3dproject</h2>'+
       '<ol class="fid-row" aria-label="'+s+' de '+n+' sellos">'+li+'</ol>'+
       (f.usado?'<div class="due"><strong>Este pedido ya incluye tu premio de '+Number(f.usado)+' % de descuento.</strong></div>':'')+
+      (f.amigo?'<div class="due"><strong>Este pedido incluye tu '+Number(f.amigo)+' % de bienvenida.</strong></div>':'')+
       (f.listo?'<div class="due"><strong>¡La completaste! Tienes '+pct+' % de descuento en tu próximo pedido.</strong></div>'+
         '<a class="btn" style="margin-top:14px" target="_blank" rel="noopener" href="https://wa.me/584223758016?text='+encodeURIComponent('Hola, completé mi tarjeta 3dproject y quiero usar mi '+pct+' % de descuento')+'">Usar mi descuento</a>'
         :'<div class="due"><strong>'+(s?'Llevas '+s+' de '+n+' sellos.':'Empieza a sumar sellos.')+'</strong> Te falta'+(falta>1?'n':'')+' '+falta+' para ganar '+pct+' % de descuento.</div>')+
       '<div class="small">Ganas un sello por cada compra'+(min>0?' desde '+usd(min):'')+', cuando esté pagada y entregada.</div></div>';
+  }
+
+  // ── Invitar a un amigo: comparte un enlace con el código (el número de este pedido) ──
+  function invitar(o){return new URL('seguimiento.html?r='+encodeURIComponent(String(o.num||'').replace(/\D/g,'')),location.href).href;}
+  function refHTML(o){
+    var p=Number(o.fid&&o.fid.refPct)||0;
+    if(!p||o.status==='enviada'||!/\d/.test(o.num||''))return '';
+    return '<div class="card"><h2>Invita a un amigo</h2><div class="due">Tu amigo recibe <strong>'+p+' % de descuento</strong> en su primera compra y tú ganas <strong>un sello</strong> cuando la reciba y la pague.</div>'+
+      '<button class="btn" id="ref-btn" style="margin-top:14px">Compartir mi invitación</button>'+
+      '<div class="small" style="text-align:center">Tu código: <b>'+esc(o.num)+'</b></div></div>';
+  }
+  function shareRef(){
+    var p=Number(cur.fid.refPct),txt='Te recomiendo 3dproject.ve para piezas impresas en 3D. Con mi código '+cur.num+' tienes '+p+' % de descuento en tu primera compra:',url=invitar(cur);
+    if(navigator.share)navigator.share({text:txt,url:url}).catch(function(){});
+    else window.open('https://wa.me/?text='+encodeURIComponent(txt+'\n'+url),'_blank','noopener');
+  }
+  // Página que abre el amigo invitado
+  function inviteHTML(code){
+    document.title='Te invitaron — 3dproject.ve';
+    app.innerHTML='<div class="card"><h1>Un amigo te regala un descuento</h1>'+
+      '<div class="sub">Somos 3dproject.ve: hacemos llaveros, letreros, figuras, repuestos y piezas a tu medida en impresión 3D.</div>'+
+      '<div class="due" style="margin-top:14px">Escríbenos con tu código <strong>'+code+'</strong> y recibe tu descuento en la primera compra.</div>'+
+      '<a class="btn" style="margin-top:14px" target="_blank" rel="noopener" href="https://wa.me/584223758016?text='+encodeURIComponent('Hola, vengo recomendado con el código '+code+'. Quiero cotizar una pieza en 3D.')+'">Usar mi descuento por WhatsApp</a>'+
+      '<a class="btn ghost" style="margin-top:10px" target="_blank" rel="noopener" href="https://tienda.3dprojectve.workers.dev/catalogo">Ver el catálogo</a></div>';
+    g('wa').style.display='none';
   }
 
   var ST_ICONS={
@@ -581,6 +607,7 @@
     for(var i=0;i<st.length;i++)st[i].onclick=function(){estrellas=Number(this.getAttribute('data-n'));paintStars();};
     paintStars();
     var ob=g('o-btn');if(ob)ob.onclick=sendOpinion;
+    var rb=g('ref-btn');if(rb)rb.onclick=shareRef;
     var pb=g('p-btn');if(pb)pb.onclick=sendPay;
     var mb=g('s-map-btn');if(mb)mb.onclick=showMap;
     var sb=g('s-btn');if(sb)sb.onclick=sendShip;
@@ -662,6 +689,8 @@
         if(!last)message('No se pudo cargar','Revisa tu conexión a internet e inténtalo de nuevo.',true);
       });
   }
+  var invita=token?'':(new URLSearchParams(location.search).get('r')||'').replace(/\D/g,'').slice(0,8);
+  if(invita){inviteHTML('COT-'+invita.padStart(4,'0'));return;}
   load();
   setInterval(function(){if(!document.hidden)load();},30000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)load();});
