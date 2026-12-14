@@ -62,6 +62,11 @@
     .step.now:not(.done) .dot{border-color:var(--amber);background:var(--amber);color:#1a211d;animation:pulse 1.8s ease-out infinite;}
     @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(224,178,90,.55);}100%{box-shadow:0 0 0 12px rgba(224,178,90,0);}}
     @media(prefers-reduced-motion:reduce){.step.now:not(.done) .dot{animation:none;}}
+    .fid-row{list-style:none;display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;}
+    .fid-row li{width:46px;height:46px;border-radius:50%;border:2px dashed var(--border);display:flex;align-items:center;justify-content:center;font-size:19px;color:var(--text3);}
+    .fid-row .gift{border-color:var(--amber);color:var(--amber);}
+    .fid-row .on{border-style:solid;border-color:var(--green-solid);background:var(--green-solid);color:#fff;}
+    .fid-row .gift.on{border-color:var(--amber);background:var(--amber);color:#1a211d;}
     .st-ic{width:1.3em;height:1.3em;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.3em;overflow:visible;}
     .now .ic-boq{animation:boquilla 1.6s ease-in-out infinite alternate;}
     .now .ic-cam{animation:camion 1.4s ease-in-out infinite alternate;}
@@ -418,7 +423,7 @@
         '<div class="sub">Revísala con calma. Si tienes alguna duda, escríbenos por WhatsApp.</div>'+
         (o.validUntil>0&&!vencida?'<div class="eta"><span>🗓️</span><span>Válida hasta el <b>'+esc(day(o.validUntil))+'</b></span></div>':'')+
         (o.entrega?'<div class="eta"><span>📅</span><span>'+(o.envio?'Envío estimado':'Entrega estimada')+': <b>'+esc(fecha(o.entrega))+'</b></span></div>':'')+
-        itemsHTML(o)+totalHTML(o)+cuerpo+'</div>';
+        itemsHTML(o)+totalHTML(o)+cuerpo+'</div>'+fidHTML(o);
       var ab=g('a-btn');if(ab)ab.onclick=sendApprove;
       return;
     }
@@ -451,12 +456,28 @@
       (o.entrega&&!finished?'<div class="eta"><span>📅</span><span>'+(o.envio?'Envío estimado':'Entrega estimada')+': <b>'+esc(fecha(o.entrega))+'</b></span></div>':'')+
       itemsHTML(o)+totalHTML(o)+'</div>'+
       '<div id="guia-foto"></div><div id="foto"></div>'+
-      '<div class="card"><ol class="steps">'+list+'</ol></div>'+shipHTML(o)+payHTML(o)+opinionHTML(o)+
+      '<div class="card"><ol class="steps">'+list+'</ol></div>'+fidHTML(o)+shipHTML(o)+payHTML(o)+opinionHTML(o)+
       // Pedido entregado: repetirlo con un toque
       (finished?'<a class="btn" style="margin-bottom:14px" target="_blank" rel="noopener" href="https://wa.me/584223758016?text='+
         encodeURIComponent('Hola, quiero repetir mi pedido '+o.num+': '+(o.items||[]).map(function(i){return i.n+' x'+i.c;}).join(', '))+'">Pedir otra igual</a>':'');
     bind();
     loadPhoto(o);loadGuide(o);
+  }
+
+  // ── Tarjeta de fidelidad ──
+  function fidHTML(o){
+    var f=o.fid;if(!f)return '';
+    var n=Math.min(10,Math.max(2,Number(f.n)||0)),s=Math.min(n,Math.max(0,Number(f.s)||0)),pct=Number(f.pct)||0,min=Number(f.min)||0,li='';
+    for(var i=1;i<=n;i++)li+='<li class="'+(i<=s?'on':'')+(i===n?' gift':'')+'"><svg class="st-ic" viewBox="0 0 24 24" aria-hidden="true">'+
+      (i===n?'<path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13"/><path d="M12 8C7 8 7 3 9.5 3S12 8 12 8s0-5 2.5-5S17 8 12 8"/>':'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>')+'</svg></li>';
+    var falta=n-s;
+    return '<div class="card fid"><h2>Tu tarjeta 3dproject</h2>'+
+      '<ol class="fid-row" aria-label="'+s+' de '+n+' sellos">'+li+'</ol>'+
+      (f.usado?'<div class="due"><strong>Este pedido ya incluye tu premio de '+Number(f.usado)+' % de descuento.</strong></div>':'')+
+      (f.listo?'<div class="due"><strong>¡La completaste! Tienes '+pct+' % de descuento en tu próximo pedido.</strong></div>'+
+        '<a class="btn" style="margin-top:14px" target="_blank" rel="noopener" href="https://wa.me/584223758016?text='+encodeURIComponent('Hola, completé mi tarjeta 3dproject y quiero usar mi '+pct+' % de descuento')+'">Usar mi descuento</a>'
+        :'<div class="due"><strong>'+(s?'Llevas '+s+' de '+n+' sellos.':'Empieza a sumar sellos.')+'</strong> Te falta'+(falta>1?'n':'')+' '+falta+' para ganar '+pct+' % de descuento.</div>')+
+      '<div class="small">Ganas un sello por cada compra'+(min>0?' desde '+usd(min):'')+', cuando esté pagada y entregada.</div></div>';
   }
 
   var ST_ICONS={
