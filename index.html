@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2026.12.24" />
+  <meta name="app-version" content="2026.12.28" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -1049,6 +1049,7 @@
       if(activeTab==='dashboard')renderDashboard();
       else if(activeTab==='converter')renderConverter();
       else if(activeTab==='cotizador')renderCotizador();
+      else if(activeTab==='tasks')renderTasks();
       else if(activeTab==='history')renderHistory();
       else if(activeTab==='orders')renderOrders();
       else if(activeTab==='settings')renderSettings();
@@ -1253,7 +1254,6 @@
           <div class="page-title">Generador de Cotizaciones</div>
           <button class="btn-ghost" onclick="resetQuote()"><i class="fa-solid fa-rotate-left"></i> Nueva cotización</button>
         </div>
-        <div id="todo-slot">${todosHTML()}</div>
         <div class="cotiz-nota-top">
           <i class="fa-solid fa-circle-info"></i>
           Costos calculados <strong>por unidad</strong>. Ajusta la amortización de tu impresora para que el precio sea exacto a tu negocio.
@@ -2231,7 +2231,8 @@
         todos=todo.filter(q=>q.status==='porcotizar'&&!q.hecha&&/^[A-Za-z0-9_-]+$/.test(q.id)).sort((a,b)=>(a.creadoEn||0)-(b.creadoEn||0));
         templates=todo.filter(q=>q.status==='plantilla').sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||'')));
         syncShips();
-        if(activeTab==='cotizador'){fillTemplates();fillClients();drawTodos();}
+        if(activeTab==='cotizador'){fillTemplates();fillClients();}
+        if(activeTab==='tasks')render();
         if(activeTab==='orders'||activeTab==='dashboard')render();
       },()=>{});
       unsubSpools=onSnapshot(collection(db,'users',ws,'spools'),snap=>{
@@ -2636,7 +2637,7 @@
         status:q.status==='rechazada'?'cancelado':isWon(q)?q.status:'enviada',noPack:!!q.noPack,steps:q.steps||{},updatedAt:Date.now(),
         // Para que el cliente pueda aprobar y pagar desde su enlace: total, lo ya cobrado, tasa del día y datos de pago
         qid:q.id||'',url:trackUrl(q),total:r2(qTotRef(q)),paid:Math.min(1,q.paidFrac||0),bcv:bcvRate||0,
-        entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||ships[q.track]),agencia:String(ships[q.track]?.agencia||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),
+        entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||ships[q.track]),agencia:String(ships[q.track]?.agencia||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,
         validUntil:q.validUntil||0,pago:String(cotizCfg.pagoInfo||'').slice(0,800)};
       try{
         // Si no hay conexión no se espera eternamente: el dato queda en cola y sube solo
@@ -2743,6 +2744,61 @@
         },'Marcar como entregada');
     };
 
+    // ── Guía de envío: foto → número → mensaje al cliente ──
+    let guidePhoto='';
+    window.guideDialog=id=>{
+      const q=findQ(id);if(!q||!canWrite())return;
+      guidePhoto='';
+      openModal('Guía de envío · '+q.num,`
+        <div class="settings-desc">Sube la foto de la guía. El número se lee solo; revísalo antes de guardar.</div>
+        <div class="form-group"><label>Foto de la guía</label><input type="file" id="gd-file" accept="image/*" onchange="readGuide(this.files[0])"/><div class="rate-info" id="gd-info"></div></div>
+        <div class="form-group"><label>Número de guía</label><input type="text" id="gd-num" maxlength="40" autocomplete="off" value="${esc(q.guia||'')}"/></div>
+        ${q.status!=='entregada'?'<div class="form-group"><label><input type="checkbox" id="gd-sent" checked/> Marcar el pedido como enviado</label></div>':''}`,
+        async()=>{
+          const guia=document.getElementById('gd-num').value.trim().slice(0,40);
+          if(!guia){showToast('Escribe el número de guía','err');return;}
+          const sent=!!document.getElementById('gd-sent')?.checked,at=Date.now();
+          const track=q.track||newToken();
+          const after={...q,guia,track,envioAgencia:q.envioAgencia||ships[q.track]?.agencia||'',guiaFoto:!!(guidePhoto||q.guiaFoto),
+            ...(sent?{status:'entregada',deliveredAt:at,steps:{...(q.steps||{}),entregada:at}}:{})};
+          // WhatsApp se abre en este mismo toque para que el teléfono no lo bloquee
+          if(waPhone(q.telefono))window.open(waLink(after,'guia'),'_blank','noopener');
+          const patch={guia,track,guiaFoto:after.guiaFoto,...(sent?{status:'entregada',deliveredAt:at,'steps.entregada':at}:{})};
+          if(!await qUpdate(id,patch,'Guía guardada ✓'))return;
+          if(guidePhoto){
+            try{await setDoc(doc(db,'fotos',track+'-guia'),{ws,num:q.num||'',foto:guidePhoto,at});}
+            catch(_){showToast('El número se guardó, pero la foto no se pudo subir','err');}
+          }
+          closeModal();pushTrack(after);
+        },'Guardar y avisar al cliente');
+    };
+    window.readGuide=async file=>{
+      if(!file)return;
+      const info=t=>{const el=document.getElementById('gd-info');if(el)el.textContent=t;};
+      const put=n=>{const el=document.getElementById('gd-num');if(el)el.value=n.slice(0,40);info('Leído de la foto: revisa que coincida.');};
+      info('Leyendo la guía…');
+      guidePhoto=await shrinkImg(file);
+      if(!guidePhoto){info('No se pudo leer esa imagen.');return;}
+      // 1) Con la IA (lee el número impreso)
+      if(aiKey()){
+        try{
+          const raw=await aiCall({contents:[{role:'user',parts:[{inlineData:{mimeType:'image/jpeg',data:guidePhoto.split(',')[1]}},
+            {text:'Esta es una guía de envío de Venezuela (MRW, Zoom o Tealca). Responde solo con el número de guía o de seguimiento, sin más texto. No es la cédula ni el teléfono. Si no se ve claro, responde NO.'}]}]});
+          const n=raw.trim().replace(/[^A-Za-z0-9-]/g,'');
+          if(/\d{5,}/.test(n)){put(n);return;}
+        }catch(_){}
+      }
+      // 2) Con el lector de códigos de barras del teléfono
+      if('BarcodeDetector' in window){
+        try{
+          const codes=await new BarcodeDetector().detect(await createImageBitmap(file));
+          const hit=codes.map(c=>c.rawValue).find(v=>/^[A-Za-z0-9-]{6,40}$/.test(v));
+          if(hit){put(hit);return;}
+        }catch(_){}
+      }
+      info('No pude leer el número. Escríbelo abajo; la foto igual se le muestra al cliente.');
+    };
+
     // ── 5) Mensajes de WhatsApp ya escritos ──
     const waPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(!d)return '';if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='58'+d.slice(1);else if(d.length===10&&d.startsWith('4'))d='58'+d;return d;};
     function waText(q,kind){
@@ -2757,6 +2813,7 @@
       if(kind==='listo')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya está listo 🎉.`+(pend>0.009?`\n\nSaldo pendiente: $${fmt(pend)} ref. BCV${bs(pend)}.`:'')+`\n\n¿Cuándo te lo entregamos?`+link;
       if(kind==='imprimiendo')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya entró a impresión 🖨️.`+(q.fechaEntrega?` Entrega estimada: ${fmtFecha(q.fechaEntrega).replace(/\.$/,'')}.`:'')+link;
       if(kind==='empacando')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya está impreso y lo estamos empacando 📦.`+link;
+      if(kind==='guia')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya tiene guía de envío${q.envioAgencia?' de '+q.envioAgencia:''} 🚚\n\nNúmero de guía: ${q.guia}\n\nAquí puedes ver la foto de la guía y el estado de tu pedido:\n${trackUrl(q)}`;
       if(kind==='entregado')return q.envio
         ?`¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya va en camino${q.envioAgencia?' por '+q.envioAgencia:''} 🚚.`+(q.guia?`\n\nNúmero de guía: ${q.guia}`:'')+link
         :`¡Hola${nombre}! Gracias por tu compra en 3dproject.ve 🙌. Tu pedido ${q.num} quedó entregado.`+(q.track?`\n\n¿Nos cuentas qué te pareció? Puedes calificarlo aquí:\n${trackUrl(q)}`:'');
@@ -2797,7 +2854,7 @@
       if(a.sinResp)it.push(`<div class="alert-item"><i class="fa-solid fa-clock"></i><span><strong>${a.sinResp}</strong> cotizaci${a.sinResp!==1?'ones':'ón'} sin respuesta hace más de 48 h</span></div>`);
       if(a.vencidas)it.push(`<div class="alert-item"><i class="fa-solid fa-calendar-xmark"></i><span><strong>${a.vencidas}</strong> cotizaci${a.vencidas!==1?'ones vencidas':'ón vencida'}: revísala${a.vencidas!==1?'s':''} antes de aprobar</span></div>`);
       if(a.bajas)it.push(`<div class="alert-item"><i class="fa-solid fa-triangle-exclamation"></i><span><strong>${a.bajas}</strong> bobina${a.bajas!==1?'s':''} con menos de ${LOW_STOCK} g</span></div>`);
-      if(todos.length){const viejo=daysSince(todos[0].creadoEn||Date.now());it.unshift(`<div class="alert-item" onclick="event.stopPropagation();goTab('cotizador')"><i class="fa-solid fa-microphone-lines"></i><span><strong>${todos.length}</strong> cotizaci${todos.length!==1?'ones':'ón'} por hacer${viejo>=1?' (la más vieja, de hace '+viejo+' día'+(viejo!==1?'s':'')+')':''}: toca aquí para verla${todos.length!==1?'s':''}</span></div>`);}
+      if(todos.length){const viejo=daysSince(todos[0].creadoEn||Date.now());it.unshift(`<div class="alert-item" onclick="event.stopPropagation();goTab('tasks')"><i class="fa-solid fa-microphone-lines"></i><span><strong>${todos.length}</strong> cotizaci${todos.length!==1?'ones':'ón'} por hacer${viejo>=1?' (la más vieja, de hace '+viejo+' día'+(viejo!==1?'s':'')+')':''}: toca aquí para verla${todos.length!==1?'s':''}</span></div>`);}
       // Respaldo: avisa si nunca se ha hecho en este dispositivo o si el último tiene más de 30 días
       if(isAdmin()&&allTxs.length+quotes.length>=10){
         let at='';try{at=localStorage.getItem('3dp-backup-at')||'';}catch(_){}
@@ -2873,6 +2930,7 @@
         }
         if(st==='empacando')acts.push(btn(`setQuoteStatus('${q.id}','lista')`,'check','Marcar lista','ord-btn--main'));
         if(isWon(q)&&st!=='entregada')acts.push(btn(`sendTrack('${q.id}')`,'whatsapp','Seguimiento','ord-btn--wa'),btn(`setFecha('${q.id}')`,'calendar-day',q.fechaEntrega?'Cambiar fecha':'Fecha de entrega'),btn(`document.getElementById('ph-${q.id}').click()`,'camera',(q.nfotos||(q.foto?1:0))>=3?'Cambiar fotos':q.foto?'Agregar foto ('+(q.nfotos||1)+'/3)':'Subir foto'));
+        if(q.envio&&['lista','entregada','empacando'].includes(st))acts.push(btn(`guideDialog('${q.id}')`,'receipt',q.guia?'Cambiar guía':'Subir guía','ord-btn--main'));
         if(st==='lista')acts.push(btn(`waQuote('${q.id}','listo')`,'whatsapp','Avisar que está lista','ord-btn--wa'),btn(`deliverQuote('${q.id}')`,'truck',q.envio?'Marcar enviado':'Entregar'));
         if(st==='entregada'&&pend>0.009)acts.push(btn(`waQuote('${q.id}','cobrar')`,'whatsapp','Cobrar saldo','ord-btn--wa'));
         if(st==='entregada'&&!q.real)acts.push(btn(`deliverQuote('${q.id}')`,'brain','Datos reales'));
@@ -3354,7 +3412,7 @@
     const aiKey=()=>{try{return localStorage.getItem('3dp-gemini-key')||'';}catch(_){return '';}};
     try{localStorage.removeItem('3dp-ai-key');}catch(_){} // clave del sistema anterior: ya no se usa
     window.saveAiKey=()=>{
-      const v=String(document.getElementById('ai-key')?.value||'').trim();
+      const v=String(document.getElementById('ai-key')?.value||'').replace(/[\s\u200B-\u200D\uFEFF"'`]/g,'');
       if(!/^[\w.-]{30,}$/.test(v)){msg('ai-msg','Esa no parece una clave de Gemini. Cópiala completa desde Google AI Studio.');return;}
       try{localStorage.setItem('3dp-gemini-key',v);}catch(_){msg('ai-msg','Este navegador no deja guardar la clave.');return;}
       renderSettings();showToast('IA activada en este dispositivo ✓');
@@ -3364,12 +3422,37 @@
       try{localStorage.removeItem('3dp-gemini-key');}catch(_){}
       renderSettings();
     };
+    let aiModel=AI_MODEL;
+    function aiReason(e){
+      let m='';try{m=JSON.parse(e.body).error.message;}catch(_){m=String(e.body||e.message||'');}
+      if(e.status===429)return 'se alcanzó el límite gratis; prueba más tarde';
+      if(!e.status)return 'no hay conexión con Google';
+      return 'Google respondió '+e.status+': '+m.slice(0,200);
+    }
+    async function aiCall(body){
+      const go=()=>fetch('https://generativelanguage.googleapis.com/v1beta/models/'+aiModel+':generateContent',{
+        method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':aiKey()},body:JSON.stringify(body)});
+      let res=await go();
+      if(res.status===404){ // el modelo cambió de nombre: se busca el ligero vigente
+        const list=await(await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':aiKey()}})).json();
+        const found=(list.models||[]).filter(x=>x.supportedGenerationMethods?.includes('generateContent')&&/gemini.*flash/.test(x.name)&&!/image|tts|audio|live|preview/.test(x.name)).pop();
+        if(found){aiModel=found.name.replace('models/','');res=await go();}
+      }
+      if(!res.ok){const e=new Error('gemini '+res.status);e.status=res.status;e.body=await res.text();throw e;}
+      const out=await res.json();
+      return (out.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+    }
+    window.testAiKey=async()=>{
+      msg('ai-msg','Probando…','ok');
+      try{await aiCall({contents:[{role:'user',parts:[{text:'Responde solo: ok'}]}]});msg('ai-msg','La clave funciona ✓','ok');}
+      catch(e){msg('ai-msg','No funcionó: '+aiReason(e));}
+    };
     function aiSettingsHTML(){
       const on=!!aiKey();
       return `<div class="settings-section">
           <div class="settings-label"><i class="fa-solid fa-robot"></i> Asistente con IA (gratis, opcional)</div>
           <div class="settings-desc">El asistente (botón redondo abajo a la derecha) funciona sin IA con frases sencillas. Para que entienda mensajes libres, crea una clave gratuita en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> (sin activar la facturación) y pégala aquí. El plan gratis tiene un límite diario; al llegar a él, sigue respondiendo sin IA. La clave se guarda solo en este dispositivo. Con la IA activa, lo que escribes y tus pendientes (número, nombre de pila, pieza y monto, sin teléfonos) se envían a Google, que en el plan gratis puede usarlos para mejorar sus productos.</div>
-          ${on?`<div class="settings-desc" style="margin:0 0 10px"><strong>IA activada en este dispositivo.</strong></div><div class="btn-wrap"><button class="btn-ghost" onclick="removeAiKey()"><i class="fa-solid fa-trash-can"></i> Quitar la clave</button></div>`
+          ${on?`<div class="settings-desc" style="margin:0 0 10px"><strong>IA activada en este dispositivo.</strong></div><div class="btn-wrap"><button class="btn-action" onclick="testAiKey()"><i class="fa-solid fa-plug-circle-check"></i> Probar clave</button> <button class="btn-ghost" onclick="removeAiKey()"><i class="fa-solid fa-trash-can"></i> Quitar la clave</button></div>`
              :`<div class="form-group"><label>Clave de Gemini</label><input type="password" id="ai-key" placeholder="Pega tu clave" autocomplete="off"/></div><div class="btn-wrap"><button class="btn-action" onclick="saveAiKey()"><i class="fa-solid fa-key"></i> Activar IA</button></div>`}
           <div class="login-msg" id="ai-msg"></div>
         </div>`;
@@ -3391,7 +3474,7 @@
     function asstPendingText(){
       const p=asstPending(),L=[];
       const lst=(a,f)=>a.slice(0,6).map(f).join('\n')+(a.length>6?`\n…y ${a.length-6} más`:'');
-      if(todos.length)L.push(`🎙️ Por cotizar (${todos.length}):\n`+lst(todos,n=>`• ${n.texto||n.pieza||''} · ${todoAge(n)}`));
+      if(todos.length)L.push(`🎙️ Tareas pendientes (${todos.length}):\n`+lst(todos,n=>`• ${n.texto||n.pieza||''} · ${todoAge(n)}`));
       if(p.sinRespuesta.length)L.push(`📨 Enviadas sin respuesta (${p.sinRespuesta.length}):\n`+lst(p.sinRespuesta,x=>`• ${x.num} · ${x.cliente} · $${fmt(x.total)} · hace ${x.dias} día${x.dias!==1?'s':''}`));
       if(p.borradores.length)L.push(`📝 Borradores sin enviar (${p.borradores.length}):\n`+lst(p.borradores,x=>`• ${x.num} · ${x.cliente} · ${x.pieza} · $${fmt(x.total)}`));
       if(p.porCobrar.length)L.push(`💵 Saldos por cobrar (${p.porCobrar.length}):\n`+lst(p.porCobrar,x=>`• ${x.num} · ${x.cliente} · falta $${fmt(x.saldo)} · ${x.estado}`));
@@ -3455,12 +3538,12 @@
       }
       return d;
     }
-    // "anota…", "recuérdame cotizar…": se guarda como nota en Por cotizar
-    const isTodoCmd=t=>/^\s*(?:an[oó]ta(?:me)?|apunta)\b|^\s*(?:recu[eé]rdame|tengo que|hay que|me falta)\s+(?:que\s+)?(?:cotizar|hacer(?:le)? (?:la|una) cotizaci)/i.test(t);
+    // "anota…", "recuérdame…", "tengo que…": se guarda en Tareas
+    const isTodoCmd=t=>/^\s*(?:an[oó]ta(?:me)?|apunta|recu[eé]rdame|tengo que|hay que|me falta)\b/i.test(t)&&!/^\s*(?:qu[eé])\b/i.test(t);
     function asstTodo(t){
       if(!canWrite())return {text:'Tu usuario es de solo lectura, así que no puedo anotar.'};
       const n=addTodos(t);
-      return {text:n?(n>1?'Anoté '+n+' cotizaciones':'Anotado')+' en "Por cotizar". Te lo recuerdo en Inicio y arriba en la pestaña Cotizar hasta que lo marques como hecho.':'No entendí qué hay que cotizar. Dímelo así: "anota cotizar 10 llaveros para María".'};
+      return {text:n?(n>1?'Anoté '+n+' tareas':'Anotado')+' en Tareas. Márcala con el check cuando la hagas.':'No entendí qué anotar. Dímelo así: "tengo que comprar filamento".'};
     }
     function asstLocal(t){
       const s=t.toLowerCase();
@@ -3472,7 +3555,7 @@
       if(/hola|buenas|buenos|ayuda|qu[eé] (puedes|sabes) hacer/.test(s))return {text:asstHelp()};
       return {text:'No entendí del todo. '+asstHelp()};
     }
-    const asstHelp=()=>'Puedo hacer dos cosas:\n\n1) Cotizar. Escríbeme la pieza, los gramos y el tiempo, por ejemplo:\n"cotiza 3 llaveros de 20 g y 1 hora 30 min en PETG para Juan"\n\n2) Recordarte lo pendiente. Escribe "pendientes" y te digo qué cotizaciones te falta hacer, cuáles quedaron sin enviar, sin respuesta o por cobrar.\n\n3) Anotar lo que te piden. Toca el micrófono y di, por ejemplo: "anota cotizar 10 llaveros para María".'+(aiKey()?'':'\n\nEstoy sin IA: entiendo frases con ese estilo. En Ajustes puedes activar la IA gratis para escribirme con total libertad.');
+    const asstHelp=()=>'Puedo hacer dos cosas:\n\n1) Cotizar. Escríbeme la pieza, los gramos y el tiempo, por ejemplo:\n"cotiza 3 llaveros de 20 g y 1 hora 30 min en PETG para Juan"\n\n2) Recordarte lo pendiente. Escribe "pendientes" y te digo qué cotizaciones te falta hacer, cuáles quedaron sin enviar, sin respuesta o por cobrar.\n\n3) Anotar tus tareas. Toca el micrófono y di, por ejemplo: "tengo que comprar filamento".'+(aiKey()?'':'\n\nEstoy sin IA: entiendo frases con ese estilo. En Ajustes puedes activar la IA gratis para escribirme con total libertad.');
 
     // ── Modo IA: Gemini decide si hay que cotizar, recordar o solo responder ──
     const asstLog=[];   // conversación de esta sesión: [{who:'yo'|'bot',text}]
@@ -3482,6 +3565,7 @@
 
 Puedes hacer tres cosas, según lo que pida:
 - "cotizar": cuando quiere una cotización y te dio al menos el peso en gramos y el tiempo de impresión. Rellena el objeto cotizacion; la app calcula el precio, así que no inventes precios ni los estimes. Si falta el peso o el tiempo, usa "ninguna" y pregúntale lo que falta.
+- "anotar": cuando cuenta cosas que tiene que hacer. Pon cada una, corta y clara, en "tareas".
 - "recordatorios": cuando quiere que le abras la lista para escribirles a los clientes pendientes.
 - "ninguna": para todo lo demás (preguntas sobre sus pendientes, dudas, saludos). Contesta con los datos que tienes abajo.
 
@@ -3493,29 +3577,27 @@ ${JSON.stringify(asstPending())}`;
       const messages=asstLog.slice(-12).map(m=>({role:m.who==='yo'?'user':'model',parts:[{text:m.text}]}));
       while(messages.length&&messages[0].role!=='user')messages.shift();
       const str={type:'STRING'},n={type:'NUMBER'};
-      const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+AI_MODEL+':generateContent',{
-        method:'POST',
-        headers:{'Content-Type':'application/json','x-goog-api-key':aiKey()},
-        body:JSON.stringify({
+      const raw=await aiCall({
           systemInstruction:{parts:[{text:system}]},
           contents:messages,
           generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',
-            required:['respuesta','accion','cotizacion'],
+            required:['respuesta','accion','cotizacion','tareas'],
             properties:{
               respuesta:str,
-              accion:{type:'STRING',enum:['ninguna','cotizar','recordatorios']},
+              accion:{type:'STRING',enum:['ninguna','cotizar','anotar','recordatorios']},
+              tareas:{type:'ARRAY',items:str},
               cotizacion:{type:'OBJECT',
                 required:['cliente','telefono','pieza','cantidad','material','gramos','horas','minutos','envio'],
                 properties:{cliente:str,telefono:str,pieza:str,cantidad:n,material:str,gramos:n,horas:n,minutos:n,envio:{type:'BOOLEAN'}}}
             }}}
-        })
       });
-      if(!response.ok){const e=new Error((await response.text()).slice(0,300));e.status=response.status;throw e;}
-      const out=await response.json();
-      const raw=(out.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
       if(!raw)return {text:'No puedo ayudarte con eso. Prueba a pedírmelo de otra forma.'};
       let o;try{o=JSON.parse(raw);}catch(_){return {text:raw};}
       if(o.accion==='cotizar'){const r=asstQuote(o.cotizacion||{});return {text:(o.respuesta?o.respuesta+'\n\n':'')+r};}
+      if(o.accion==='anotar'){
+        const n=canWrite()?addTodos((o.tareas||[]).join('\n')):0;
+        return {text:n?'Anoté en Tareas:\n'+o.tareas.map(x=>'• '+x).join('\n'):(o.respuesta||'No pude anotarlo.')};
+      }
       if(o.accion==='recordatorios')return {text:o.respuesta||asstPendingText(),rem:true};
       return {text:o.respuesta||'…'};
     }
@@ -3541,39 +3623,60 @@ ${JSON.stringify(asstPending())}`;
       const w=canWrite();
       return todos.map(n=>{const d=daysSince(n.creadoEn||Date.now());return `<div class="todo-row ${d>=2?'todo-row--old':''}">
         <div class="todo-txt"><span>${esc(n.texto||n.pieza||'')}</span><small>${d>=2?'<i class="fa-solid fa-clock"></i> ':''}Anotada ${todoAge(n)}${n.telefono?' · '+esc(n.telefono):''}</small></div>
-        ${w?`<div class="todo-acts"><button class="ord-btn ord-btn--main" onclick="todoQuote('${n.id}')"><i class="fa-solid fa-calculator"></i> Cotizar</button><button class="ord-btn" onclick="todoDone('${n.id}')"><i class="fa-solid fa-check"></i> Hecha</button></div>`:''}
+        ${w?`<div class="todo-acts">${isQuoteNote(n)?`<button class="ord-btn" onclick="todoQuote('${n.id}')"><i class="fa-solid fa-calculator"></i> Cotizar</button>`:''}<button class="ord-btn ord-btn--main" onclick="todoDone('${n.id}')"><i class="fa-solid fa-check"></i> Hecha</button></div>`:''}
       </div>`;}).join('');
     }
-    function todosHTML(){
+    const isQuoteNote=n=>/cotiz|llavero|pieza|figura|soporte|maqueta/i.test(n.texto||'')||Number(n.datos?.gramos)>0;
+    // ── Pestaña Tareas ──
+    function renderTasks(){
       const w=canWrite();
-      if(!w&&!todos.length)return '';
-      return `<div class="todo-box">
-        <div class="todo-head"><strong><i class="fa-solid fa-microphone-lines"></i> Por cotizar <span id="todo-n">${todos.length?'('+todos.length+')':''}</span></strong><span>Toca el micrófono y di lo que te pidieron. Queda anotado aquí hasta que lo cotices.</span></div>
-        ${w?`<form class="todo-add" onsubmit="event.preventDefault();saveTodo()">
-          <button type="button" class="mic-btn" onclick="dictate('todo-in',this)" aria-label="Dictar por voz"><i class="fa-solid fa-microphone"></i></button>
-          <textarea id="todo-in" rows="2" maxlength="600" placeholder="Ej: 10 llaveros para María"></textarea>
+      document.getElementById('main-content').innerHTML=`
+        <div class="page-head">
+          <div class="page-title">Tareas</div>
+          <div class="page-sub">${todos.length?todos.length+' pendiente'+(todos.length>1?'s':''):'No tienes nada pendiente'}</div>
+        </div>
+        ${w?`<button type="button" class="talk-btn" onclick="talkTasks()"><i class="fa-solid fa-microphone"></i> Dictar tareas</button>
+        <form class="todo-add" onsubmit="event.preventDefault();saveTodo()">
+          <input type="text" id="todo-in" maxlength="600" placeholder="O escríbela aquí" autocomplete="off"/>
           <button type="submit" class="btn-action">Guardar</button>
         </form>`:''}
-        <div id="todo-list">${todoRows()}</div>
-      </div>`;
+        <div class="todo-box">${todoRows()||'<div class="empty">Todo al día.</div>'}</div>
+        ${w?remindersRow():''}`;
     }
-    // Al llegar notas nuevas se actualiza solo la lista, sin borrar lo que se esté escribiendo
-    function drawTodos(){
-      const list=document.getElementById('todo-list'),n=document.getElementById('todo-n');
-      if(list){list.innerHTML=todoRows();if(n)n.textContent=todos.length?'('+todos.length+')':'';}
-      else{const slot=document.getElementById('todo-slot');if(slot)slot.innerHTML=todosHTML();}
+    // Aviso del teléfono dos veces al día (9 a.m. y 5 p.m.) mientras la app esté abierta o en segundo plano
+    function remindersRow(){
+      if(!('Notification' in window))return '';
+      return Notification.permission==='granted'
+        ?'<p class="task-hint"><i class="fa-solid fa-bell"></i> Avisos activados: 9 a.m. y 5 p.m., solo con la app abierta o en segundo plano.</p>'
+        :'<button type="button" class="btn-ghost" onclick="enableTaskAlerts()"><i class="fa-solid fa-bell"></i> Activar avisos (9 a.m. y 5 p.m.)</button>';
     }
+    window.enableTaskAlerts=async()=>{
+      const p=await Notification.requestPermission();
+      if(p!=='granted')showToast('No diste permiso para los avisos','err');
+      else taskAlert();
+      render();
+    };
+    function taskAlert(){
+      if(!todos.length||!('Notification' in window)||Notification.permission!=='granted')return;
+      const h=new Date().getHours(),slot=h>=17?'t':h>=9?'m':'';
+      if(!slot)return;
+      const key=today()+slot;
+      try{if(localStorage.getItem('3dp-aviso-tareas')===key)return;localStorage.setItem('3dp-aviso-tareas',key);}catch(_){}
+      notify('Te quedan '+todos.length+' tarea'+(todos.length>1?'s':''),todos.slice(0,4).map(n=>'• '+(n.texto||'')).join('\n'),'tareas');
+    }
+    setInterval(taskAlert,5*60*1000);
+    document.addEventListener('visibilitychange',taskAlert);
+    window.talkTasks=()=>{openAssistant();startVoice('Tengo que ');};
     window.saveTodo=()=>{
       const el=document.getElementById('todo-in'),t=(el?.value||'').trim();
-      stopDictate();
-      if(!t){showToast('Dicta o escribe qué hay que cotizar','err');return;}
+      if(!t){showToast('Escribe qué tienes que hacer','err');return;}
       const n=addTodos(t);
-      if(n){el.value='';showToast(n>1?n+' notas guardadas ✓':'Nota guardada ✓');}
-      else showToast('No entendí la nota. Escríbela con más detalle.','err');
+      if(n){el.value='';showToast(n>1?n+' tareas guardadas ✓':'Tarea guardada ✓');}
+      else showToast('No entendí. Escríbelo con más detalle.','err');
     };
     window.todoDone=id=>{
       if(!canWrite())return;
-      updateDoc(qDoc(id),{hecha:true,hechaAt:Date.now()}).then(()=>showToast('Nota marcada como hecha ✓')).catch(()=>showToast('No se pudo marcar la nota','err'));
+      updateDoc(qDoc(id),{hecha:true,hechaAt:Date.now()}).then(()=>showToast('Tarea hecha ✓')).catch(()=>showToast('No se pudo marcar la nota','err'));
     };
     // Pasa los datos de la nota al cotizador: cliente, teléfono, pieza, cantidad, material y, si se dictaron, gramos y tiempo
     window.todoQuote=id=>{
@@ -3599,26 +3702,89 @@ ${JSON.stringify(asstPending())}`;
       showToast('Nota pasada al cotizador ✓');
     };
 
-    // ── Dictado por voz (gratis, usa el reconocimiento de voz del teléfono) ──
-    let recog=null;
-    function stopDictate(){try{if(recog)recog.stop();}catch(_){}}
-    window.dictate=(inputId,btn)=>{
-      const SR=window.SpeechRecognition||window.webkitSpeechRecognition,el=document.getElementById(inputId);
-      if(!el)return;
-      if(recog){stopDictate();return;}
-      if(!SR){el.focus();showToast('Este teléfono no deja dictar desde la app. Toca el micrófono del teclado y dicta ahí.','err');return;}
-      const max=Number(el.getAttribute('maxlength'))||600,base=el.value.trim()?el.value.trim()+' ':'';
-      const r=new SR();r.lang='es-VE';r.interimResults=true;r.continuous=false;
-      r.onresult=e=>{el.value=(base+Array.from(e.results).map(x=>x[0].transcript).join(' ')).replace(/\s+/g,' ').slice(0,max);};
-      r.onerror=e=>{
-        if(e.error==='not-allowed'||e.error==='service-not-allowed')showToast('Falta el permiso del micrófono. Actívalo para esta página en los ajustes del navegador.','err');
-        else if(e.error==='no-speech')showToast('No escuché nada. Toca el micrófono e inténtalo de nuevo.','err');
-        else if(e.error!=='aborted')showToast('No se pudo dictar ('+e.error+'). Usa el micrófono del teclado.','err');
+    // ── Voz en el chat: texto en vivo (reconocimiento del teléfono) + ondas del micrófono (análisis de Fourier) ──
+    let voice=null;
+    window.startVoice=async prefix=>{
+      const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(!SR){showToast('Este navegador no permite dictar. Usa el micrófono del teclado.','err');return;}
+      if(voice)return;
+      const box=document.getElementById('asst');if(!box)return;
+      const v=voice={final:'',interim:'',on:true,pre:prefix||'',stream:null,ctx:null,raf:0,rec:null,loud:0,heard:false};
+      box.classList.add('talking');voiceText();
+      const listen=()=>{
+        const r=v.rec=new SR();r.lang='es-VE';r.interimResults=true;r.continuous=false;
+        r.onresult=e=>{
+          v.heard=true;v.interim='';
+          for(const res of e.results){const t=res[0].transcript;if(res.isFinal)v.final+=t+' ';else v.interim+=t;}
+          voiceText();
+        };
+        r.onerror=e=>{
+          if(e.error==='not-allowed'||e.error==='service-not-allowed'){showToast('Falta el permiso del micrófono. Actívalo en los ajustes del navegador.','err');cancelVoice();}
+          else if(e.error==='network'){showToast('El dictado necesita internet.','err');cancelVoice();}
+        };
+        // Cada pausa cierra la frase: se vuelve a escuchar hasta que toques enviar o cancelar
+        r.onend=()=>{if(voice===v&&v.on){v.interim='';setTimeout(()=>{if(voice===v&&v.on){try{listen();}catch(_){}}},150);}};
+        r.start();
       };
-      r.onend=()=>{recog=null;if(btn){btn.classList.remove('rec');btn.innerHTML='<i class="fa-solid fa-microphone"></i>';}};
-      try{r.start();recog=r;if(btn){btn.classList.add('rec');btn.innerHTML='<i class="fa-solid fa-stop"></i>';}showToast('Te escucho… al hacer una pausa termino');}
-      catch(_){recog=null;showToast('No se pudo iniciar el dictado','err');}
+      try{listen();}catch(_){cancelVoice();showToast('No se pudo iniciar el dictado','err');return;}
+      // Ondas. En algunos teléfonos no se puede escuchar y dictar a la vez: ahí se usan ondas animadas.
+      let fake=false;try{fake=localStorage.getItem('3dp-onda-sim')==='1';}catch(_){}
+      if(!fake){
+        try{
+          const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+          if(voice!==v){stream.getTracks().forEach(t=>t.stop());return;}
+          v.stream=stream;v.ctx=new (window.AudioContext||window.webkitAudioContext)();
+          v.an=v.ctx.createAnalyser();v.an.fftSize=128;v.an.smoothingTimeConstant=.7;
+          v.ctx.createMediaStreamSource(stream).connect(v.an);
+        }catch(_){}
+      }
+      drawWave(v);
     };
+    function dropMic(v){
+      if(v.stream)v.stream.getTracks().forEach(t=>t.stop());
+      if(v.ctx)v.ctx.close().catch(()=>{});
+      v.stream=v.ctx=v.an=null;
+    }
+    function drawWave(v){
+      const c=document.getElementById('voice-wave');if(!c||voice!==v)return;
+      const g=c.getContext('2d'),W=c.width=c.clientWidth*2,H=c.height=c.clientHeight*2,N=36;
+      const data=v.an?new Uint8Array(v.an.frequencyBinCount):null;
+      if(data)v.an.getByteFrequencyData(data);
+      g.clearRect(0,0,W,H);g.fillStyle=getComputedStyle(c).color;
+      let sum=0;
+      for(let i=0;i<N;i++){
+        const d=Math.abs(i-(N-1)/2)/(N/2); // las frecuencias graves (la voz) quedan al centro
+        const a=data?data[Math.floor(d*34)+1]/255:(v.interim?.45:.08)*(1-d)*(.5+.5*Math.sin(Date.now()/110+i*.9));
+        sum+=a;
+        const h=Math.max(4,a*H*.95),w=W/N*.5;
+        g.beginPath();
+        if(g.roundRect)g.roundRect(i*W/N+w/2,(H-h)/2,w,h,w/2);else g.rect(i*W/N+w/2,(H-h)/2,w,h);
+        g.fill();
+      }
+      // Hay voz en las ondas pero el dictado no devuelve texto: el micrófono está ocupado por las ondas
+      if(data&&!v.heard&&sum/N>.18&&++v.loud>180){
+        dropMic(v);try{localStorage.setItem('3dp-onda-sim','1');}catch(_){}
+        try{v.rec.abort();}catch(_){}
+      }
+      v.raf=requestAnimationFrame(()=>drawWave(v));
+    }
+    const voiceFull=v=>(v.final+v.interim).replace(/\s+/g,' ').trim();
+    function voiceText(){
+      const el=document.getElementById('voice-text');if(!el||!voice)return;
+      el.textContent=voiceFull(voice)||'Te escucho…';el.classList.toggle('empty',!voiceFull(voice));
+      el.scrollTop=el.scrollHeight;
+    }
+    function endVoice(){
+      const v=voice;if(!v)return '';
+      voice=null;v.on=false;cancelAnimationFrame(v.raf);
+      try{v.rec.abort();}catch(_){}
+      dropMic(v);
+      document.getElementById('asst')?.classList.remove('talking');
+      const t=voiceFull(v);
+      return t?(v.pre&&!/^\s*(an[oó]ta|apunta|recu[eé]rdame|tengo que|hay que|me falta|cotiza)/i.test(t)?v.pre:'')+t:'';
+    }
+    window.cancelVoice=()=>{endVoice();};
+    window.sendVoice=()=>{const t=endVoice();if(t)asstSend(t);else showToast('No escuché nada. Inténtalo de nuevo.','err');};
 
     // ── Ventana del asistente ──
     function asstDraw(busy){
@@ -3635,7 +3801,12 @@ ${JSON.stringify(asstPending())}`;
           <div class="asst-head"><strong><i class="fa-solid fa-robot"></i> Asistente</strong><span id="asst-mode"></span><button class="modal-x" onclick="closeAssistant()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
           <div class="asst-log" id="asst-log"></div>
           <div class="asst-chips"><button onclick="asstSend('pendientes')">¿Qué tengo pendiente?</button><button onclick="asstSend('ayuda')">¿Cómo te pido una cotización?</button></div>
-          <form class="asst-form" onsubmit="event.preventDefault();asstSend()"><button type="button" class="mic-btn" onclick="dictate('asst-in',this)" aria-label="Dictar por voz"><i class="fa-solid fa-microphone"></i></button><input type="text" id="asst-in" placeholder="Ej: cotiza un llavero de 20 g y 1 h para Juan" autocomplete="off" maxlength="500"/><button class="btn-action" type="submit" aria-label="Enviar"><i class="fa-solid fa-paper-plane"></i></button></form>
+          <form class="asst-form" onsubmit="event.preventDefault();asstSend()"><button type="button" class="mic-btn" onclick="startVoice()" aria-label="Hablar"><i class="fa-solid fa-microphone"></i></button><input type="text" id="asst-in" placeholder="Ej: cotiza un llavero de 20 g y 1 h para Juan" autocomplete="off" maxlength="500"/><button class="btn-action" type="submit" aria-label="Enviar"><i class="fa-solid fa-paper-plane"></i></button></form>
+          <div class="voice-panel">
+            <div id="voice-text" class="voice-text" aria-live="polite"></div>
+            <canvas id="voice-wave" aria-hidden="true"></canvas>
+            <div class="voice-acts"><button type="button" class="voice-x" onclick="cancelVoice()" aria-label="Cancelar"><i class="fa-solid fa-xmark"></i></button><button type="button" class="voice-ok" onclick="sendVoice()" aria-label="Enviar lo que dije"><i class="fa-solid fa-arrow-up"></i></button></div>
+          </div>
         </div>`;
         m.addEventListener('click',e=>{if(e.target===m)closeAssistant();});
         document.body.appendChild(m);
@@ -3645,7 +3816,7 @@ ${JSON.stringify(asstPending())}`;
       m.style.display='flex';asstDraw();
       setTimeout(()=>document.getElementById('asst-in')?.focus(),50);
     };
-    window.closeAssistant=()=>{const m=document.getElementById('asst');if(m)m.style.display='none';};
+    window.closeAssistant=()=>{cancelVoice();const m=document.getElementById('asst');if(m)m.style.display='none';};
     let asstBusy=false;
     window.asstSend=async preset=>{
       const inp=document.getElementById('asst-in');
@@ -3653,15 +3824,12 @@ ${JSON.stringify(asstPending())}`;
       if(!t||asstBusy)return;
       if(inp&&!preset)inp.value='';
       asstLog.push({who:'yo',text:t});
-      stopDictate();
       let r;
-      if(isTodoCmd(t))r=asstTodo(t);
-      else if(aiKey()){
+      if(aiKey()){
         asstBusy=true;asstDraw(true);
         try{r=await asstAI();}
         catch(e){
-          const st=e?.status;
-          const why=st===429?'se alcanzó el límite gratis de la IA; prueba más tarde':st===401||st===403||(st===400&&/api.?key/i.test(e?.message||''))?'la clave de Gemini no es válida (revísala en Ajustes)':'no pude conectar con la IA';
+          const why=aiReason(e);
           r=asstLocal(t);r.text='(Respondí sin IA porque '+why+'.)\n\n'+r.text;
         }
         asstBusy=false;
@@ -4229,6 +4397,19 @@ ${JSON.stringify(asstPending())}`;
     .mic-btn.rec{background:#c0392b;border-color:#c0392b;color:#fff;animation:micpulse 1.2s ease-in-out infinite;}
     @keyframes micpulse{50%{box-shadow:0 0 0 7px rgba(192,57,43,.22);}}
     @media(prefers-reduced-motion:reduce){.mic-btn.rec{animation:none;}}
+    .talk-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 10px;padding:14px;border:0;border-radius:999px;background:var(--green);color:#fff;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;}
+    .todo-add input{flex:1;min-width:0;font-family:var(--font);font-size:16px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 11px;}
+    .task-hint{font-size:12px;color:var(--text3);margin-top:12px;}
+    .voice-panel{display:none;flex-direction:column;gap:10px;}
+    .asst.talking .voice-panel{display:flex;}
+    .asst.talking .asst-form,.asst.talking .asst-chips{display:none;}
+    .voice-text{min-height:48px;max-height:30vh;overflow-y:auto;font-size:17px;line-height:1.45;color:var(--text);}
+    .voice-text.empty{color:var(--text3);}
+    #voice-wave{width:100%;height:56px;color:var(--green);}
+    .voice-acts{display:flex;justify-content:space-between;}
+    .voice-acts button{width:52px;height:52px;border-radius:50%;cursor:pointer;font-size:19px;}
+    .voice-x{border:1px solid var(--border2);background:transparent;color:var(--text2);}
+    .voice-ok{border:0;background:var(--green);color:#fff;}
     .todo-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-top:1px solid var(--border);}
     #todo-list .todo-row:first-child{margin-top:12px;}
     .todo-txt{min-width:0;flex:1;}
@@ -4630,6 +4811,7 @@ ${JSON.stringify(asstPending())}`;
       <button class="nav-item" data-tab="converter" onclick="goTab('converter')"><i class="fa-solid fa-arrows-left-right"></i> Convertir</button>
       <button class="nav-item" data-tab="cotizador" onclick="goTab('cotizador')"><i class="fa-solid fa-file-invoice-dollar"></i> Cotizador</button>
       <button class="nav-item" data-tab="orders" onclick="goTab('orders')"><i class="fa-solid fa-clipboard-list"></i> Pedidos</button>
+    <button class="nav-item" data-tab="tasks" onclick="goTab('tasks')"><i class="fa-solid fa-square-check"></i> Tareas</button>
     <button class="nav-item" data-tab="history" onclick="goTab('history')"><i class="fa-solid fa-list-ul"></i> Historial</button>
       <button class="nav-item" data-tab="settings" onclick="goTab('settings')"><i class="fa-solid fa-gear"></i> Ajustes</button>
     </nav>
@@ -4642,6 +4824,7 @@ ${JSON.stringify(asstPending())}`;
     <button class="nav-item" data-tab="converter" onclick="goTab('converter')"><i class="fa-solid fa-arrows-left-right"></i> Convertir</button>
     <button class="nav-item" data-tab="cotizador" onclick="goTab('cotizador')"><i class="fa-solid fa-file-invoice-dollar"></i> Cotizar</button>
     <button class="nav-item" data-tab="orders" onclick="goTab('orders')"><i class="fa-solid fa-clipboard-list"></i> Pedidos</button>
+    <button class="nav-item" data-tab="tasks" onclick="goTab('tasks')"><i class="fa-solid fa-square-check"></i> Tareas</button>
     <button class="nav-item" data-tab="history" onclick="goTab('history')"><i class="fa-solid fa-list-ul"></i> Historial</button>
     <button class="nav-item" data-tab="settings" onclick="goTab('settings')"><i class="fa-solid fa-gear"></i> Ajustes</button>
   </nav>

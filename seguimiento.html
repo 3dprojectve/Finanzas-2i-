@@ -444,13 +444,13 @@
       // Fecha estimada de entrega (mientras el pedido no se haya entregado)
       (o.entrega&&!finished?'<div class="eta"><span>📅</span><span>'+(o.envio?'Envío estimado':'Entrega estimada')+': <b>'+esc(fecha(o.entrega))+'</b></span></div>':'')+
       itemsHTML(o)+totalHTML(o)+'</div>'+
-      '<div id="foto"></div>'+
+      '<div id="guia-foto"></div><div id="foto"></div>'+
       '<div class="card"><ol class="steps">'+list+'</ol></div>'+shipHTML(o)+payHTML(o)+opinionHTML(o)+
       // Pedido entregado: repetirlo con un toque
       (finished?'<a class="btn" style="margin-bottom:14px" target="_blank" rel="noopener" href="https://wa.me/584223758016?text='+
         encodeURIComponent('Hola, quiero repetir mi pedido '+o.num+': '+(o.items||[]).map(function(i){return i.n+' x'+i.c;}).join(', '))+'">Pedir otra igual</a>':'');
     bind();
-    loadPhoto(o);
+    loadPhoto(o);loadGuide(o);
   }
 
   function fecha(s){return new Date(s+'T12:00:00').toLocaleDateString('es-VE',{weekday:'long',day:'numeric',month:'long'});}
@@ -477,6 +477,15 @@
     var fin=cur&&cur.status==='entregada'||cur&&cur.status==='lista';
     box.innerHTML='<div class="card"><h2>'+(fin?'Así quedó tu pedido':'Así va tu pedido')+'</h2>'+
       v.map(function(f,i){return '<img class="photo" alt="Foto '+(i+1)+' de tu pedido" src="'+f+'"/>';}).join('')+'</div>';
+  }
+  // Foto de la guía de envío, para que el cliente vea el número directo de la agencia
+  function loadGuide(o){
+    if(!o.guiaFoto)return;
+    fetch(BASE+'fotos/'+token+'-guia?key='+KEY,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+      var d=j?obj(j.fields):null,box=g('guia-foto');
+      if(box&&d&&esFoto(d.foto)&&d.ws===o.ws)box.innerHTML='<div class="card"><h2>Tu guía de envío</h2>'+
+        (o.guia?'<div class="sub">Número: <b>'+esc(o.guia)+'</b></div>':'')+'<img class="photo" alt="Guía de envío" src="'+d.foto+'"/></div>';
+    }).catch(function(){});
   }
   function loadPhoto(o){
     var n=Math.max(o.foto?1:0,Math.min(3,Number(o.nfotos)||0));
