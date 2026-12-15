@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.02" />
+  <meta name="app-version" content="2027.01.03" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -267,6 +267,11 @@
       });
     }
     // Al cambiar de material se carga el precio por kg guardado para ese material
+    window.toggleDivisas=()=>{
+      const on=!!document.getElementById('q-divisas')?.checked,t=document.getElementById('q-manual-tipo');
+      if(t)t.value=on?'div':'ref';
+      calcQuote();
+    };
     window.changeMaterial=()=>{
       const mat=document.getElementById('q-material')?.value||'PLA';
       const el=document.getElementById('q-costoMat');
@@ -309,7 +314,7 @@
     };
     // ── Varias piezas en una misma cotización ──
     // Datos que son de toda la cotización (no de una pieza): se conservan al cambiar de pieza
-    const SHARED_FIELDS=['q-cliente','q-telefono','q-modo','q-validez','q-noempaque','q-entrega','q-fecha'];
+    const SHARED_FIELDS=['q-cliente','q-telefono','q-modo','q-validez','q-noempaque','q-entrega','q-fecha','q-divisas'];
     function setItems(a){setDirty(true);quoteItems=a||[];try{localStorage.setItem('3dp-items',JSON.stringify(quoteItems));}catch(_){}}
     function setDraft(d){quoteDraft=d;try{d?localStorage.setItem('3dp-draft',JSON.stringify(d)):localStorage.removeItem('3dp-draft');}catch(_){}}
     const sharedNow=()=>{const o={};SHARED_FIELDS.forEach(k=>{if(quoteDraft&&k in quoteDraft)o[k]=quoteDraft[k];});return o;};
@@ -1371,6 +1376,9 @@
               </div>
             </div>
 
+            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-money-bill-wave" style="color:var(--green)"></i> Forma de pago</div>
+            <label class="check-line pay-div"><input type="checkbox" id="q-divisas" onchange="toggleDivisas()"/> <span><strong>El cliente paga en divisas</strong><br><small>Dólares en efectivo, Zelle o USDT. La cotización, el PDF y su enlace muestran el precio en divisas, sin bolívares.</small></span></label>
+
             <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-hand-holding-dollar" style="color:var(--green)"></i> Precio a mano (opcional)</div>
             <div class="cotiz-row-2">
               <div class="form-group">
@@ -1456,15 +1464,15 @@
 
             <div class="cotiz-lote-info cotiz-manual" id="q-manual-info" style="display:none"></div>
             <!-- PRECIO PARA EL CLIENTE (referencial BCV) — es el que va en el PDF -->
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-file-invoice-dollar" style="color:var(--green)"></i> Precio para el cliente · a tasa BCV <span class="cotiz-badge">va en el PDF</span></div>
+            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-file-invoice-dollar" style="color:var(--green)"></i> <span id="q-cli-title">Precio para el cliente · a tasa BCV</span> <span class="cotiz-badge">va en el PDF</span></div>
             <div class="cotiz-price-box" style="margin-bottom:8px">
               <div class="cotiz-price-label" id="q-price-label-ves">Precio por pieza (ref. BCV)</div>
               <div class="cotiz-price-ves" id="q-res-bcvusd">$0.00</div>
-              <div class="cotiz-price-sub">= Bs. <span id="q-res-ves">0,00</span> a tasa BCV &nbsp;|&nbsp; <span id="q-pct-ves">0%</span></div>
+              <div class="cotiz-price-sub" id="q-cli-sub">= Bs. <span id="q-res-ves">0,00</span> a tasa BCV &nbsp;|&nbsp; <span id="q-pct-ves">0%</span></div>
             </div>
             <div class="cotiz-lote-info" id="q-lote-ves-info" style="display:none">
               <i class="fa-solid fa-layer-group"></i>
-              <span>Lote <strong id="q-lote-cant-ves">1</strong> pcs = <strong id="q-lote-refbcv">$0.00</strong> ref. BCV · <strong id="q-lote-ves">Bs. 0,00</strong></span>
+              <span id="q-lote-ves-txt">Lote <strong id="q-lote-cant-ves">1</strong> pcs = <strong id="q-lote-refbcv">$0.00</strong> ref. BCV · <strong id="q-lote-ves">Bs. 0,00</strong></span>
             </div>
 
             <!-- PRECIO MÍNIMO EN DIVISAS — solo interno -->
@@ -1657,12 +1665,16 @@
       set('q-pct-usd',  markupReal.toFixed(0)+'% markup · '+margenUSD.toFixed(0)+'% margen');
 
       // ── Actualizar UI: Precio Bs. ─────────────
+      const div=!!document.getElementById('q-divisas')?.checked;
       const lbl=document.getElementById('q-price-label-ves');
-      if(lbl)lbl.textContent=modo==='unit'?'Precio por pieza (ref. BCV)':'Total lote (ref. BCV)';
+      if(lbl)lbl.textContent=(modo==='unit'?'Precio por pieza':'Total lote')+(div?' (en divisas)':' (ref. BCV)');
+      set('q-cli-title',div?'Precio para el cliente · en divisas':'Precio para el cliente · a tasa BCV');
       const vesShow=modo==='unit'?vesUnit:vesTotalUnit;
-      const bcvShow=modo==='unit'?refUnit:refUnit*cant;
+      const bcvShow=div?(modo==='unit'?precioUSD2:precioUSD2*cant):(modo==='unit'?refUnit:refUnit*cant);
       set('q-res-ves',    fmtVes(vesShow));
       set('q-res-bcvusd', '$'+bcvShow.toFixed(2));
+      const cs=document.getElementById('q-cli-sub');
+      if(cs)cs.style.display=div?'none':'';
       set('q-pct-ves',    'Ganancia real: $'+gananciaVes.toFixed(2));
 
       // ── Negociación (solo interno) ───────────────────
@@ -1694,6 +1706,7 @@
         set('q-lote-cant-ves', cant);
         set('q-lote-refbcv',   '$'+(refUnit*cant).toFixed(2));
         set('q-lote-ves',      'Bs. '+fmtVes(vesTotalUnit));
+        if(div){const lt=document.getElementById('q-lote-ves-txt');if(lt)lt.innerHTML='Lote <strong>'+cant+'</strong> pcs = <strong>$'+(precioUSD2*cant).toFixed(2)+'</strong> en divisas';}
       }else{
         if(loteBoxUSD)loteBoxUSD.style.display='none';
         if(loteBoxVES)loteBoxVES.style.display='none';
@@ -1716,7 +1729,7 @@
       // Dimensiones (opcionales, solo informativas): "120 × 80 × 45 mm"
       const dimV=['q-dim-x','q-dim-y','q-dim-z'].map(id=>pn(document.getElementById(id)?.value)||0).filter(v=>v>0);
       const dims=dimV.length?dimV.map(v=>String(Math.round(v*10)/10).replace('.',',')).join(' × ')+' '+(document.getElementById('q-dim-u')?.value||'mm'):'';
-      window.lastQuote={fecha:document.getElementById('q-fecha')?.value||'',envio:!!document.getElementById('q-entrega')?.checked,dims,costoTotal,precioUSD,refUnit,refFix,cant,g,totalHrs,errPct,amort,costMat,colchon,extras,noPack,
+      window.lastQuote={div,fecha:document.getElementById('q-fecha')?.value||'',envio:!!document.getElementById('q-entrega')?.checked,dims,costoTotal,precioUSD,refUnit,refFix,cant,g,totalHrs,errPct,amort,costMat,colchon,extras,noPack,
         validez:Math.max(1,parseInt(document.getElementById('q-validez')?.value)||3)};
 
       // ── Total cuando la cotización tiene varias piezas ──
@@ -1792,16 +1805,18 @@
       const cliente  =q?(q.cliente||'Cliente Particular'):(document.getElementById('q-cliente')?.value||'Cliente Particular');
       // Una fila por pieza. Precio referencial BCV: protege contra la brecha (misma fórmula que el cotizador)
       let pieces,factor=1;
+      const div=q?!!q.div:!!document.getElementById('q-divisas')?.checked;
+      const val=i=>div?(i.precioUSD||0):itemRef(i);
       if(q){
         pieces=isMulti(q)?q.items:[{pieza:q.pieza,cant:q.cant||1,material:q.material,gramos:q.gramos,minutos:q.minutos,dims:q.dims,precioUSD:q.precioUSD,refFix:q.refFix}];
         // El PDF debe sumar exactamente el total del pedido (precio pactado si ya está confirmado)
-        const base=pieces.reduce((s,i)=>s+itemRef(i)*(i.cant||1),0);
+        const base=pieces.reduce((s,i)=>s+val(i)*(i.cant||1),0);
         if(base>0)factor=qTotRef(q)/base;
       }else{calcQuote();pieces=allPieces();}
       if(!pieces.length){showToast('Completa la cotización antes de generar el PDF','err');return;}
       const rows=pieces.map(it=>{
         it={...it,cant:it.cant||1};
-        const unit=itemRef(it)*factor;
+        const unit=val(it)*factor;
         let desc=[it.material,it.gramos?it.gramos+' g por pieza':'',it.minutos?fmtMin(it.minutos)+' de impresión':''].filter(Boolean).join('  ·  ');
         if(it.dims)desc+='\nDimensiones: '+it.dims;
         if(it.extras?.length)desc+='\nIncluye: '+it.extras.join(', ');
@@ -1893,10 +1908,13 @@
       setF('medium',9.5,INK);doc.text(usd(totalUSD),W-M,y+4,{align:'right'});
       y+=9;
       doc.setFillColor(...GREEN);doc.roundedRect(tx-4,y,tw+4,15,2.5,2.5,'F');
-      setF('bold',10,[255,255,255]);doc.text('TOTAL (ref. BCV)',tx+2,y+9.6);
+      setF('bold',10,[255,255,255]);doc.text(div?'TOTAL (en divisas)':'TOTAL (ref. BCV)',tx+2,y+9.6);
       setF('bold',15,[255,255,255]);doc.text(usd(totalUSD),W-M-5,y+10,{align:'right'});
       y+=15;
-      if(bcvRate>0){
+      if(div){
+        y+=7;
+        setF('normal',8.8,MUTED);doc.text('Pago en dólares: efectivo, Zelle o USDT',tx,y);
+      }else if(bcvRate>0){
         y+=7;
         setF('normal',8.8,MUTED);doc.text('Equivalente en bolívares',tx,y);
         setF('bold',10.5,GREEN);doc.text(ves(totalUSD*bcvRate),W-M,y,{align:'right'});
@@ -1925,8 +1943,9 @@
       y+=3;doc.setDrawColor(...LINE);doc.setLineWidth(0.4);doc.line(M,y,W-M,y);y+=7;
       const cls=[
         {t:'Política de pago 70/30',c:'Para iniciar la producción se requiere el 70% del total. El 30% restante se cancela al momento de la entrega o el envío.'},
-        {t:'Monto en bolívares',c:'El equivalente en Bs. se calcula a la tasa oficial BCV del día de la cotización. Si el pago se realiza después de 24 horas, el monto en Bs. se recalcula a la tasa BCV vigente.'},
-        {t:'Precio de referencia',c:'Los precios están expresados en dólares (USD) referenciales a la tasa oficial BCV. El monto en bolívares es su equivalente a esa tasa.'},
+        ...(div?[{t:'Pago en divisas',c:'Este precio es para pago en dólares (efectivo, Zelle o USDT). Si prefieres pagar en bolívares, pídenos la cotización a tasa BCV.'},
+          {t:'Moneda',c:'Los montos están expresados en dólares estadounidenses (USD).'}]:[{t:'Monto en bolívares',c:'El equivalente en Bs. se calcula a la tasa oficial BCV del día de la cotización. Si el pago se realiza después de 24 horas, el monto en Bs. se recalcula a la tasa BCV vigente.'},
+        {t:'Precio de referencia',c:'Los precios están expresados en dólares (USD) referenciales a la tasa oficial BCV. El monto en bolívares es su equivalente a esa tasa.'}]),
         {t:'Responsabilidad de diseño',c:'No somos responsables por fallas derivadas de archivos suministrados por el cliente. Optimizaciones técnicas pueden generar cargos adicionales.'},
         {t:'Cancelaciones',c:'Una vez iniciada la manufactura no se reembolsan anticipos por compromiso de materiales, energía y horas de máquina.'},
         {t:'Plazos',c:'Los tiempos de entrega son estimados. No nos responsabilizamos por retrasos derivados de fallas eléctricas o escasez de materia prima.'}
@@ -2264,18 +2283,19 @@
     function discountPatch(q,pct){
       const k=bcvRate>0&&cobroRate()>0?cobroRate()/bcvRate:1;
       const baja=i=>{
+        if(q.div){const p=r2((i.precioUSD||0)*(1-pct/100));return {refFix:0,precioUSD:p,draft:{...(i.draft||{}),'q-manual':nv(p),'q-manual-tipo':'div'}};}
         const ref=r2(itemRef(i)*(1-pct/100));
         return {refFix:ref,precioUSD:r2(ref/k),draft:{...(i.draft||{}),'q-manual':nv(ref),'q-manual-tipo':'ref'}};
       };
       if(isMulti(q)){
         const items=q.items.map(i=>({...i,...baja(i)}));
-        return {items,precioUSD:r2(items.reduce((a,i)=>a+i.precioUSD*(i.cant||1),0)),refUnit:r2(items.reduce((a,i)=>a+i.refFix*(i.cant||1),0)),draft:items[items.length-1].draft};
+        return {items,precioUSD:r2(items.reduce((a,i)=>a+i.precioUSD*(i.cant||1),0)),refUnit:r2(items.reduce((a,i)=>a+(q.div?i.precioUSD:i.refFix)*(i.cant||1),0)),draft:items[items.length-1].draft};
       }
-      const b=baja(q);return {...b,refUnit:b.refFix};
+      const b=baja(q);return {...b,refUnit:q.div?b.precioUSD:b.refFix};
     }
     function discountText(q,patch){
       const n=q.cant||1,gana=(patch.precioUSD-(q.costoUnit||0))*n;
-      return 'Total: $'+fmt(qTotRef(q))+' → $'+fmt(patch.refUnit*n)+' ref. BCV\nTe quedan $'+fmt(gana)+' de ganancia.'+(gana<0?'\n\nOJO: estarías cobrando por debajo de tu costo.':'');
+      return 'Total: $'+fmt(qTotRef(q))+' → $'+fmt(patch.refUnit*n)+' '+monQ(q)+'\nTe quedan $'+fmt(gana)+' de ganancia.'+(gana<0?'\n\nOJO: estarías cobrando por debajo de tu costo.':'');
     }
     const sinDescuento=q=>!q.premio&&!q.referido&&!isWon(q)&&q.status!=='rechazada';
     window.applyPrize=async id=>{
@@ -2338,10 +2358,13 @@
     // Precio ref. BCV de una pieza: el puesto a mano (fijo) o el calculado con las tasas de hoy
     const itemRef=i=>i.refFix>0?i.refFix:refOf(i.precioUSD);
     function qRef(q){
+      // Cliente que paga en divisas: su precio es directamente el de divisas (sin brecha)
+      if(q.div)return isWon(q)?(q.refUnit||q.precioUSD||0):(q.precioUSD||0);
       if(isWon(q)||!(bcvRate>0&&cobroRate()>0))return q.refUnit||q.precioUSD||0;
       if(isMulti(q))return r2(q.items.reduce((s,i)=>s+itemRef(i)*(i.cant||1),0));
       return itemRef(q);
     }
+    const monQ=q=>q.div?'en divisas':'ref. BCV';
     const qPieces=q=>isMulti(q)?q.items:[{pieza:q.pieza,cant:q.cant||1,gramos:q.gramos,errPct:q.errPct,spoolId:q.spoolId}];
     const qLabel=q=>isMulti(q)?q.items.map(i=>`${i.pieza} × ${i.cant||1}`).join(' + '):`${q.pieza||'Pieza'} × ${q.cant||1}`;
     // Vencida: sigue sin aprobarse y ya pasó su fecha de vigencia
@@ -2626,7 +2649,7 @@
         gramos:multi?r2(gTot):c.gramos,minutos:multi?mTot:c.minutos,
         costoUnit:multi?r2(sum(i=>i.costoUnit*i.cant)):c.costoUnit,
         precioUSD:multi?r2(sum(i=>i.precioUSD*i.cant)):c.precioUSD,
-        refUnit:multi?r2(sum(i=>itemRef(i)*i.cant)):itemRef(c),refFix:multi?0:(c.refFix||0),
+        refUnit:L.div?(multi?r2(sum(i=>i.precioUSD*i.cant)):c.precioUSD):(multi?r2(sum(i=>itemRef(i)*i.cant)):itemRef(c)),refFix:multi?0:(c.refFix||0),div:!!L.div,
         bcvRate:bcvRate||0,cobroRate:cobroRate()||0,
         errPct:multi?(gTot>0?r2(sum(i=>i.errPct*i.gramos*i.cant)/gTot):0):c.errPct,
         amort:multi?(mTot>0?sum(i=>i.amort*i.minutos*i.cant)/mTot:0):c.amort,
@@ -2771,7 +2794,7 @@
         status:q.status==='rechazada'?'cancelado':isWon(q)?q.status:'enviada',noPack:!!q.noPack,steps:q.steps||{},updatedAt:Date.now(),
         // Para que el cliente pueda aprobar y pagar desde su enlace: total, lo ya cobrado, tasa del día y datos de pago
         qid:q.id||'',url:trackUrl(q),total:r2(qTotRef(q)),paid:Math.min(1,q.paidFrac||0),bcv:bcvRate||0,
-        entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||ships[q.track]),agencia:String(ships[q.track]?.agencia||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,fid:fidOf(q),
+        entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||ships[q.track]),agencia:String(ships[q.track]?.agencia||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,fid:fidOf(q),div:!!q.div,
         validUntil:q.validUntil||0,pago:String(cotizCfg.pagoInfo||'').slice(0,800)};
       try{
         // Si no hay conexión no se espera eternamente: el dato queda en cola y sube solo
@@ -2932,14 +2955,14 @@
     const waPhone=p=>{let d=String(p||'').replace(/\D/g,'');if(!d)return '';if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='58'+d.slice(1);else if(d.length===10&&d.startsWith('4'))d='58'+d;return d;};
     function waText(q,kind){
       const tot=qTotRef(q),pend=qPend(q)*tot;
-      const bs=v=>bcvRate>0?` (Bs. ${fmt(v*bcvRate)} a tasa BCV de hoy)`:'';
+      const bs=v=>bcvRate>0&&!q.div?` (Bs. ${fmt(v*bcvRate)} a tasa BCV de hoy)`:'',mon=monQ(q);
       const nombre=/^cliente/i.test(q.cliente||'')?'':' '+String(q.cliente||'').split(' ')[0];
       const item=qLabel(q);
       const link=q.track?`\n\nSigue tu pedido aquí (se actualiza solo):\n${trackUrl(q)}`:'';
       if(kind==='seguimiento')return `¡Hola${nombre}! Confirmamos tu pedido ${q.num} de 3dproject.ve ✅\n\n• ${item}\n\nPuedes ver en qué etapa va en este enlace, se actualiza solo:\n${trackUrl(q)}\n\nTe avisamos apenas esté listo 🙌`;
-      if(kind==='enviar')return `Hola${nombre} 👋, te comparto la cotización ${q.num} de 3dproject.ve:\n\n• ${item}\n• Total: $${fmt(tot)} ref. BCV${bs(tot)}\n\nPara iniciar la producción se requiere el 70 %. Si el pago en Bs. se hace después de 24 h, el monto se recalcula a la tasa BCV del día.${q.validUntil?` Válida hasta el ${fmtD(q.validUntil)}.`:''}${q.track?`\n\nPuedes verla y aprobarla con un toque aquí:\n${trackUrl(q)}`:'\n\n¿Te la confirmo?'}`;
-      if(kind==='recordar')return `Hola${nombre}, ¿pudiste revisar la cotización ${q.num} (${item})? Sigue disponible por $${fmt(tot)} ref. BCV${bs(tot)}.${q.track?`\n\nPuedes verla y aprobarla aquí:\n${trackUrl(q)}`:''}\n\nCualquier duda me avisas 🙌`;
-      if(kind==='listo')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya está listo 🎉.`+(pend>0.009?`\n\nSaldo pendiente: $${fmt(pend)} ref. BCV${bs(pend)}.`:'')+`\n\n¿Cuándo te lo entregamos?`+link;
+      if(kind==='enviar')return `Hola${nombre} 👋, te comparto la cotización ${q.num} de 3dproject.ve:\n\n• ${item}\n• Total: $${fmt(tot)} ${mon}${bs(tot)}\n\nPara iniciar la producción se requiere el 70 %.${q.div?' Precio para pago en dólares (efectivo, Zelle o USDT).':' Si el pago en Bs. se hace después de 24 h, el monto se recalcula a la tasa BCV del día.'}${q.validUntil?` Válida hasta el ${fmtD(q.validUntil)}.`:''}${q.track?`\n\nPuedes verla y aprobarla con un toque aquí:\n${trackUrl(q)}`:'\n\n¿Te la confirmo?'}`;
+      if(kind==='recordar')return `Hola${nombre}, ¿pudiste revisar la cotización ${q.num} (${item})? Sigue disponible por $${fmt(tot)} ${mon}${bs(tot)}.${q.track?`\n\nPuedes verla y aprobarla aquí:\n${trackUrl(q)}`:''}\n\nCualquier duda me avisas 🙌`;
+      if(kind==='listo')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya está listo 🎉.`+(pend>0.009?`\n\nSaldo pendiente: $${fmt(pend)} ${mon}${bs(pend)}.`:'')+`\n\n¿Cuándo te lo entregamos?`+link;
       if(kind==='imprimiendo')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya entró a impresión 🖨️.`+(q.fechaEntrega?` Entrega estimada: ${fmtFecha(q.fechaEntrega).replace(/\.$/,'')}.`:'')+link;
       if(kind==='empacando')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya está impreso y lo estamos empacando 📦.`+link;
       if(kind==='guia')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya tiene guía de envío${q.envioAgencia?' de '+q.envioAgencia:''} 🚚\n\nNúmero de guía: ${q.guia}\n\nAquí puedes ver la foto de la guía y el estado de tu pedido:\n${trackUrl(q)}`;
@@ -2948,7 +2971,7 @@
       if(kind==='entregado')return (q.envio
         ?`¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya va en camino${q.envioAgencia?' por '+q.envioAgencia:''} 🚚.`+(q.guia?`\n\nNúmero de guía: ${q.guia}`:'')+link
         :`¡Hola${nombre}! Gracias por tu compra en 3dproject.ve 🙌. Tu pedido ${q.num} quedó entregado.`+(q.track?`\n\n¿Nos cuentas qué te pareció? Puedes calificarlo aquí:\n${trackUrl(q)}`:''))+sello;
-      return `Hola${nombre}, te escribo por el saldo del pedido ${q.num} (${item}): $${fmt(pend)} ref. BCV${bs(pend)}. ¿Me confirmas cuando lo envíes? Gracias 🙏`;
+      return `Hola${nombre}, te escribo por el saldo del pedido ${q.num} (${item}): $${fmt(pend)} ${mon}${bs(pend)}. ¿Me confirmas cuando lo envíes? Gracias 🙏`;
     }
     const waLink=(q,kind)=>'https://wa.me/'+waPhone(q.telefono)+'?text='+encodeURIComponent(waText(q,kind));
     window.waQuote=(id,kind)=>{
@@ -3087,7 +3110,7 @@
         <div class="order-top"><span class="order-num">${esc(q.num||'')}</span><span class="st st-${st} now">${stIcon(st,q.envio)} ${stName(st,q.envio)}</span></div>
         ${isWon(q)?stTrack(q):''}
         <div class="order-title">${esc(q.cliente||'')} — ${esc(qLabel(q))}</div>
-        <div class="order-meta">$${fmt(tot)} ref. BCV · $${fmt(qTotDiv(q))} en divisas · ${fmtD(qDate(q))}${q.by?' · por '+esc(String(q.by).split('@')[0]):''}${s?' · '+esc(s.name):''}${q.dims?' · '+esc(q.dims):''}</div>
+        <div class="order-meta">${q.div?`<strong>Paga en divisas</strong> · $${fmt(tot)}`:`$${fmt(tot)} ref. BCV · $${fmt(qTotDiv(q))} en divisas`} · ${fmtD(qDate(q))}${q.by?' · por '+esc(String(q.by).split('@')[0]):''}${s?' · '+esc(s.name):''}${q.dims?' · '+esc(q.dims):''}</div>
         ${isWon(q)?`<div class="pay-bar"><div class="pay-bar-fill" style="width:${paidPct}%"></div></div><div class="pay-info">${paidPct>0&&pend>0.009?'Anticipo recibido: ':'Cobrado '}${paidPct}%${paidPct>0?` ($${fmt(tot-pend)})`:''}${pend>0.009?'':' · pagado completo'}</div>${pend>0.009?`<div class="pay-rest"><span>Resta por pagar</span><strong>$${fmt(pend)}</strong>${bcvRate>0?`<em>Bs. ${fmt(pend*bcvRate)}</em><small>a tasa BCV de hoy (${fmt(bcvRate)})</small>`:'<small>sin tasa BCV del día</small>'}</div>`:''}`:''}
         ${notes.join('')}
         ${w&&st!=='entregada'&&st!=='rechazada'?`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`:''}
@@ -4674,6 +4697,9 @@ ${JSON.stringify(asstPending())}`;
     .todo-acts .todo-del{flex:none;}
     .voice-acts button.wide{width:auto;padding:0 20px;border-radius:26px;font-family:var(--font);font-size:15px;font-weight:700;}
     @media(max-width:420px){.topbar .brand-text{display:none;}}
+    .pay-div{align-items:flex-start;gap:10px;line-height:1.4;}
+    .pay-div input{margin-top:3px;}
+    .pay-div small{color:var(--text3);}
     .talk-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 10px;padding:14px;border:0;border-radius:999px;background:var(--green);color:#fff;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;}
     .todo-add input{flex:1;min-width:0;font-family:var(--font);font-size:16px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 11px;}
     .task-hint{font-size:12px;color:var(--text3);margin-top:12px;}

@@ -190,6 +190,7 @@
   }
   function totalHTML(o){
     if(!(o.total>0))return '';
+    if(o.div)return '<div class="total"><span>Total</span><strong>'+usd(o.total)+'</strong></div><div class="small">Precio en dólares para pago en divisas: efectivo, Zelle o USDT.</div>';
     return '<div class="total"><span>Total</span><strong>'+usd(o.total)+'</strong></div>'+
       '<div class="small">Precio en dólares referenciales a tasa BCV.'+(o.bcv>0?' Hoy equivale a <b>'+bs(o.total*o.bcv)+'</b>. Si pagas en bolívares otro día, se calcula a la tasa BCV de ese día.':'')+'</div>';
   }
@@ -243,7 +244,7 @@
       (sent?'<div class="ok"><span>📩</span><span><b>Recibimos tu reporte de pago</b> del '+esc(day(Number(sent)))+'. Lo verificamos y actualizamos tu pedido.</span></div>':'')+
       '<details'+(sent?'':' open')+'><summary>'+(sent?'Reportar otro pago':'Ya pagué: reportar mi pago')+'</summary>'+
       '<div class="row"><div><label for="p-monto">Monto pagado</label><input id="p-monto" type="text" inputmode="decimal" placeholder="0,00"/></div>'+
-      '<div><label for="p-moneda">Moneda</label><select id="p-moneda"><option value="Bs">Bolívares</option><option value="USD">Dólares</option></select></div></div>'+
+      '<div><label for="p-moneda">Moneda</label><select id="p-moneda">'+(o.div?'<option value="USD">Dólares</option><option value="Bs">Bolívares</option>':'<option value="Bs">Bolívares</option><option value="USD">Dólares</option>')+'</select></div></div>'+
       '<label for="p-metodo">¿Cómo pagaste?</label><select id="p-metodo"><option>Pago Móvil</option><option>Zelle</option><option>Binance</option><option>PayPal</option><option>Efectivo</option></select>'+
       '<label for="p-ref">Número de referencia</label><input id="p-ref" type="text" inputmode="numeric" maxlength="40" placeholder="Los últimos dígitos sirven"/>'+
       '<label for="p-foto">Foto del comprobante (opcional)</label><input id="p-foto" type="file" accept="image/*"/>'+
@@ -394,6 +395,8 @@
   }
 
   function draw(o){
+    // Pago en divisas: no se muestran equivalentes en bolívares
+    if(o.div)o=Object.assign({},o,{bcv:0});
     cur=o;
     var name=o.cliente?' '+esc(o.cliente):'';
     document.title='Pedido '+o.num+' — 3dproject.ve';
