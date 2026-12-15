@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.03" />
+  <meta name="app-version" content="2027.01.04" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -2795,7 +2795,7 @@
         // Para que el cliente pueda aprobar y pagar desde su enlace: total, lo ya cobrado, tasa del día y datos de pago
         qid:q.id||'',url:trackUrl(q),total:r2(qTotRef(q)),paid:Math.min(1,q.paidFrac||0),bcv:bcvRate||0,
         entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||ships[q.track]),agencia:String(ships[q.track]?.agencia||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,fid:fidOf(q),div:!!q.div,
-        validUntil:q.validUntil||0,pago:String(cotizCfg.pagoInfo||'').slice(0,800)};
+        validUntil:q.validUntil||0,pago:q.div?'':String(cotizCfg.pagoInfo||'').slice(0,800)} // en divisas los datos los envía el dueño por WhatsApp;
       try{
         // Si no hay conexión no se espera eternamente: el dato queda en cola y sube solo
         const r=await Promise.race([setDoc(doc(db,'seguimiento',q.track),data,{merge:true}).then(()=>'ok'),new Promise(res=>setTimeout(()=>res('cola'),6000))]);
