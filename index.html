@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.10" />
+  <meta name="app-version" content="2027.01.11" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -452,6 +452,7 @@
       }
       syncMembersSub();
       if(wsChanged||roleChanged)render();
+      if(wsChanged)setTimeout(()=>syncPush(),4000);
     }
     function startSession(user){
       const key='3dp-ws-'+user.uid;
@@ -2343,7 +2344,8 @@
             :notifState()==='denied'?'<div class="settings-desc" style="margin:0">Los avisos están bloqueados. Actívalos en los ajustes del teléfono, en la sección de esta app.</div>'
             :'<button class="btn-action" onclick="enableNotif()"><i class="fa-solid fa-bell"></i> Activar avisos</button>'}
           ${isAdmin()&&'PushManager' in window?`<div class="settings-desc" style="margin-top:14px"><strong>Con la app cerrada:</strong> pagos, aprobaciones, datos de envío, opiniones y tus tareas a las 9 a. m. y 5 p. m. Llegan hasta 5 minutos después.</div>
-            <div class="btn-wrap" id="push-slot"><button class="btn-action" onclick="pushOn()"><i class="fa-solid fa-satellite-dish"></i> Avisarme con la app cerrada</button></div>`:''}
+            <div class="btn-wrap" id="push-slot"><button class="btn-action" onclick="pushOn()"><i class="fa-solid fa-satellite-dish"></i> Avisarme con la app cerrada</button></div>`
+            :isAdmin()?`<div class="settings-desc" style="margin-top:14px"><strong>Avisos con la app cerrada:</strong> este navegador no los permite. ${/iPhone|iPad/.test(navigator.userAgent)?'En iPhone, toca Compartir → "Agregar a inicio" y abre la app desde ese icono.':'Ábrela en Chrome y, si puedes, instálala desde el menú → "Instalar app".'}</div>`:''}
         </div>
         <div class="settings-section">
           <div class="settings-label"><i class="fa-solid fa-mobile-screen"></i> Instalar como app</div>
@@ -3793,27 +3795,45 @@
     const VAPID_PUBLICA='BJU11HuqH4A9io0lW_T3Ugn8DSqiuMGYWUGMH4czAq_QlJHIq7aJaj4u-YzoQNtA9xlla_8k6S-uV9WHrJmQcJk';
     const deB64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((t.length+3)%4)),c=>c.charCodeAt(0));
     async function pushSub(){try{const r=await navigator.serviceWorker.ready;return await r.pushManager.getSubscription();}catch(_){return null;}}
+    async function pushGuardada(end){
+      try{const d=await getDoc(doc(db,'users',ws,'settings','push'));return !!(d.exists()&&(d.data().subs||[]).some(x=>x.endpoint===end));}catch(_){return null;}
+    }
     async function drawPush(){
       const slot=document.getElementById('push-slot');if(!slot)return;
       const s=await pushSub();
-      if(s&&Notification.permission==='granted')slot.innerHTML='<span class="settings-desc" style="margin:0"><strong>Activado en este dispositivo ✓</strong></span> <button class="btn-ghost" onclick="pushOff()">Desactivar</button>';
+      if(!(s&&Notification.permission==='granted'))return;
+      let ok=await pushGuardada(s.endpoint);
+      if(ok===false){try{await guardarPush(s,false);ok=true;}catch(_){}}
+      if(!document.body.contains(slot))return;
+      slot.innerHTML=ok
+        ?'<span class="settings-desc" style="margin:0"><strong>Activado en este dispositivo ✓</strong> · guardado en el servidor</span> <button class="btn-ghost" onclick="pushOn(true)">Enviarme otra prueba</button> <button class="btn-ghost" onclick="pushOff()">Desactivar</button>'
+        :'<span class="settings-desc" style="margin:0">Este teléfono tiene permiso, pero no se pudo guardar en el servidor.</span> <button class="btn-action" onclick="pushOn()"><i class="fa-solid fa-rotate"></i> Reintentar</button>';
+    }
+    async function guardarPush(sub,nuevo=true){
+      const j=sub.toJSON(),disp=/iPhone|iPad/.test(navigator.userAgent)?'iPhone':/Android/.test(navigator.userAgent)?'Android':'Computadora';
+      await guardarSubs(l=>{const prev=l.find(x=>x.endpoint===j.endpoint);return [...l.filter(x=>x.endpoint!==j.endpoint),{endpoint:j.endpoint,keys:j.keys,disp,at:Date.now(),nuevo:nuevo||!prev}].slice(-8);});
+    }
+    // Al entrar: si este teléfono ya tiene avisos pero el servidor no lo conoce, se vuelve a guardar solo
+    async function syncPush(){
+      if(!isAdmin()||!('PushManager' in window)||Notification.permission!=='granted')return;
+      const s=await pushSub();if(!s)return;
+      if(await pushGuardada(s.endpoint)===false)guardarPush(s,true).catch(()=>{});
     }
     async function guardarSubs(cambiar){
       const ref=doc(db,'users',ws,'settings','push'),s=await getDoc(ref);
       const subs=cambiar((s.exists()&&s.data().subs)||[]);
       await setDoc(ref,{subs},{merge:true});
     }
-    window.pushOn=async()=>{
-      if(!isAdmin())return;
+    window.pushOn=async(prueba)=>{
+      if(!isAdmin()){showToast('Solo el administrador puede activar estos avisos','err');return;}
       try{
         if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted'){showToast('No diste permiso para los avisos','err');return;}
         const r=await navigator.serviceWorker.ready;
         const sub=(await r.pushManager.getSubscription())||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:deB64(VAPID_PUBLICA)});
-        const j=sub.toJSON(),disp=/iPhone|iPad/.test(navigator.userAgent)?'iPhone':/Android/.test(navigator.userAgent)?'Android':'Computadora';
-        await guardarSubs(l=>[...l.filter(x=>x.endpoint!==j.endpoint),{endpoint:j.endpoint,keys:j.keys,disp,at:Date.now(),nuevo:true}].slice(-8));
-        showToast('Listo: en unos minutos te llega un aviso de prueba ✓');
+        await guardarPush(sub,true);
+        showToast(prueba?'Prueba pedida: llega en menos de 5 minutos ✓':'Listo: en menos de 5 minutos te llega un aviso de prueba ✓');
         drawPush();
-      }catch(e){showToast(/iPhone|iPad/.test(navigator.userAgent)?'En iPhone, primero instala la app en la pantalla de inicio y ábrela desde ahí.':'No se pudieron activar los avisos ('+(e?.message||'error').slice(0,60)+')','err');}
+      }catch(e){showToast(/iPhone|iPad/.test(navigator.userAgent)?'En iPhone, primero instala la app en la pantalla de inicio y ábrela desde ahí.':'No se pudieron activar los avisos: '+(e?.code||e?.message||'error').toString().slice(0,90),'err');}
     };
     window.pushOff=async()=>{
       const s=await pushSub();if(!s)return;
