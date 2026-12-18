@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.05" />
+  <meta name="app-version" content="2027.01.06" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -137,11 +137,13 @@
     let activeTab='dashboard',filterCat='',filterFrom='',filterTo='',filterType='';
 
     // Categorías: se conservan las originales (compatibilidad con registros existentes) y se agregan nuevas
-    const CATS_IN=['Ventas','Servicios','Otros ingresos'];
-    const CATS_OUT=['Materiales','Filamento','Repuestos','Publicidad','Pago a Proveedores','Gastos Operativos','Inversión','Pago a Socios','Otros gastos'];
+    const CATS_IN=['Ventas','Servicios','Venta de equipos','Otros ingresos'];
+    const CATS_OUT=['Materiales','Filamento','Repuestos','Publicidad','Pago a Proveedores','Gastos Operativos','Inversión','Pago a Socios','Pago de deuda','Otros gastos'];
     const CATS=[...CATS_IN,...CATS_OUT];
     // Egresos que NO restan a la utilidad operativa (son reparto o capital)
-    const NON_OPEX=['Inversión','Pago a Socios'];
+    const NON_OPEX=['Inversión','Pago a Socios','Pago de deuda'];
+    // Cambiar bolívares por dólares (o al revés) no es ingreso ni gasto: el dinero no sale del negocio
+    const CATS_CAMBIO=['Compra de dólares','Venta de dólares'];
     const txDate=tx=>tx.date?.seconds?new Date(tx.date.seconds*1000):new Date(tx.date);
     const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     // Lee un monto escrito con puntos y comas, como se escribe en Venezuela o en formato americano:
@@ -314,7 +316,7 @@
     };
     // ── Varias piezas en una misma cotización ──
     // Datos que son de toda la cotización (no de una pieza): se conservan al cambiar de pieza
-    const SHARED_FIELDS=['q-cliente','q-telefono','q-modo','q-validez','q-noempaque','q-entrega','q-fecha','q-divisas'];
+    const SHARED_FIELDS=['q-cliente','q-telefono','q-modo','q-validez','q-noempaque','q-entrega','q-fecha','q-divisas','q-ads'];
     function setItems(a){setDirty(true);quoteItems=a||[];try{localStorage.setItem('3dp-items',JSON.stringify(quoteItems));}catch(_){}}
     function setDraft(d){quoteDraft=d;try{d?localStorage.setItem('3dp-draft',JSON.stringify(d)):localStorage.removeItem('3dp-draft');}catch(_){}}
     const sharedNow=()=>{const o={};SHARED_FIELDS.forEach(k=>{if(quoteDraft&&k in quoteDraft)o[k]=quoteDraft[k];});return o;};
@@ -801,8 +803,8 @@
       const el=i=>document.getElementById(i);
       el('f-type').value=tx.type;fillCats(tx.type);
       document.querySelectorAll('.type-btn').forEach(b=>{
-        b.classList.remove('sel-in','sel-out');
-        if(b.dataset.v===tx.type)b.classList.add(tx.type==='Ingreso'?'sel-in':'sel-out');
+        b.classList.remove('sel-in','sel-out','sel-cambio');
+        if(b.dataset.v===tx.type)b.classList.add(tx.type==='Ingreso'?'sel-in':tx.type==='Cambio'?'sel-cambio':'sel-out');
       });
       const keep=(sel,v)=>{if(!v)return;if(![...sel.options].some(o=>o.value===v))sel.add(new Option(v,v));sel.value=v;};
       keep(el('f-cat'),tx.category);keep(el('f-method'),tx.paymentMethod);
@@ -814,6 +816,7 @@
       const rate=tx.rateUsed||tx.bcvRate||0;
       el('f-par-rate').value=rate>0?nv(rate):'';
       el('f-amount').value=nv(cur==='Bs'?tx.amountBs:tx.amount);
+      drawCajaPick();if(tx.caja&&el('f-caja'))el('f-caja').value=tx.caja;drawCajaPick(true);
       updateFormRate();
       el('modal-title').textContent='Editar movimiento';
     };
@@ -833,6 +836,12 @@
       if(old&&!isAdmin()){showToast('Solo un administrador puede editar','err');return;}
       if(!concept||!(amount>0)||!dateStr){showToast('Completa todos los campos','err');return;}
       if(!method){showToast('Elige el método de pago','err');return;}
+      const caja=type==='Egreso'&&cajasOn()?(document.getElementById('f-caja')?.value||cajaDe(cat)):null;
+      if(caja){
+        const usd=currency==='Bs'&&rateUsed>0?amount/rateUsed:amount,c=cajasCalc(old?.id),sal=c.saldo[caja]||0;
+        if(usd>sal+0.005&&!confirm('La caja '+CAJA_NOM[caja]+' tiene $'+fmt(Math.max(0,sal))+' y este gasto es de $'+fmt(usd)+'.\nRegla: si la caja no alcanza, no se compra.\n\n¿Registrarlo igual?'))return;
+        if(usd>50&&!old&&!confirm('Regla de las 24 horas: las compras de más de $50 se piensan un día.\n¿Ya lo pensaste y quieres registrarlo?'))return;
+      }
       if(currency==='Bs'&&!(rateUsed>0)){showToast('Indica la tasa para convertir los Bs.','err');return;}
       const amountUSD=currency==='Bs'?Math.round(amount/rateUsed*100)/100:amount;
       const parUsed=rateType==='Paralelo'?rateUsed:(old?.parRate||parRate);
@@ -843,7 +852,7 @@
         concept,amount:amountUSD,type,category:cat,paymentMethod:method,
         bcvRate:bcvUsed,parRate:parUsed,
         rateType,rateUsed:rateUsed||0,currency,amountBs:currency==='Bs'?amount:Math.round(amountUSD*(rateUsed||0)*100)/100,
-        date:new Date(dateStr+'T12:00:00')
+        date:new Date(dateStr+'T12:00:00'),caja:caja||null
       };
       // Pedido al que pertenece este pago (si es de uno) y cómo cambia lo cobrado
       const qid=old?old.quoteId:pendingPay?.id;
@@ -906,8 +915,9 @@
     // Llena el selector de categoría según el tipo (Ingreso / Egreso)
     window.fillCats=type=>{
       const sel=document.getElementById('f-cat');if(!sel)return;
-      const list=type==='Egreso'?CATS_OUT:CATS_IN;
+      const list=type==='Egreso'?CATS_OUT:type==='Cambio'?CATS_CAMBIO:CATS_IN;
       sel.innerHTML=list.map(c=>`<option>${c}</option>`).join('');
+      drawCajaPick();
     };
 
     // Exporta el historial filtrado a CSV (abre en Excel / Google Sheets)
@@ -1010,7 +1020,7 @@
       document.getElementById('f-rate-type').value='BCV';
       suggestCurrency();
       fillFormRate();
-      document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('sel-in','sel-out'));
+      document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('sel-in','sel-out','sel-cambio'));
       document.querySelector('.type-btn[data-v="Ingreso"]').classList.add('sel-in');
       document.getElementById('modal-title').textContent='Nueva transacción';
       document.getElementById('tx-modal').style.display='flex';
@@ -1092,6 +1102,99 @@
     // Bolívares de cada movimiento a la tasa del día en que se registró (no a la de hoy)
     const txBs=t=>t.amountBs||(t.amount||0)*(t.rateUsed||t.bcvRate||bcvRate);
 
+    // ═════════ CAJAS DEL DINERO ═════════
+    // Cada pago se reparte: primero el costo de la pieza (Reposición), luego los gastos fijos del mes (Operación)
+    // y lo que queda (la ganancia) en porcentajes. Se calcula siempre desde los movimientos: no se guarda nada a mano.
+    const CAJA_NOM={rep:'Reposición',op:'Operación',deuda:'Deuda',reg:'Registro de la empresa',res:'Reserva',sueldo:'Tu sueldo',crec:'Crecimiento'};
+    const CAJA_USO={rep:'Filamento, materiales y repuestos',op:'Gastos fijos y publicidad',deuda:'Pagar lo que debe el negocio',reg:'Registrar la empresa',res:'Emergencias, en dólares',sueldo:'Lo que te llevas',crec:'Impresoras y herramientas'};
+    const CAJAS_DEFAULT={on:true,desde:'2026-12-18',repPct:40,deuda:410,meta:700,
+      fijos:[{n:'Internet',m:15},{n:'Claude',m:20},{n:'Planta eléctrica',m:10},{n:'Publicidad en Meta',m:90}],
+      conDeuda:{deuda:30,reg:20,res:10,sueldo:40},sinDeuda:{reg:35,res:15,sueldo:40,crec:10}};
+    const cajasCfg=()=>{const c={...CAJAS_DEFAULT,...(cotizCfg.cajas||{})};c.conDeuda={...CAJAS_DEFAULT.conDeuda,...c.conDeuda};c.sinDeuda={...CAJAS_DEFAULT.sinDeuda,...c.sinDeuda};return c;};
+    const cajasOn=()=>!!cajasCfg().on;
+    const fijosTotal=c=>r2((c.fijos||[]).reduce((a,f)=>a+(Number(f.m)||0),0));
+    function cajaDe(cat){
+      if(['Filamento','Materiales','Repuestos'].includes(cat))return 'rep';
+      if(cat==='Inversión')return 'crec';
+      if(cat==='Pago a Socios')return 'sueldo';
+      if(cat==='Pago de deuda')return 'deuda';
+      return 'op';
+    }
+    const mesDe=d=>d.getFullYear()+'-'+(d.getMonth()+1);
+    function cajasCalc(sinId){
+      const c=cajasCfg(),t0=new Date(c.desde+'T00:00:00').getTime(),fij=fijosTotal(c);
+      const ent={rep:0,op:0,deuda:0,reg:0,res:0,sueldo:0,crec:0},sal={...ent},opMes={};
+      const lista=allTxs.filter(t=>t.id!==sinId&&txDate(t).getTime()>=t0&&(t.type==='Ingreso'||t.type==='Egreso'))
+        .sort((a,b)=>txDate(a)-txDate(b)||((a.createdAt?.seconds||0)-(b.createdAt?.seconds||0)));
+      lista.forEach(t=>{
+        const amt=Number(t.amount)||0;
+        if(t.type==='Egreso'){const k=t.caja||cajaDe(t.category);sal[k]=(sal[k]||0)+amt;return;}
+        let g=amt;
+        // Venta de impresoras u otros equipos: primero salda la deuda con la que se compraron
+        if(t.category==='Venta de equipos'){const x=Math.min(g,Math.max(0,c.deuda-ent.deuda));ent.deuda+=x;g-=x;}
+        else{
+          const q=t.quoteId&&findQ(t.quoteId);
+          const tot=q?(t.currency==='Bs'?qTotRef(q):qTotDiv(q)):0;
+          const costo=q&&tot>0?Math.min(1,((q.costoUnit||0)*(q.cant||1))/tot):(Number(c.repPct)||0)/100;
+          ent.rep+=g*costo;g-=g*costo;
+        }
+        const m=mesDe(txDate(t)),y=Math.min(g,Math.max(0,fij-(opMes[m]||0)));
+        opMes[m]=(opMes[m]||0)+y;ent.op+=y;g-=y;
+        if(g<=0)return;
+        const conDeuda=ent.deuda<c.deuda-0.005,pct=conDeuda?c.conDeuda:c.sinDeuda,suma=Object.values(pct).reduce((a,b)=>a+(Number(b)||0),0)||100;
+        Object.entries(pct).forEach(([k,p])=>{
+          let v=g*(Number(p)||0)/suma;
+          if(k==='deuda'){const x=Math.min(v,Math.max(0,c.deuda-ent.deuda));ent.deuda+=x;v-=x;k='reg';}
+          if(k==='reg'&&ent.reg>=c.meta-0.005)k='crec';
+          if(k==='reg'){const x=Math.min(v,Math.max(0,c.meta-ent.reg));ent.reg+=x;v-=x;k='crec';}
+          ent[k]+=v;
+        });
+      });
+      const saldo={};Object.keys(ent).forEach(k=>saldo[k]=r2(ent[k]-(sal[k]||0)));
+      const hoy=mesDe(new Date());
+      return {cfg:c,fij,ent,sal,saldo,opMes:r2(opMes[hoy]||0),total:r2(Object.values(saldo).reduce((a,b)=>a+b,0))};
+    }
+    window.drawCajaPick=keep=>{
+      const box=document.getElementById('f-caja-box'),sel=document.getElementById('f-caja');if(!box||!sel)return;
+      const tipo=document.getElementById('f-type')?.value,on=tipo==='Egreso'&&cajasOn()&&canWrite();
+      box.style.display=on?'':'none';
+      if(!on)return;
+      const c=cajasCalc(editingTx?.id),antes=sel.value;
+      sel.innerHTML=Object.keys(CAJA_NOM).map(k=>`<option value="${k}">${CAJA_NOM[k]} · $${fmt(c.saldo[k])}</option>`).join('');
+      sel.value=keep&&antes?antes:cajaDe(document.getElementById('f-cat')?.value);
+      const inf=document.getElementById('f-caja-info');if(inf)inf.textContent=CAJA_USO[sel.value]+'.';
+    };
+    // Pedidos que llegaron por publicidad este mes y lo gastado en anuncios
+    function adsMes(){
+      const n=new Date(),en=d=>d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();
+      const ps=quotes.filter(q=>q.ads&&isWon(q)&&en(new Date(q.approvedAt||qDate(q))));
+      const ventas=r2(ps.reduce((a,q)=>a+qTotDiv(q),0)),gan=r2(ps.reduce((a,q)=>a+qTotDiv(q)-(q.costoUnit||0)*(q.cant||1),0));
+      const gasto=r2(allTxs.filter(t=>t.type==='Egreso'&&t.category==='Publicidad'&&en(txDate(t))).reduce((a,t)=>a+(t.amount||0),0));
+      return {n:ps.length,ventas,gan,gasto};
+    }
+    let cajasSnapKey='';
+    function cajasHTML(){
+      if(!cajasOn()||!allTxs)return '';
+      const c=cajasCalc(),cf=c.cfg,ad=adsMes();
+      // Resumen para que Claude (MCP del cotizador) lo pueda leer
+      const snap={actualizado:Date.now(),saldos:c.saldo,deuda:{apartado:r2(c.ent.deuda),pagado:r2(c.sal.deuda||0),meta:cf.deuda},registro:{apartado:r2(c.ent.reg),meta:cf.meta},
+        operacionMes:{apartado:c.opMes,necesario:c.fij},publicidadMes:ad,desde:cf.desde,porcentajes:c.ent.deuda<cf.deuda-0.005?cf.conDeuda:cf.sinDeuda};
+      const key=JSON.stringify({...snap,actualizado:0});
+      if(key!==cajasSnapKey&&isAdmin()&&ws){cajasSnapKey=key;setDoc(doc(db,'users',ws,'settings','cajas'),snap).catch(()=>{});}
+      const barra=(v,m)=>`<div class="caja-bar"><i style="width:${m>0?Math.min(100,Math.round(v/m*100)):0}%"></i></div>`;
+      const orden=['rep','op','deuda','reg','res','sueldo','crec'].filter(k=>!(k==='deuda'&&cf.deuda<=0&&!c.saldo.deuda));
+      return `<div class="panel cajas">
+        <div class="section-label">Tus cajas del dinero <span class="cajas-tot">Deberías tener $${fmt(c.total)} en total</span></div>
+        <div class="cajas-grid">${orden.map(k=>`<div class="caja ${c.saldo[k]<-0.005?'neg-caja':''}">
+          <span>${CAJA_NOM[k]}</span><strong>${c.saldo[k]<-0.005?'−':''}$${fmt(Math.abs(c.saldo[k]))}</strong><small>${CAJA_USO[k]}</small></div>`).join('')}</div>
+        ${cf.deuda>0?`<div class="caja-meta"><span>Deuda: apartado $${fmt(c.ent.deuda)} de $${fmt(cf.deuda)}${c.sal.deuda?` · pagado $${fmt(c.sal.deuda)}`:''}</span>${barra(c.ent.deuda,cf.deuda)}</div>`:''}
+        <div class="caja-meta"><span>Registro de la empresa: $${fmt(c.ent.reg)} de $${fmt(cf.meta)}</span>${barra(c.ent.reg,cf.meta)}</div>
+        <div class="caja-meta"><span>Gastos fijos de este mes: $${fmt(c.opMes)} de $${fmt(c.fij)}</span>${barra(c.opMes,c.fij)}</div>
+        ${ad.gasto>0||ad.n?`<div class="caja-ads ${ad.gan>=ad.gasto*2?'ok':''}"><i class="fa-solid fa-bullhorn"></i> Publicidad este mes: gastaste $${fmt(ad.gasto)} · ${ad.n} pedido${ad.n!==1?'s':''} por anuncios con $${fmt(ad.gan)} de ganancia. ${ad.gasto>0?(ad.gan>=ad.gasto*2?'Se paga sola: puedes subir el presupuesto.':'Aún no deja el doble: revisa el producto o la foto antes de subir.'):''}</div>`:''}
+        <div class="caja-tip">Cada domingo compara el total con tu dinero real (bancos, Binance y efectivo). Los bolívares que no vayas a usar esta semana, pásalos a dólares.</div>
+      </div>`;
+    }
+
     function renderDashboard(){
       const txs=allTxs.filter(inPeriod);
       const income=txs.filter(t=>t.type==='Ingreso').reduce((s,t)=>s+t.amount,0);
@@ -1100,7 +1203,7 @@
       const expenseBs=txs.filter(t=>t.type==='Egreso').reduce((s,t)=>s+txBs(t),0);
       const net=income-expense;
       const byMethod={};METHODS.forEach(m=>byMethod[m]=0);
-      allTxs.forEach(t=>{byMethod[t.paymentMethod]=(byMethod[t.paymentMethod]||0)+(t.type==='Ingreso'?t.amount:-t.amount);});
+      allTxs.forEach(t=>{if(t.type==='Cambio')return;byMethod[t.paymentMethod]=(byMethod[t.paymentMethod]||0)+(t.type==='Ingreso'?t.amount:-t.amount);});
       const pct=income+expense>0?Math.round((income/(income+expense))*100):0;
 
       // Utilidad estimada: ingresos − egresos operativos (no resta inversión ni pago a socios)
@@ -1130,6 +1233,7 @@
           </select>
         </div>
         ${ordersAlertsHTML()}
+        ${cajasHTML()}
         ${monthlyHTML()}
         <div class="summary-cards">
           <div class="sum-card sum-income">
@@ -1378,6 +1482,8 @@
 
             <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-money-bill-wave" style="color:var(--green)"></i> Forma de pago</div>
             <label class="check-line pay-div"><input type="checkbox" id="q-divisas" onchange="toggleDivisas()"/> <span><strong>El cliente paga en divisas</strong><br><small>Dólares en efectivo, Zelle o USDT. La cotización, el PDF y su enlace muestran el precio en divisas, sin bolívares.</small></span></label>
+
+            <label class="check-line pay-div"><input type="checkbox" id="q-ads" onchange="calcQuote()"/> <span><strong>Llegó por publicidad</strong><br><small>Para saber si los anuncios se pagan solos.</small></span></label>
 
             <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-hand-holding-dollar" style="color:var(--green)"></i> Precio a mano (opcional)</div>
             <div class="cotiz-row-2">
@@ -1729,7 +1835,7 @@
       // Dimensiones (opcionales, solo informativas): "120 × 80 × 45 mm"
       const dimV=['q-dim-x','q-dim-y','q-dim-z'].map(id=>pn(document.getElementById(id)?.value)||0).filter(v=>v>0);
       const dims=dimV.length?dimV.map(v=>String(Math.round(v*10)/10).replace('.',',')).join(' × ')+' '+(document.getElementById('q-dim-u')?.value||'mm'):'';
-      window.lastQuote={div,fecha:document.getElementById('q-fecha')?.value||'',envio:!!document.getElementById('q-entrega')?.checked,dims,costoTotal,precioUSD,refUnit,refFix,cant,g,totalHrs,errPct,amort,costMat,colchon,extras,noPack,
+      window.lastQuote={div,ads:!!document.getElementById('q-ads')?.checked,fecha:document.getElementById('q-fecha')?.value||'',envio:!!document.getElementById('q-entrega')?.checked,dims,costoTotal,precioUSD,refUnit,refFix,cant,g,totalHrs,errPct,amort,costMat,colchon,extras,noPack,
         validez:Math.max(1,parseInt(document.getElementById('q-validez')?.value)||3)};
 
       // ── Total cuando la cotización tiene varias piezas ──
@@ -2158,6 +2264,7 @@
           <div class="install-row"><strong>iPhone / Safari</strong> — Compartir → Agregar a inicio</div>
           <div class="install-row"><strong>Chrome / Edge</strong> — Ícono ⊕ en la barra de URL</div>
         </div>
+        ${isAdmin()?cajasSettingsHTML():''}
         ${isAdmin()?fidSettingsHTML():''}
         ${isAdmin()?`<div class="settings-section">
           <div class="settings-label"><i class="fa-solid fa-money-bill-transfer"></i> Datos de pago para el cliente</div>
@@ -2204,7 +2311,7 @@
       const isInc=tx.type==='Ingreso';
       const d=tx.date?.seconds?tx.date:{seconds:new Date(tx.date).getTime()/1000};
       return`<div class="tx-item">
-        <div class="tx-dot ${isInc?'dot-in':'dot-out'}"></div>
+        <div class="tx-dot ${isInc?'dot-in':tx.type==='Cambio'?'dot-cambio':'dot-out'}"></div>
         <div class="tx-body">
           <div class="tx-concept">${esc(tx.concept)}</div>
           <div class="tx-meta"><span class="tx-cat">${esc(tx.category)}</span>${full?` · ${esc(tx.paymentMethod)}`:''} · ${fmtD(d)}${full&&tx.by?` · por ${esc(String(tx.by).split('@')[0])}`:''}</div>
@@ -2339,6 +2446,36 @@
       setDoc(doc(db,'users',ws,'settings','cotizador'),cotizCfg).then(()=>{showToast('Tarjeta de fidelidad guardada ✓');fidSync();}).catch(()=>showToast('Guardado solo en este dispositivo','err'));
       renderSettings();
     };
+    window.saveCajas=()=>{
+      if(!isAdmin())return;
+      const v=id=>document.getElementById(id)?.value||'',num=(id,d)=>{const n=pn(v(id));return isNaN(n)?d:Math.max(0,n);},c=cajasCfg();
+      const fijos=v('cj-fijos').split('\n').map(l=>l.match(/^(.+?)[:=\-–]\s*\$?\s*([\d.,]+)\s*$/)).filter(Boolean).map(m=>({n:m[1].trim().slice(0,40),m:r2(pn(m[2])||0)}));
+      const pcts=(pre,keys)=>Object.fromEntries(keys.map(k=>[k,Math.round(num(pre+k,0))]));
+      const con=pcts('cj-c-',['deuda','reg','res','sueldo']),sin=pcts('cj-s-',['reg','res','sueldo','crec']);
+      const sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
+      if(sum(con)!==100||sum(sin)!==100){showToast('Cada reparto debe sumar 100 %','err');return;}
+      cotizCfg={...cotizCfg,cajas:{...c,on:!!document.getElementById('cj-on')?.checked,desde:v('cj-desde')||c.desde,repPct:Math.min(90,num('cj-rep',c.repPct)),deuda:r2(num('cj-deuda',c.deuda)),meta:r2(num('cj-meta',c.meta)),fijos,conDeuda:con,sinDeuda:sin}};
+      try{localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}
+      setDoc(doc(db,'users',ws,'settings','cotizador'),cotizCfg).then(()=>showToast('Cajas guardadas ✓')).catch(()=>showToast('Guardado solo en este dispositivo','err'));
+      renderSettings();
+    };
+    function cajasSettingsHTML(){
+      const c=cajasCfg(),inp=(id,val,lab)=>`<div class="form-group"><label>${lab}</label><input type="text" inputmode="decimal" id="${id}" value="${val}"/></div>`;
+      return `<div class="settings-section">
+          <div class="settings-label"><i class="fa-solid fa-piggy-bank"></i> Cajas del dinero</div>
+          <div class="settings-desc">Cada pago se reparte solo: primero el costo de la pieza (Reposición), luego los gastos fijos del mes (Operación) y la ganancia en porcentajes. Cuenta desde la fecha de inicio.</div>
+          <div class="form-group"><label><input type="checkbox" id="cj-on" ${c.on?'checked':''}/> Mostrar las cajas en Inicio</label></div>
+          <div class="form-group"><label>Empezar a contar desde</label><input type="date" id="cj-desde" value="${c.desde}"/></div>
+          <div class="form-group"><label>Gastos fijos del mes (uno por línea: "Nombre: monto")</label><textarea id="cj-fijos" rows="4" class="cj-txt">${esc((c.fijos||[]).map(f=>f.n+': '+f.m).join('\n'))}</textarea><div class="rate-info">Total: $${fmt(fijosTotal(c))} al mes</div></div>
+          <div class="cotiz-row-2">${inp('cj-deuda',nv(c.deuda),'Deuda del negocio ($)')}${inp('cj-meta',nv(c.meta),'Meta para registrar la empresa ($)')}</div>
+          ${inp('cj-rep',c.repPct,'Costo estimado de ventas sin pedido (%)')}
+          <div class="settings-desc"><strong>Reparto de la ganancia mientras hay deuda</strong> (debe sumar 100)</div>
+          <div class="cj-pcts">${['deuda','reg','res','sueldo'].map(k=>inp('cj-c-'+k,c.conDeuda[k]||0,CAJA_NOM[k]+' %')).join('')}</div>
+          <div class="settings-desc"><strong>Reparto sin deuda</strong> (debe sumar 100). Cuando se completa el registro, su parte va a Crecimiento.</div>
+          <div class="cj-pcts">${['reg','res','sueldo','crec'].map(k=>inp('cj-s-'+k,c.sinDeuda[k]||0,CAJA_NOM[k]+' %')).join('')}</div>
+          <button class="btn-action" onclick="saveCajas()"><i class="fa-solid fa-floppy-disk"></i> Guardar cajas</button>
+        </div>`;
+    }
     function fidSettingsHTML(){
       const c=fidCfg();
       return `<div class="settings-section">
@@ -2649,7 +2786,7 @@
         gramos:multi?r2(gTot):c.gramos,minutos:multi?mTot:c.minutos,
         costoUnit:multi?r2(sum(i=>i.costoUnit*i.cant)):c.costoUnit,
         precioUSD:multi?r2(sum(i=>i.precioUSD*i.cant)):c.precioUSD,
-        refUnit:L.div?(multi?r2(sum(i=>i.precioUSD*i.cant)):c.precioUSD):(multi?r2(sum(i=>itemRef(i)*i.cant)):itemRef(c)),refFix:multi?0:(c.refFix||0),div:!!L.div,
+        refUnit:L.div?(multi?r2(sum(i=>i.precioUSD*i.cant)):c.precioUSD):(multi?r2(sum(i=>itemRef(i)*i.cant)):itemRef(c)),refFix:multi?0:(c.refFix||0),div:!!L.div,ads:!!L.ads,
         bcvRate:bcvRate||0,cobroRate:cobroRate()||0,
         errPct:multi?(gTot>0?r2(sum(i=>i.errPct*i.gramos*i.cant)/gTot):0):c.errPct,
         amort:multi?(mTot>0?sum(i=>i.amort*i.minutos*i.cant)/mTot:0):c.amort,
@@ -3474,7 +3611,7 @@
       allTxs.forEach(t=>{
         const d=txDate(t),i=idx[d.getFullYear()+'-'+d.getMonth()];if(i==null)return;
         if(t.type==='Ingreso')ms[i].ing+=t.amount||0;
-        else if(!NON_OPEX.includes(t.category))ms[i].egr+=t.amount||0;
+        else if(t.type==='Egreso'&&!NON_OPEX.includes(t.category))ms[i].egr+=t.amount||0;
       });
       const max=Math.max(1,...ms.map(m=>Math.max(m.ing,m.egr))),cur=ms[5],gan=cur.ing-cur.egr;
       // Qué material deja más ganancia (estimada) en los pedidos confirmados
@@ -4136,8 +4273,8 @@ ${JSON.stringify(asstPending())}`;
       document.getElementById('f-date').value=today();
       document.querySelectorAll('.type-btn').forEach(btn=>{
         btn.addEventListener('click',()=>{
-          document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('sel-in','sel-out'));
-          btn.classList.add(btn.dataset.v==='Ingreso'?'sel-in':'sel-out');
+          document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('sel-in','sel-out','sel-cambio'));
+          btn.classList.add(btn.dataset.v==='Ingreso'?'sel-in':btn.dataset.v==='Cambio'?'sel-cambio':'sel-out');
           document.getElementById('f-type').value=btn.dataset.v;
           fillCats(btn.dataset.v);
         });
@@ -4723,6 +4860,26 @@ ${JSON.stringify(asstPending())}`;
     .pay-div{align-items:flex-start;gap:10px;line-height:1.4;}
     .pay-div input{margin-top:3px;}
     .pay-div small{color:var(--text3);}
+    .cajas{margin-bottom:16px;}
+    .cajas-tot{display:block;margin-top:4px;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--green);}
+    .cajas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0 14px;}
+    @media(max-width:520px){.cajas-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+    .caja{border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;display:flex;flex-direction:column;gap:2px;}
+    .caja span{font-size:12px;color:var(--text2);}
+    .caja strong{font-size:18px;color:var(--text);font-variant-numeric:tabular-nums;}
+    .caja small{font-size:11px;color:var(--text3);line-height:1.3;}
+    .caja.neg-caja{border-color:var(--neg);}.caja.neg-caja strong{color:var(--neg);}
+    .caja-meta{font-size:12.5px;color:var(--text2);margin-top:8px;}
+    .caja-bar{height:6px;border-radius:3px;background:var(--border);margin-top:4px;overflow:hidden;}
+    .caja-bar i{display:block;height:100%;background:var(--green);}
+    .caja-ads{margin-top:12px;font-size:12.5px;color:var(--text2);padding:9px 11px;border-radius:var(--r-sm);background:var(--cream);}
+    .caja-ads.ok{color:var(--green);}
+    .caja-tip{margin-top:10px;font-size:11.5px;color:var(--text3);}
+    .cj-pcts{display:grid;grid-template-columns:repeat(2,1fr);gap:0 10px;}
+    .cj-txt{width:100%;font-family:var(--font);font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--border2);border-radius:var(--r-sm);padding:9px 11px;}
+    .type-toggle{flex-wrap:wrap;}
+    .type-btn.sel-cambio{background:var(--cream);border-color:var(--amber);color:var(--amber);}
+    .dot-cambio{background:var(--amber);}
     .talk-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 10px;padding:14px;border:0;border-radius:999px;background:var(--green);color:#fff;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;}
     .todo-add input{flex:1;min-width:0;font-family:var(--font);font-size:16px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 11px;}
     .task-hint{font-size:12px;color:var(--text3);margin-top:12px;}
@@ -5170,6 +5327,7 @@ ${JSON.stringify(asstPending())}`;
         <div class="type-toggle">
           <button type="button" class="type-btn sel-in" data-v="Ingreso"><i class="fa-solid fa-arrow-down"></i> Ingreso</button>
           <button type="button" class="type-btn" data-v="Egreso"><i class="fa-solid fa-arrow-up"></i> Egreso</button>
+          <button type="button" class="type-btn" data-v="Cambio"><i class="fa-solid fa-right-left"></i> Cambio</button>
         </div>
         <input type="hidden" id="f-type" value="Ingreso"/>
       </div>
@@ -5181,8 +5339,8 @@ ${JSON.stringify(asstPending())}`;
       <div class="form-row">
         <div class="form-group">
           <label>Categoría</label>
-          <select id="f-cat">
-            <option>Ventas</option><option>Servicios</option><option>Otros ingresos</option>
+          <select id="f-cat" onchange="drawCajaPick()">
+            <option>Ventas</option><option>Servicios</option><option>Venta de equipos</option><option>Otros ingresos</option>
           </select>
         </div>
         <div class="form-group">
@@ -5210,6 +5368,11 @@ ${JSON.stringify(asstPending())}`;
             <option value="Personalizada">Otra (escribirla)</option>
           </select>
         </div>
+      </div>
+      <div class="form-group" id="f-caja-box" style="display:none">
+        <label>Sale de la caja</label>
+        <select id="f-caja" onchange="drawCajaPick(true)"></select>
+        <div class="rate-info" id="f-caja-info"></div>
       </div>
       <div class="form-group">
         <label>Valor de la tasa (Bs. por USD) — puedes editarlo</label>
