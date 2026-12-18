@@ -1,7 +1,7 @@
 // Service worker de 3dproject.ve Finanzas.
 // Debe subirse en la MISMA carpeta que index.html.
 // Cambia el número de versión cuando quieras forzar que todos los teléfonos descarguen todo de nuevo.
-const VERSION = '3dp-v25';
+const VERSION = '3dp-v26';
 // Las librerías se guardan aparte y sobreviven a las actualizaciones de la app
 const LIBS = '3dp-libs-1';
 
@@ -74,7 +74,7 @@ self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { t: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(String(d.t || '3dproject.ve'), {
-    body: String(d.b || ''), tag: String(d.tag || 'aviso'), icon: 'icono-192.png', badge: 'icono-192.png',
+    body: String(d.b || ''), tag: String(d.tag || 'aviso'), icon: 'icono-192.png?v=2', badge: 'icono-192.png?v=2',
     data: { url: typeof d.url === 'string' && d.url.startsWith('./') ? d.url : './' }
   }));
 });
