@@ -1,7 +1,9 @@
 // Service worker de 3dproject.ve Finanzas.
 // Debe subirse en la MISMA carpeta que index.html.
 // Cambia el número de versión cuando quieras forzar que todos los teléfonos descarguen todo de nuevo.
-const VERSION = '3dp-v24';
+const VERSION = '3dp-v25';
+// Las librerías se guardan aparte y sobreviven a las actualizaciones de la app
+const LIBS = '3dp-libs-1';
 
 // Librerías que nunca cambian (tienen la versión en la dirección): se guardan una vez y se sirven desde el teléfono.
 const STATIC_HOSTS = [
@@ -19,7 +21,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== LIBS).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -36,7 +38,7 @@ self.addEventListener('fetch', e => {
   // 1) Librerías externas: primero la copia del teléfono; si no existe, se descarga y se guarda.
   if (STATIC_HOSTS.includes(url.hostname)) {
     e.respondWith(
-      caches.open(VERSION).then(c =>
+      caches.open(LIBS).then(c =>
         c.match(req).then(hit => hit || fetch(req).then(res => {
           if (cacheable(res)) c.put(req, res.clone());
           return res;

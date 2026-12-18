@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.12" />
+  <meta name="app-version" content="2027.01.13" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -794,6 +794,7 @@
       return tx.type==='Ingreso'?fracFor(tx.amount||0,tx.currency,q):0;
     }
     function setPaid(q,paidFrac){
+      if(paidFrac>0.999)paidFrac=1; // el redondeo de la tasa no deja centavos pendientes
       updateDoc(qDoc(q.id),{paidFrac,updatedAt:serverTimestamp()}).catch(()=>showToast('No se pudo actualizar lo cobrado de '+q.num,'err'));
       if(q.track)pushTrack({...q,paidFrac}); // el cliente ve su saldo al día
     }
@@ -958,6 +959,18 @@
     // ── Respaldo y exportación ──
     // Fecha local AAAA-MM-DD (toISOString usa hora universal y de noche adelantaba un día)
     const today=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    window.bajarRespaldoNube=async()=>{
+      try{
+        showToast('Buscando tu respaldo…');
+        const tk=await currentUser.getIdToken();
+        const res=await fetch('https://cotizador-mcp.3dprojectve.workers.dev/respaldo',{method:'POST',headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json'},body:'{}'});
+        if(res.status===404){showToast('Todavía no hay respaldos: el primero se hace el domingo','err');return;}
+        if(!res.ok){showToast(res.status===403?'Solo el dueño o un administrador puede descargarlo':'No se pudo descargar el respaldo','err');return;}
+        const t=await res.text(),f=JSON.parse(t).fecha||today();
+        downloadBlob('respaldo-automatico-3dproject-'+f+'.json',new Blob([t],{type:'application/json'}));
+        showToast('Respaldo del '+f.split('-').reverse().join('/')+' descargado ✓');
+      }catch(_){showToast('No se pudo descargar el respaldo','err');}
+    };
     function downloadBlob(name,blob){
       const a=document.createElement('a');
       a.href=URL.createObjectURL(blob);a.download=name;
@@ -2373,6 +2386,8 @@
             <button class="btn-ghost" onclick="exportQuotes()"><i class="fa-solid fa-file-excel"></i> Pedidos (${quotes.length})</button>
             <button class="btn-ghost" onclick="exportSpools()"><i class="fa-solid fa-file-excel"></i> Bobinas (${spools.length})</button>
           </div>
+          ${isAdmin()?`<div class="settings-desc" style="margin-top:14px"><strong>Respaldo automático:</strong> cada domingo se guarda solo una copia de todo fuera de Firebase, con las últimas 8 semanas.</div>
+          <div class="btn-wrap"><button class="btn-ghost" onclick="bajarRespaldoNube()"><i class="fa-solid fa-cloud-arrow-down"></i> Descargar el último respaldo automático</button></div>`:''}
         </div>
         <div class="settings-section">
           <div class="settings-label"><i class="fa-solid fa-code-branch"></i> Versión</div>
@@ -2600,7 +2615,7 @@
     const isExpired=q=>['borrador','enviada'].includes(q.status||'borrador')&&q.validUntil>0&&Date.now()>q.validUntil;
     const qTotRef=q=>qRef(q)*(q.cant||1);
     const qTotDiv=q=>(q.precioUSD||0)*(q.cant||1);
-    const qPend=q=>Math.max(0,1-(q.paidFrac||0));
+    const qPend=q=>{const p=Math.max(0,1-(q.paidFrac||0));return p*qTotRef(q)<0.01?0:p;}; // menos de 1 centavo cuenta como pagado
     const fmtMin=m=>{m=Math.round(m||0);const h=Math.floor(m/60);return (h?h+' h ':'')+(m%60)+' min';};
     const daysSince=ms=>Math.floor((Date.now()-ms)/864e5);
     const qDoc=id=>doc(db,'users',ws,'quotes',id);
@@ -2976,7 +2991,12 @@
       const q=findQ(id);if(!q)return;
       if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
       const patch={status:st,...(extra||{})};
-      if(st==='rechazada'&&!confirm('¿Marcar '+q.num+' como rechazada?'))return;
+      if(st==='rechazada'){
+        const m=prompt('¿Por qué se perdió '+q.num+'?\n1 · Precio alto\n2 · No respondió\n3 · Tiempo de entrega\n4 · Compró en otro lado\n5 · Otro\n\nEscribe el número o el motivo:','2');
+        if(m===null)return;
+        const M={'1':'Precio alto','2':'No respondió','3':'Tiempo de entrega','4':'Compró en otro lado','5':'Otro'};
+        patch.motivo=M[m.trim()]||m.trim().slice(0,60)||'Otro';
+      }
       const approving=st==='aprobada'&&!isWon(q);
       if(approving){
         if(isExpired(q)&&!confirm(q.num+' venció el '+fmtD(q.validUntil)+'. ¿Confirmarla igual con los precios de hoy?'))return;
@@ -3264,6 +3284,7 @@
     function ordersAlertsHTML(){
       const a=orderAlerts();
       const it=[];
+      const rl=canWrite()?reminderList():[];
       if(a.atrasados)it.push('<div class="alert-item"><i class="fa-solid fa-calendar-xmark"></i><span><strong>'+a.atrasados+'</strong> pedido'+(a.atrasados!==1?'s':'')+' pasado'+(a.atrasados!==1?'s':'')+' de la fecha prometida</span></div>');
       if(a.aprobadas)it.push(`<div class="alert-item"><i class="fa-solid fa-circle-check"></i><span><strong>${a.aprobadas}</strong> cotizaci${a.aprobadas!==1?'ones aprobadas':'ón aprobada'} por el cliente: falta que la${a.aprobadas!==1?'s':''} confirmes</span></div>`);
       if(a.pagos)it.push(`<div class="alert-item"><i class="fa-solid fa-receipt"></i><span><strong>${a.pagos}</strong> pago${a.pagos!==1?'s':''} reportado${a.pagos!==1?'s':''} por clientes: revísalo${a.pagos!==1?'s':''} y regístralo${a.pagos!==1?'s':''}</span></div>`);
@@ -3278,6 +3299,7 @@
         const dias=at?Math.floor((Date.now()-new Date(at).getTime())/864e5):-1;
         if(dias<0||dias>=30)it.push(`<div class="alert-item" onclick="event.stopPropagation();goTab('settings')"><i class="fa-solid fa-box-archive"></i><span>${dias<0?'Aún no has guardado un respaldo de tus datos en este dispositivo':'Tu último respaldo es de hace <strong>'+dias+'</strong> días'}: toca aquí y descarga uno en Ajustes</span></div>`);
       }
+      if(rl.length)it.unshift(`<div class="alert-item alert-hoy" onclick="event.stopPropagation();openReminders()"><i class="fa-brands fa-whatsapp"></i><span><strong>Para hoy:</strong> ${reminderResumen(rl)}. Toca y envía los mensajes</span></div>`);
       return it.length?`<div class="alert-panel" onclick="goTab('orders')">${it.join('')}<i class="fa-solid fa-chevron-right alert-go"></i></div>`:'';
     }
 
@@ -3289,7 +3311,7 @@
     };
     window.setOrdersFilter=f=>{ordersFilter=f;render();};
     function ordersSeg(on){
-      const views=[['pedidos','Pedidos','fa-clipboard-list'],['historial','Historial','fa-list-ul'],['estados','Estados','fa-list-check'],['produccion','Producción','fa-industry'],['clientes','Clientes','fa-address-book'],['filamento','Filamento','fa-circle-notch'],['aprendizaje','Aprendizaje','fa-brain']];
+      const views=[['pedidos','Pedidos','fa-clipboard-list'],['historial','Historial','fa-list-ul'],['estados','Estados','fa-list-check'],['produccion','Producción','fa-industry'],['clientes','Clientes','fa-address-book'],['reportes','Reportes','fa-chart-column'],['filamento','Filamento','fa-circle-notch'],['aprendizaje','Aprendizaje','fa-brain']];
       return `<div class="seg">${views.map(([k,l,i])=>`<button class="seg-btn ${on===k?'on':''}" onclick="setOrdersView('${k}')"><i class="fa-solid ${i}"></i> ${l}</button>`).join('')}</div>`;
     }
     function renderOrders(){
@@ -3300,7 +3322,7 @@
         </div>
         ${ordersView==='pedidos'?remindersBtnHTML():''}
         ${ordersSeg(ordersView)}
-        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
+        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
     }
     function ordersListHTML(){
       const now=new Date();
@@ -3575,6 +3597,57 @@
       calcQuote();
     };
     window.seeClient=name=>{ordersSearch=name;ordersView='pedidos';ordersFilter='todos';render();};
+    // ── Reportes: qué conviene imprimir, a quién escribirle y por qué se pierden ventas ──
+    function reportesHTML(){
+      const won=quotes.filter(isWon),lost=quotes.filter(q=>q.status==='rechazada');
+      // 1) Ganancia por hora de impresora (en divisas, con lo que costó cada pieza)
+      const g={};
+      won.forEach(q=>{
+        const parts=isMulti(q)&&q.items.every(i=>i.minutos>0&&i.precioUSD>0)?q.items:[{pieza:q.pieza,cant:q.cant||1,minutos:q.minutos,precioUSD:q.precioUSD,costoUnit:q.costoUnit}];
+        parts.forEach(i=>{
+          const min=(i.minutos||0)*(i.cant||1);if(!(min>0)||!(i.precioUSD>0))return;
+          const nom=String(i.pieza||'Pieza').trim(),k=nom.toLowerCase();
+          const x=g[k]||(g[k]={nombre:nom,n:0,gan:0,min:0});
+          x.n++;x.gan+=((i.precioUSD||0)-(i.costoUnit||0))*(i.cant||1);x.min+=min;
+        });
+      });
+      const prods=Object.values(g).map(x=>({...x,hora:x.gan/(x.min/60)})).sort((a,b)=>b.hora-a.hora);
+      const gTot=prods.reduce((s,x)=>s+x.gan,0),hTot=prods.reduce((s,x)=>s+x.min,0)/60,prom=hTot>0?gTot/hTot:0;
+      // 2) Clientes que no vuelven (compraron y llevan 30 días o más sin pedir)
+      const idos=Object.values(clientsMap()).filter(c=>c.total>0&&daysSince(c.last)>=30).sort((a,b)=>b.total-a.total);
+      const waVolver=c=>`https://wa.me/${waPhone(c.telefono)}?text=${encodeURIComponent('¡Hola '+String(c.nombre).split(' ')[0]+'! Te saluda 3dproject.ve 😊 Hace tiempo que no te vemos. ¿Tienes algún proyecto en mente? Te lo cotizamos sin compromiso.')}`;
+      // 3) Cotizaciones perdidas
+      const cerr=won.length+lost.length,cierre=cerr?Math.round(won.length/cerr*100):0;
+      const vencidas=quotes.filter(isExpired);
+      const motivos={};lost.forEach(q=>{const m=q.motivo||'Sin motivo anotado';motivos[m]=(motivos[m]||0)+1;});
+      const avg=l=>l.length?l.reduce((s,q)=>s+qTotRef(q),0)/l.length:0;
+      const aW=avg(won),aL=avg(lost);
+      const sec=(icon,t,sub)=>`<div class="rep-head"><i class="fa-solid ${icon}"></i> ${t}${sub?`<small>${sub}</small>`:''}</div>`;
+      return `
+        ${sec('fa-stopwatch','Ganancia por hora de impresora','Lo que te deja cada producto por cada hora que la máquina trabaja')}
+        ${prods.length?`<div class="kpi-grid">
+          <div class="kpi"><span>Promedio por hora</span><strong>$${fmt(prom)}</strong></div>
+          <div class="kpi"><span>Horas vendidas</span><strong>${Math.round(hTot)} h</strong></div>
+        </div>
+        ${prods.slice(0,8).map((x,i)=>`<div class="rep-row"><span class="rep-name">${i===0?'⭐ ':''}${esc(x.nombre)}</span><span class="rep-val ${x.hora>=prom?'pos':''}">$${fmt(x.hora)}/h</span><span class="rep-sub">${x.n} pedido${x.n!==1?'s':''} · ganaste $${fmt(x.gan)} en ${fmtMin(x.min)}</span></div>`).join('')}
+        <div class="settings-desc" style="margin-top:8px">${prods.length>1&&prods[0].hora>prom*1.2?'Lo que más te deja por hora es <strong>'+esc(prods[0].nombre)+'</strong>: es buen candidato para la publicidad.':'Cuando tengas más pedidos verás qué productos te convienen más.'}</div>`
+        :'<div class="empty">Aparece cuando confirmes pedidos con tiempo de impresión.</div>'}
+
+        ${sec('fa-user-clock','Clientes que no vuelven','Compraron y llevan 30 días o más sin pedirte nada')}
+        ${idos.length?idos.slice(0,10).map(c=>`<div class="rep-row"><span class="rep-name">${esc(c.nombre)}</span><span class="rep-val">${daysSince(c.last)} días</span><span class="rep-sub">Te ha comprado $${fmt(c.total)}${waPhone(c.telefono)?` · <a class="link-btn" target="_blank" rel="noopener" href="${waVolver(c)}"><i class="fa-brands fa-whatsapp"></i> Escribirle</a>`:''}</span></div>`).join('')
+          :'<div class="empty">Todos tus clientes te han comprado en los últimos 30 días ✨</div>'}
+
+        ${sec('fa-heart-crack','Cotizaciones perdidas','Para saber si es el precio, el tiempo o la falta de seguimiento')}
+        <div class="kpi-grid">
+          <div class="kpi"><span>Tasa de cierre</span><strong>${cerr?cierre+'%':'—'}</strong></div>
+          <div class="kpi"><span>Perdidas</span><strong>${lost.length}</strong></div>
+          <div class="kpi"><span>Valor perdido</span><strong>$${fmt(lost.reduce((s,q)=>s+qTotRef(q),0))}</strong></div>
+          <div class="kpi"><span>Vencidas sin respuesta</span><strong>${vencidas.length}</strong></div>
+        </div>
+        ${Object.keys(motivos).length?Object.entries(motivos).sort((a,b)=>b[1]-a[1]).map(([m,n])=>`<div class="rep-row"><span class="rep-name">${esc(m)}</span><span class="rep-val">${n}</span></div>`).join(''):''}
+        ${won.length&&lost.length?`<div class="settings-desc" style="margin-top:8px">Precio promedio de las que ganas: <strong>$${fmt(aW)}</strong> · de las que pierdes: <strong>$${fmt(aL)}</strong>.${aL>aW*1.3?' Pierdes más las cotizaciones grandes: ofrece pagar por partes o un anticipo menor.':''}</div>`
+          :'<div class="settings-desc" style="margin-top:8px">Cuando una cotización no se cierre, márcala como perdida desde el pedido o desde los recordatorios, y anota el motivo.</div>'}`;
+    }
     function clientsHTML(){
       const list=Object.values(clientsMap()).sort((a,b)=>b.total-a.total||b.last-a.last);
       const ops=Object.values(opinions),avg=ops.length?ops.reduce((s,o)=>s+(o.estrellas||0),0)/ops.length:0;
@@ -3892,16 +3965,28 @@
 
     // ── Recordatorios en lote: cotizaciones sin respuesta y saldos por cobrar, uno tras otro ──
     function reminderList(){
-      const out=[];
+      const out=[],hoy=today();
       quotes.forEach(q=>{
-        if(q.status==='enviada'){
+        const st=q.status||'borrador';
+        if(st==='enviada'){
           const d=daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime());
-          if(d>=2)out.push({q,kind:'recordar',txt:'Cotización sin respuesta hace '+d+' días · $'+fmt(qTotRef(q))});
-        }else if((q.status==='lista'||q.status==='entregada')&&qPend(q)*qTotRef(q)>0.009&&daysSince(q.cobroAt||0)>=1){
-          out.push({q,kind:'cobrar',txt:'Saldo por cobrar: $'+fmt(qPend(q)*qTotRef(q))+(q.status==='lista'?' · lista para entregar':' · ya entregado')});
+          if(d>=2)out.push({q,kind:'recordar',perder:(q.reminders||0)>=1,txt:(q.reminders?'Ya le recordaste '+q.reminders+' vez'+(q.reminders>1?'es':'')+' · ':'')+'Sin respuesta hace '+d+' días · $'+fmt(qTotRef(q))});
+        }else if(st==='borrador'&&q.createdAt){
+          const d=daysSince(qDate(q).getTime());
+          if(d>=1)out.push({q,kind:'enviar',txt:'Borrador sin enviar hace '+d+' día'+(d!==1?'s':'')+' · $'+fmt(qTotRef(q))});
+        }else if(isWon(q)&&qPend(q)*qTotRef(q)>0.009&&daysSince(q.cobroAt||0)>=1&&(st==='lista'||st==='entregada'||(q.fechaEntrega&&q.fechaEntrega<=hoy))){
+          out.push({q,kind:'cobrar',txt:'Saldo por cobrar: $'+fmt(qPend(q)*qTotRef(q))+(st==='lista'?' · lista para entregar':st==='entregada'?' · ya entregado':q.fechaEntrega===hoy?' · se entrega hoy':' · ya pasó la fecha de entrega')});
         }
       });
-      return out;
+      const orden={cobrar:0,recordar:1,enviar:2};
+      return out.sort((a,b)=>orden[a.kind]-orden[b.kind]);
+    }
+    function reminderResumen(l){
+      const c=k=>l.filter(x=>x.kind===k).length,p=[];
+      if(c('cobrar'))p.push('cobrar a '+c('cobrar'));
+      if(c('recordar'))p.push(c('recordar')+' sin respuesta');
+      if(c('enviar'))p.push(c('enviar')+' borrador'+(c('enviar')>1?'es':'')+' sin enviar');
+      return p.join(' · ');
     }
     function remindersBtnHTML(){
       if(!canWrite())return '';
@@ -3912,15 +3997,17 @@
       const l=reminderList();
       openModal('Recordatorios pendientes',
         `<div class="settings-desc">Toca cada uno: se abre WhatsApp con el mensaje ya escrito y solo le das a enviar.</div>`+
-        (l.length?l.map(({q,kind,txt})=>`<div class="act-row">
+        (l.length?l.map(({q,kind,txt,perder})=>`<div class="act-row">
           <div class="act-info"><strong>${esc(q.num||'')} · ${esc(q.cliente||'')}</strong><span>${esc(txt)}</span></div>
-          ${waPhone(q.telefono)?`<button class="ord-btn ord-btn--wa" onclick="remindOne('${q.id}','${kind}',this)"><i class="fa-brands fa-whatsapp"></i> ${kind==='cobrar'?'Cobrar':'Recordar'}</button>`:'<span class="st">Sin teléfono</span>'}
+          ${waPhone(q.telefono)?`<button class="ord-btn ord-btn--wa" onclick="remindOne('${q.id}','${kind}',this)"><i class="fa-brands fa-whatsapp"></i> ${kind==='cobrar'?'Cobrar':kind==='enviar'?'Enviar':'Recordar'}</button>`:'<span class="st">Sin teléfono</span>'}
+          ${perder?`<button class="ord-btn" onclick="closeModal();setQuoteStatus('${q.id}','rechazada')" title="Marcarla como perdida"><i class="fa-solid fa-xmark"></i> Perdida</button>`:''}
         </div>`).join(''):'<div class="empty">No hay nada pendiente por recordar.</div>')+'<div style="height:12px"></div>',
         closeModal,'Cerrar');
     };
     window.remindOne=(id,kind,btn)=>{
       waQuote(id,kind);
       if(kind==='cobrar')qUpdate(id,{cobroAt:Date.now()});
+      if(kind==='recordar')qUpdate(id,{reminders:(findQ(id)?.reminders||0)+1});
       if(btn){btn.disabled=true;btn.innerHTML='Enviado ✓';btn.classList.remove('ord-btn--wa');}
     };
 
@@ -5039,6 +5126,13 @@ ${JSON.stringify(asstPending())}`;
     .type-toggle{flex-wrap:wrap;}
     .type-btn.sel-cambio{background:var(--cream);border-color:var(--amber);color:var(--amber);}
     .dot-cambio{background:var(--amber);}
+    .rep-head{font-weight:700;font-size:15px;margin:22px 0 10px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+    .rep-head small{font-weight:400;font-size:12px;color:var(--muted,#9aa);width:100%;}
+    .rep-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--r-sm);margin-bottom:8px;}
+    .rep-name{font-weight:600;}
+    .rep-val{font-weight:700;text-align:right;}
+    .rep-sub{grid-column:1/-1;font-size:12px;color:var(--muted,#9aa);}
+    .alert-hoy{font-size:14px;}
     .usd-box{margin:-4px 0 14px;padding:10px 12px;border:1px dashed var(--border);border-radius:var(--r-sm);}
     .usd-box label{display:block;font-size:12px;color:var(--muted,#9aa);margin-bottom:6px;}
     .fil-box{border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;margin-bottom:14px;}
