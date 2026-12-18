@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.14" />
+  <meta name="app-version" content="2027.01.15" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -2685,12 +2685,24 @@
         }
       });
     }
+    // Pedidos que entraron por la tienda web (los trae el servidor cada 5 minutos)
+    function webShip(q){
+      const e=q.origen==='web'&&q.web?.entrega;
+      return e&&e.tipo==='nacional'&&e.agencia?{agencia:e.agencia,direccion:e.direccion,ciudad:[e.ciudad,e.estado].filter(Boolean).join(', '),nombre:e.nombre,cedula:e.cedula,telefono:e.telefono,web:true}:null;
+    }
+    function webHTML(q){
+      const w=q.web||{},e=w.entrega||{},link=/^https:\/\//.test(w.comprobante||'')?w.comprobante:'';
+      const pago=w.metodo?`Dice que pagó por <strong>${esc(w.metodo)}</strong>${w.referencia?' · ref. '+esc(w.referencia):''}${link?` · <a href="${esc(link)}" target="_blank" rel="noopener">Ver comprobante</a>`:''}. Revísalo antes de confirmar.`:'Todavía no indicó el pago.';
+      const ent=e.tipo==='nacional'?'':` Entrega en persona${e.ciudad?' en '+esc(e.ciudad):''}.`;
+      const sinCosto=!(q.costoUnit>0)&&!(isMulti(q)?q.items.some(i=>i.costoUnit>0):false);
+      return `<div class="ord-note ord-note--web"><i class="fa-solid fa-cart-shopping"></i> <strong>Pedido de la tienda web</strong>${w.codigo?' · '+esc(w.codigo):''} · total $${fmt(Number(w.total)||0)}<br>${pago}${ent}${sinCosto?'<br><em>Sin costo cargado: toca Editar y pon los gramos para saber tu ganancia real.</em>':''}</div>`;
+    }
     function shipHTML(q){
-      const s=q.track&&ships[q.track];
+      const s=(q.track&&ships[q.track])||webShip(q);
       if(!s)return `<div class="ord-note"><i class="fa-solid fa-truck-fast"></i> <strong>Envío nacional.</strong> ${isWon(q)?'El cliente todavía no llena sus datos de envío en el enlace.':'Cuando confirmes el pedido, el cliente llena sus datos de envío en el enlace.'}</div>`;
       const dir=[s.agencia,s.direccion,s.ciudad,'Venezuela'].filter(Boolean).join(', ');
       return `<div class="ord-note ord-note--ok"><i class="fa-solid fa-truck-fast"></i> <strong>Envío por ${esc(s.agencia||'')}</strong>${q.guia?' · guía '+esc(q.guia):''}
-        <div class="ship-data">${esc(s.nombre||'')} · C.I. ${esc(s.cedula||'')} · Tel. ${esc(s.telefono||'')}<br>${esc(s.direccion||'')}${s.ciudad?' — '+esc(s.ciudad):''}<br><em>${s.confirmado?'El cliente eligió la agencia de la lista o la confirmó en Google Maps.':'El cliente no confirmó la agencia en el mapa.'}</em></div>
+        <div class="ship-data">${esc(s.nombre||'')} · C.I. ${esc(s.cedula||'')} · Tel. ${esc(s.telefono||'')}<br>${esc(s.direccion||'')}${s.ciudad?' — '+esc(s.ciudad):''}<br><em>${s.web?'Datos que el cliente dejó al comprar en la tienda.':s.confirmado?'El cliente eligió la agencia de la lista o la confirmó en Google Maps.':'El cliente no confirmó la agencia en el mapa.'}</em></div>
         <div class="order-actions"><a class="ord-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}"><i class="fa-solid fa-map-location-dot"></i> Ver en Google Maps</a><button class="ord-btn" onclick="copyShip('${q.id}')"><i class="fa-solid fa-copy"></i> Copiar datos</button></div></div>`;
     }
     window.copyShip=async id=>{
@@ -3358,6 +3370,7 @@
       else if(fd?.s&&!q.premio)notes.push(`<div class="ord-note"><i class="fa-solid fa-gift"></i> Tarjeta: ${fd.s} de ${fd.n} sellos</div>`);
       const op=q.track&&opinions[q.track];
       if(op)notes.push(`<div class="ord-note ord-note--ok"><span class="stars">${stars(op.estrellas||0)}</span> Opinión del cliente${op.comentario?': “'+esc(op.comentario)+'”':''}</div>`);
+      if(q.origen==='web'&&q.web)notes.push(webHTML(q));
       if(q.envio&&st!=='rechazada')notes.push(shipHTML(q));
       if(clientApproved(q))notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-circle-check"></i> <strong>El cliente la aprobó desde su enlace</strong> el ${fmtD(clientOks[q.track].creadoEn)}${Math.abs((Number(clientOks[q.track].total)||0)-r2(tot))>0.009?`, cuando el total era <strong>$${fmt(Number(clientOks[q.track].total)||0)}</strong> (hoy es $${fmt(tot)})`:''}. Toca <strong>Aprobar</strong> para confirmarla y pasarla a producción.</div>`);
       if(q.track)proofs.filter(p=>p.track===q.track).forEach(p=>notes.push(proofHTML(p,q)));
@@ -3370,7 +3383,8 @@
       const s=spools.find(x=>x.id===q.spoolId);
       const acts=[];
       if(w){
-        if(st==='borrador')acts.push(btn(`waQuote('${q.id}','enviar')`,'whatsapp','Enviar','ord-btn--wa'),btn(`setQuoteStatus('${q.id}','aprobada')`,'check','Aprobar','ord-btn--main'),btn(`setQuoteStatus('${q.id}','rechazada')`,'xmark','Rechazar'));
+        if(st==='borrador'&&q.origen==='web')acts.push(btn(`setQuoteStatus('${q.id}','aprobada')`,'check','Confirmar pedido','ord-btn--main'),btn(`setQuoteStatus('${q.id}','rechazada')`,'xmark','Rechazar'));
+        else if(st==='borrador')acts.push(btn(`waQuote('${q.id}','enviar')`,'whatsapp','Enviar','ord-btn--wa'),btn(`setQuoteStatus('${q.id}','aprobada')`,'check','Aprobar','ord-btn--main'),btn(`setQuoteStatus('${q.id}','rechazada')`,'xmark','Rechazar'));
         if(st==='enviada')acts.push(btn(`waQuote('${q.id}','recordar')`,'whatsapp','Recordar','ord-btn--wa'),btn(`setQuoteStatus('${q.id}','aprobada')`,'check','Aprobar','ord-btn--main'),btn(`setQuoteStatus('${q.id}','rechazada')`,'xmark','Rechazar'));
         if(isWon(q)&&pend>0.009)acts.push(btn(`payQuote('${q.id}')`,'dollar-sign',(q.paidFrac||0)<0.001?'Registrar anticipo 70 %':'Registrar saldo','ord-btn--main'));
         if(isWon(q)&&pend>0.009&&(q.paidFrac||0)<0.001)acts.push(btn(`payFull('${q.id}')`,'circle-check','Pagó el 100 %','ord-btn--main'));
@@ -3971,6 +3985,8 @@
         if(st==='enviada'){
           const d=daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime());
           if(d>=2)out.push({q,kind:'recordar',perder:(q.reminders||0)>=1,txt:(q.reminders?'Ya le recordaste '+q.reminders+' vez'+(q.reminders>1?'es':'')+' · ':'')+'Sin respuesta hace '+d+' días · $'+fmt(qTotRef(q))});
+        }else if(st==='borrador'&&q.origen==='web'){
+          out.push({q,kind:'web',txt:'Pedido de la tienda por confirmar · $'+fmt(qTotRef(q))});
         }else if(st==='borrador'&&q.createdAt){
           const d=daysSince(qDate(q).getTime());
           if(d>=1)out.push({q,kind:'enviar',txt:'Borrador sin enviar hace '+d+' día'+(d!==1?'s':'')+' · $'+fmt(qTotRef(q))});
@@ -3978,11 +3994,12 @@
           out.push({q,kind:'cobrar',txt:'Saldo por cobrar: $'+fmt(qPend(q)*qTotRef(q))+(st==='lista'?' · lista para entregar':st==='entregada'?' · ya entregado':q.fechaEntrega===hoy?' · se entrega hoy':' · ya pasó la fecha de entrega')});
         }
       });
-      const orden={cobrar:0,recordar:1,enviar:2};
+      const orden={web:0,cobrar:1,recordar:2,enviar:3};
       return out.sort((a,b)=>orden[a.kind]-orden[b.kind]);
     }
     function reminderResumen(l){
       const c=k=>l.filter(x=>x.kind===k).length,p=[];
+      if(c('web'))p.push(c('web')+' pedido'+(c('web')>1?'s':'')+' de la web');
       if(c('cobrar'))p.push('cobrar a '+c('cobrar'));
       if(c('recordar'))p.push(c('recordar')+' sin respuesta');
       if(c('enviar'))p.push(c('enviar')+' borrador'+(c('enviar')>1?'es':'')+' sin enviar');
@@ -3999,7 +4016,7 @@
         `<div class="settings-desc">Toca cada uno: se abre WhatsApp con el mensaje ya escrito y solo le das a enviar.</div>`+
         (l.length?l.map(({q,kind,txt,perder})=>`<div class="act-row">
           <div class="act-info"><strong>${esc(q.num||'')} · ${esc(q.cliente||'')}</strong><span>${esc(txt)}</span></div>
-          ${waPhone(q.telefono)?`<button class="ord-btn ord-btn--wa" onclick="remindOne('${q.id}','${kind}',this)"><i class="fa-brands fa-whatsapp"></i> ${kind==='cobrar'?'Cobrar':kind==='enviar'?'Enviar':'Recordar'}</button>`:'<span class="st">Sin teléfono</span>'}
+          ${kind==='web'?`<button class="ord-btn ord-btn--main" onclick="closeModal();goTab('orders')"><i class="fa-solid fa-cart-shopping"></i> Ver</button>`:waPhone(q.telefono)?`<button class="ord-btn ord-btn--wa" onclick="remindOne('${q.id}','${kind}',this)"><i class="fa-brands fa-whatsapp"></i> ${kind==='cobrar'?'Cobrar':kind==='enviar'?'Enviar':'Recordar'}</button>`:'<span class="st">Sin teléfono</span>'}
           ${perder?`<button class="ord-btn" onclick="closeModal();setQuoteStatus('${q.id}','rechazada')" title="Marcarla como perdida"><i class="fa-solid fa-xmark"></i> Perdida</button>`:''}
         </div>`).join(''):'<div class="empty">No hay nada pendiente por recordar.</div>')+'<div style="height:12px"></div>',
         closeModal,'Cerrar');
@@ -4282,11 +4299,11 @@ ${JSON.stringify(asstPending())}`;
     function todoRows(){
       const w=canWrite();
       return todos.map(n=>{const d=daysSince(n.creadoEn||Date.now());return `<div class="todo-row ${d>=2?'todo-row--old':''}">
-        <div class="todo-txt"><span>${esc(n.texto||n.pieza||'')}</span><small>${d>=2?'<i class="fa-solid fa-clock"></i> ':''}Anotada ${todoAge(n)}${n.telefono?' · '+esc(n.telefono):''}</small></div>
+        <div class="todo-txt"><span>${esc(n.texto||n.pieza||'')}</span><small>${n.origen==='web'?'<b class="web-tag"><i class="fa-solid fa-globe"></i> Web</b> ':''}${d>=2?'<i class="fa-solid fa-clock"></i> ':''}${n.origen==='web'?'Llegó':'Anotada'} ${todoAge(n)}${n.telefono?' · '+esc(n.telefono):''}${(n.datos?.imagenes||[]).filter(u=>/^https:\/\//.test(u)).map((u,i)=>` · <a href="${esc(u)}" target="_blank" rel="noopener">Foto ${i+1}</a>`).join('')}${/^https:\/\//.test(n.datos?.archivo||'')?` · <a href="${esc(n.datos.archivo)}" target="_blank" rel="noopener">Archivo</a>`:''}</small></div>
         ${w?`<div class="todo-acts">${isQuoteNote(n)?`<button class="ord-btn" onclick="todoQuote('${n.id}')"><i class="fa-solid fa-calculator"></i> Cotizar</button>`:''}<button class="ord-btn ord-btn--main" onclick="todoDone('${n.id}')"><i class="fa-solid fa-check"></i> Hecha</button>${isAdmin()?`<button class="ord-btn todo-del" onclick="todoDelete('${n.id}')" aria-label="Eliminar tarea" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button>`:''}</div>`:''}
       </div>`;}).join('');
     }
-    const isQuoteNote=n=>/cotiz|llavero|pieza|figura|soporte|maqueta/i.test(n.texto||'')||Number(n.datos?.gramos)>0;
+    const isQuoteNote=n=>(n.origen==='web'&&n.num!=='Mensaje')||/cotiz|llavero|pieza|figura|soporte|maqueta/i.test(n.texto||'')||Number(n.datos?.gramos)>0;
     // ── Pestaña Tareas ──
     function renderTasks(){
       const w=canWrite();
@@ -5132,6 +5149,8 @@ ${JSON.stringify(asstPending())}`;
     .rep-name{font-weight:600;}
     .rep-val{font-weight:700;text-align:right;}
     .rep-sub{grid-column:1/-1;font-size:12px;color:var(--muted,#9aa);}
+    .ord-note--web{border-left:3px solid var(--green)}
+    .web-tag{font-weight:600;color:var(--green)}
     .alert-hoy{font-size:14px;}
     .usd-box{margin:-4px 0 14px;padding:10px 12px;border:1px dashed var(--border);border-radius:var(--r-sm);}
     .usd-box label{display:block;font-size:12px;color:var(--muted,#9aa);margin-bottom:6px;}

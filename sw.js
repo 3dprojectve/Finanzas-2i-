@@ -1,7 +1,7 @@
 // Service worker de 3dproject.ve Finanzas.
 // Debe subirse en la MISMA carpeta que index.html.
 // Cambia el número de versión cuando quieras forzar que todos los teléfonos descarguen todo de nuevo.
-const VERSION = '3dp-v26';
+const VERSION = '3dp-v27';
 // Las librerías se guardan aparte y sobreviven a las actualizaciones de la app
 const LIBS = '3dp-libs-1';
 
