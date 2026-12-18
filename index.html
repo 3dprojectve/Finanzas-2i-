@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.06" />
+  <meta name="app-version" content="2027.01.07" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -1195,7 +1195,28 @@
       </div>`;
     }
 
+    let dashVista='resumen';
+    try{if(localStorage.getItem('3dp-vista-inicio')==='cajas')dashVista='cajas';}catch(_){}
+    window.setDashVista=v=>{dashVista=v;try{localStorage.setItem('3dp-vista-inicio',v);}catch(_){}render();window.scrollTo(0,0);};
+    function vistaSeg(){
+      if(!cajasOn())return '';
+      return `<div class="seg vista-seg">${[['resumen','Resumen','fa-chart-pie'],['cajas','Cajas del dinero','fa-piggy-bank']].map(([k,l,i])=>
+        `<button class="seg-btn ${dashVista===k?'on':''}" onclick="setDashVista('${k}')"><i class="fa-solid ${i}"></i> ${l}</button>`).join('')}</div>`;
+    }
+    function renderCajasView(){
+      document.getElementById('main-content').innerHTML=`
+        <div class="page-head">
+          <div class="page-title">Cajas del dinero</div>
+          <div class="page-sub">Cuánto hay para cada cosa, desde el ${fmtFecha(cajasCfg().desde)}</div>
+        </div>
+        ${vistaSeg()}
+        ${cajasHTML()}
+        <div class="btn-wrap"><button class="btn-ghost" onclick="goTab('settings')"><i class="fa-solid fa-sliders"></i> Ajustar porcentajes y gastos fijos</button></div>`;
+    }
+
     function renderDashboard(){
+      if(dashVista==='cajas'&&cajasOn()){renderCajasView();return;}
+      if(cajasOn())cajasHTML(); // mantiene al día el resumen que lee Claude
       const txs=allTxs.filter(inPeriod);
       const income=txs.filter(t=>t.type==='Ingreso').reduce((s,t)=>s+t.amount,0);
       const expense=txs.filter(t=>t.type==='Egreso').reduce((s,t)=>s+t.amount,0);
@@ -1226,6 +1247,7 @@
           <div class="page-title">Resumen</div>
           <div class="page-sub">${PERIODS[dashPeriod]}</div>
         </div>
+        ${vistaSeg()}
         <div class="filter-row">
           <button class="btn-ghost" onclick="goTab('converter')"><i class="fa-solid fa-arrows-left-right"></i> Convertir $ / Bs.</button>
           <select onchange="setPeriod(this.value)" aria-label="Período del resumen">
@@ -1233,7 +1255,6 @@
           </select>
         </div>
         ${ordersAlertsHTML()}
-        ${cajasHTML()}
         ${monthlyHTML()}
         <div class="summary-cards">
           <div class="sum-card sum-income">
@@ -4861,6 +4882,7 @@ ${JSON.stringify(asstPending())}`;
     .pay-div input{margin-top:3px;}
     .pay-div small{color:var(--text3);}
     .cajas{margin-bottom:16px;}
+    .vista-seg{margin-bottom:16px;}
     .cajas-tot{display:block;margin-top:4px;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--green);}
     .cajas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0 14px;}
     @media(max-width:520px){.cajas-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
