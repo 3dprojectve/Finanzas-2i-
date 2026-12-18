@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.11" />
+  <meta name="app-version" content="2027.01.12" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -818,7 +818,7 @@
       el('f-rate-type').value=tx.rateType||'BCV';
       const rate=tx.rateUsed||tx.bcvRate||0;
       el('f-par-rate').value=rate>0?nv(rate):'';
-      el('f-amount').value=nv(cur==='Bs'?tx.amountBs:tx.amount);
+      el('f-amount').value=nv(cur==='Bs'?tx.amountBs:tx.amount);window.__usdLado=false;
       drawCajaPick();if(tx.caja&&el('f-caja'))el('f-caja').value=tx.caja;drawCajaPick(true);
       updateFormRate();
       el('modal-title').textContent='Editar movimiento';
@@ -1074,8 +1074,12 @@
       const cur=document.getElementById('f-currency')?.value||'USD';
       const lbl=document.getElementById('f-amount-label');
       if(lbl)lbl.textContent=cur==='Bs'?'Monto (Bs.)':'Monto (USD)';
-      const amt=pn(document.getElementById('f-amount')?.value)||0;
       const r=pn(document.getElementById('f-par-rate')?.value)||0;
+      const ub=document.getElementById('f-usdbox'),ui=document.getElementById('f-usd');
+      if(ub)ub.style.display=cur==='Bs'?'':'none';
+      if(cur==='Bs'&&ui&&window.__usdLado){const u=pn(ui.value)||0;if(u>0&&r>0)document.getElementById('f-amount').value=(Math.round(u*r*100)/100).toFixed(2);}
+      if(cur==='Bs'&&ui&&!window.__usdLado){const a=pn(document.getElementById('f-amount')?.value)||0;ui.value=a>0&&r>0?(Math.round(a/r*100)/100).toFixed(2):'';}
+      const amt=pn(document.getElementById('f-amount')?.value)||0;
       const ri=document.getElementById('form-rate-info');if(!ri)return;
       if(!r){ri.textContent='Escribe la tasa a la que se hizo la operación.';return;}
       if(cur==='Bs')ri.textContent=amt?`Bs. ${fmt(amt)} ÷ ${fmt(r)} = se registran $${fmt(amt/r)}`:`Se convertirá a USD con Bs. ${fmt(r)} por dólar`;
@@ -5035,6 +5039,8 @@ ${JSON.stringify(asstPending())}`;
     .type-toggle{flex-wrap:wrap;}
     .type-btn.sel-cambio{background:var(--cream);border-color:var(--amber);color:var(--amber);}
     .dot-cambio{background:var(--amber);}
+    .usd-box{margin:-4px 0 14px;padding:10px 12px;border:1px dashed var(--border);border-radius:var(--r-sm);}
+    .usd-box label{display:block;font-size:12px;color:var(--muted,#9aa);margin-bottom:6px;}
     .fil-box{border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;margin-bottom:14px;}
     .fil-title{font-weight:600;color:var(--green);margin-bottom:10px;}
     .fil-title small{font-weight:400;color:var(--text3);margin-left:6px;}
@@ -5499,7 +5505,7 @@ ${JSON.stringify(asstPending())}`;
       </div>
       <div class="form-group"><label>Concepto</label><input type="text" id="f-concept" placeholder="Descripción" required/></div>
       <div class="form-row">
-        <div class="form-group"><label id="f-amount-label">Monto (USD)</label><input type="text" inputmode="decimal" autocomplete="off" id="f-amount" step="0.01" min="0" placeholder="0.00" required oninput="updateFormRate()"/></div>
+        <div class="form-group"><label id="f-amount-label">Monto (USD)</label><input type="text" inputmode="decimal" autocomplete="off" id="f-amount" step="0.01" min="0" placeholder="0.00" required oninput="window.__usdLado=false;updateFormRate()"/></div>
         <div class="form-group"><label>Fecha</label><input type="date" id="f-date" required/></div>
       </div>
       <div class="form-row">
@@ -5534,6 +5540,10 @@ ${JSON.stringify(asstPending())}`;
             <option value="Personalizada">Otra (escribirla)</option>
           </select>
         </div>
+      </div>
+      <div id="f-usdbox" class="usd-box" style="display:none">
+        <label for="f-usd"><i class="fa-solid fa-dollar-sign"></i> ¿Lo recuerdas en dólares? Escríbelo aquí y se pasa solo a bolívares</label>
+        <input type="text" inputmode="decimal" autocomplete="off" id="f-usd" placeholder="Ej: 25" oninput="window.__usdLado=true;updateFormRate()"/>
       </div>
       <div id="f-fil" class="fil-box" style="display:none">
         <div class="fil-title"><i class="fa-solid fa-circle-notch"></i> Bobinas compradas <small>se agregan solas al inventario</small></div>
