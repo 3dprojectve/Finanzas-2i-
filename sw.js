@@ -1,7 +1,7 @@
 // Service worker de 3dproject.ve Finanzas.
 // Debe subirse en la MISMA carpeta que index.html.
 // Cambia el número de versión cuando quieras forzar que todos los teléfonos descarguen todo de nuevo.
-const VERSION = '3dp-v20';
+const VERSION = '3dp-v21';
 
 // Librerías que nunca cambian (tienen la versión en la dirección): se guardan una vez y se sirven desde el teléfono.
 const STATIC_HOSTS = [
@@ -65,4 +65,22 @@ self.addEventListener('fetch', e => {
   }
 
   // 3) Todo lo demás (datos de Firebase, tasas del dólar) va directo a internet, sin guardarse aquí.
+});
+
+// ── Avisos con la app cerrada: llegan cifrados desde el servidor del cotizador ──
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { t: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(String(d.t || '3dproject.ve'), {
+    body: String(d.b || ''), tag: String(d.tag || 'aviso'), icon: 'icono-192.png', badge: 'icono-192.png',
+    data: { url: typeof d.url === 'string' && d.url.startsWith('./') ? d.url : './' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data && e.notification.data.url || './', self.registration.scope).href;
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ls => {
+    for (const c of ls) if (c.url.startsWith(self.registration.scope) && 'focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); }
+    return clients.openWindow(url);
+  }));
 });

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.07" />
+  <meta name="app-version" content="2027.01.09" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -75,7 +75,7 @@
   <script type="module">
     import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
     import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,updatePassword,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
-    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocs,setDoc,updateDoc,where,increment}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocs,setDoc,updateDoc,where,increment,runTransaction}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
     const FB_CONFIG={
       apiKey:"AIzaSyAfaZgFvqJSmJTv3F0szctki4Y-X9tZcsw",
@@ -441,7 +441,9 @@
       [unsubTxs,unsubMember,unsubMembers].forEach(u=>{if(u)u();});
       stopOrders();unsubTxs=unsubMember=unsubMembers=null;membersWs=null;ws=null;allTxs=[];members=[];rulesReady=false;setRole('admin');myUsername='';inviteCode=undefined;
     }
+    let tabInicial=(()=>{try{const t=new URLSearchParams(location.search).get('tab');return ['orders','tasks','cotizador','settings'].includes(t)?t:'';}catch(_){return '';}})();
     function enterWorkspace(newWs,newRole){
+      if(tabInicial){const t=tabInicial;tabInicial='';setTimeout(()=>goTab(t),0);}
       const wsChanged=newWs!==ws,roleChanged=newRole!==role;
       ws=newWs;setRole(newRole);
       if(wsChanged){
@@ -2176,6 +2178,7 @@
 
     // ── Settings ──────────────────────────────
     function renderSettings(){
+      setTimeout(()=>drawPush(),0);
       document.getElementById('main-content').innerHTML=`
         <div class="page-title">Ajustes</div>
         <div class="settings-section">
@@ -2279,6 +2282,8 @@
           ${notifState()==='granted'?'<div class="settings-desc" style="margin:0"><strong>Avisos activados en este dispositivo.</strong></div>'
             :notifState()==='denied'?'<div class="settings-desc" style="margin:0">Los avisos están bloqueados. Actívalos en los ajustes del teléfono, en la sección de esta app.</div>'
             :'<button class="btn-action" onclick="enableNotif()"><i class="fa-solid fa-bell"></i> Activar avisos</button>'}
+          ${isAdmin()&&'PushManager' in window?`<div class="settings-desc" style="margin-top:14px"><strong>Con la app cerrada:</strong> pagos, aprobaciones, datos de envío, opiniones y tus tareas a las 9 a. m. y 5 p. m. Llegan hasta 5 minutos después.</div>
+            <div class="btn-wrap" id="push-slot"><button class="btn-action" onclick="pushOn()"><i class="fa-solid fa-satellite-dish"></i> Avisarme con la app cerrada</button></div>`:''}
         </div>
         <div class="settings-section">
           <div class="settings-label"><i class="fa-solid fa-mobile-screen"></i> Instalar como app</div>
@@ -2789,6 +2794,16 @@
       }
       saveQuote(true);
     }
+    let creandoCot=false;
+    async function nuevoNumero(){
+      const local=quotes.reduce((mx,q)=>Math.max(mx,parseInt(String(q.num||'').replace(/\D/g,''))||0),0);
+      const ref=doc(db,'users',ws,'settings','contador');
+      try{
+        return await Promise.race([
+          runTransaction(db,async t=>{const s=await t.get(ref);const n=Math.max(s.exists()?(Number(s.data().cot)||0):0,local)+1;t.set(ref,{cot:n},{merge:true});return n;}),
+          new Promise((_,no)=>setTimeout(()=>no(new Error('sin respuesta')),5000))]);
+      }catch(_){return local+1;}
+    }
     window.saveQuote=async auto=>{
       auto=auto===true;
       if(!canWrite()){if(!auto)showToast('Tu usuario es de solo lectura','err');return;}
@@ -2846,9 +2861,12 @@
         if(editingQuote){
           p=updateDoc(qDoc(editingQuote.id),data);
         }else{
-          const max=quotes.reduce((mx,q)=>Math.max(mx,parseInt(String(q.num||'').replace(/\D/g,''))||0),0);
-          const num='COT-'+String(max+1).padStart(4,'0');
-          // El número queda asignado de inmediato, así dos guardados seguidos no crean dos cotizaciones
+          // Mientras se pide el número, otro guardado no crea una segunda cotización
+          if(creandoCot){if(!auto)showToast('Guardando…');return;}
+          creandoCot=true;
+          let n;try{n=await nuevoNumero();}finally{creandoCot=false;}
+          if(editingQuote)return; // otro guardado ya la creó mientras tanto
+          const num='COT-'+String(n).padStart(4,'0');
           const ref=doc(collection(db,'users',ws,'quotes'));
           setEditing({id:ref.id,num});
           p=setDoc(ref,{...data,num,status:'borrador',paidFrac:0,createdAt:serverTimestamp(),by:currentUser.email||''});
@@ -3708,6 +3726,38 @@
       try{const n=proofs.length;if(navigator.setAppBadge){n?navigator.setAppBadge(n):navigator.clearAppBadge();}}catch(_){}
     }
     const notifState=()=>!('Notification' in window)?'no':Notification.permission;
+    // ── Avisos con la app cerrada (Web Push). Los envía el servidor de Cloudflare del cotizador cada 5 minutos ──
+    const VAPID_PUBLICA='BJU11HuqH4A9io0lW_T3Ugn8DSqiuMGYWUGMH4czAq_QlJHIq7aJaj4u-YzoQNtA9xlla_8k6S-uV9WHrJmQcJk';
+    const deB64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((t.length+3)%4)),c=>c.charCodeAt(0));
+    async function pushSub(){try{const r=await navigator.serviceWorker.ready;return await r.pushManager.getSubscription();}catch(_){return null;}}
+    async function drawPush(){
+      const slot=document.getElementById('push-slot');if(!slot)return;
+      const s=await pushSub();
+      if(s&&Notification.permission==='granted')slot.innerHTML='<span class="settings-desc" style="margin:0"><strong>Activado en este dispositivo ✓</strong></span> <button class="btn-ghost" onclick="pushOff()">Desactivar</button>';
+    }
+    async function guardarSubs(cambiar){
+      const ref=doc(db,'users',ws,'settings','push'),s=await getDoc(ref);
+      const subs=cambiar((s.exists()&&s.data().subs)||[]);
+      await setDoc(ref,{subs},{merge:true});
+    }
+    window.pushOn=async()=>{
+      if(!isAdmin())return;
+      try{
+        if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted'){showToast('No diste permiso para los avisos','err');return;}
+        const r=await navigator.serviceWorker.ready;
+        const sub=(await r.pushManager.getSubscription())||await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:deB64(VAPID_PUBLICA)});
+        const j=sub.toJSON(),disp=/iPhone|iPad/.test(navigator.userAgent)?'iPhone':/Android/.test(navigator.userAgent)?'Android':'Computadora';
+        await guardarSubs(l=>[...l.filter(x=>x.endpoint!==j.endpoint),{endpoint:j.endpoint,keys:j.keys,disp,at:Date.now(),nuevo:true}].slice(-8));
+        showToast('Listo: en unos minutos te llega un aviso de prueba ✓');
+        drawPush();
+      }catch(e){showToast(/iPhone|iPad/.test(navigator.userAgent)?'En iPhone, primero instala la app en la pantalla de inicio y ábrela desde ahí.':'No se pudieron activar los avisos ('+(e?.message||'error').slice(0,60)+')','err');}
+    };
+    window.pushOff=async()=>{
+      const s=await pushSub();if(!s)return;
+      const end=s.endpoint;await s.unsubscribe().catch(()=>{});
+      await guardarSubs(l=>l.filter(x=>x.endpoint!==end)).catch(()=>{});
+      showToast('Avisos con la app cerrada desactivados');renderSettings();
+    };
     window.enableNotif=async()=>{
       if(!('Notification' in window)){showToast('Este navegador no permite avisos. En iPhone, primero instala la app en la pantalla de inicio.','err');return;}
       const p=await Notification.requestPermission();
