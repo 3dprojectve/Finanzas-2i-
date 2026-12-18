@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.09" />
+  <meta name="app-version" content="2027.01.10" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -780,7 +780,7 @@
       unsubTxs=onSnapshot(q,snap=>{
         allTxs=snap.docs.map(d=>({id:d.id,...d.data()}));
         // Solo se redibujan las pestañas que muestran transacciones (no se toca el cotizador ni el conversor)
-        if(activeTab==='dashboard'||activeTab==='history')render();
+        if(activeTab==='dashboard'||activeTab==='history'||(activeTab==='orders'&&ordersView==='filamento'))render();
       },()=>{});
     }
 
@@ -821,6 +821,8 @@
       drawCajaPick();if(tx.caja&&el('f-caja'))el('f-caja').value=tx.caja;drawCajaPick(true);
       updateFormRate();
       el('modal-title').textContent='Editar movimiento';
+      el('f-del').style.display=isAdmin()?'':'none';
+      drawFil();
     };
 
     window.saveTx=async()=>{
@@ -838,6 +840,8 @@
       if(old&&!isAdmin()){showToast('Solo un administrador puede editar','err');return;}
       if(!concept||!(amount>0)||!dateStr){showToast('Completa todos los campos','err');return;}
       if(!method){showToast('Elige el método de pago','err');return;}
+      const fil=!old&&type==='Egreso'&&cat==='Filamento'?leerFil():null;
+      if(fil&&(!fil.color||!fil.proveedor)){showToast('Escribe el color y el proveedor de la bobina','err');return;}
       const caja=type==='Egreso'&&cajasOn()?(document.getElementById('f-caja')?.value||cajaDe(cat)):null;
       if(caja){
         const usd=currency==='Bs'&&rateUsed>0?amount/rateUsed:amount,c=cajasCalc(old?.id),sal=c.saldo[caja]||0;
@@ -856,6 +860,7 @@
         rateType,rateUsed:rateUsed||0,currency,amountBs:currency==='Bs'?amount:Math.round(amountUSD*(rateUsed||0)*100)/100,
         date:new Date(dateStr+'T12:00:00'),caja:caja||null
       };
+      if(fil)data.filamento=fil;
       // Pedido al que pertenece este pago (si es de uno) y cómo cambia lo cobrado
       const qid=old?old.quoteId:pendingPay?.id;
       const q=qid?findQ(qid):null;
@@ -870,14 +875,28 @@
       }
       try{
         if(old)await updateDoc(doc(db,'users',ws,'transactions',old.id),{...data,editedAt:serverTimestamp(),editedBy:currentUser.email||''});
-        else await addDoc(collection(db,'users',ws,'transactions'),{...data,createdAt:serverTimestamp(),by:currentUser.email||'',
-          quoteId:pendingPay?.id||null,proofId:pendingPay?.proof||null});
+        else{
+          const nuevo=await addDoc(collection(db,'users',ws,'transactions'),{...data,createdAt:serverTimestamp(),by:currentUser.email||'',
+            quoteId:pendingPay?.id||null,proofId:pendingPay?.proof||null});
+          if(fil){
+            // Una bobina por unidad comprada, con su costo real (incluye lo que se pagó en Bs. a la tasa usada)
+            const nombre=[fil.material,fil.color,fil.marca].filter(Boolean).join(' '),costo=r2(amountUSD/fil.cant),ids=[];
+            for(let i=0;i<fil.cant;i++){
+              const r=await addDoc(collection(db,'users',ws,'spools'),{name:nombre,material:fil.material,color:fil.color,marca:fil.marca,proveedor:fil.proveedor,
+                costo,peso:fil.gramos,restante:fil.gramos,compraTx:nuevo.id,createdAt:serverTimestamp()});
+              ids.push(r.id);
+            }
+            updateDoc(nuevo,{bobinas:ids}).catch(()=>{});
+            showToast(fil.cant>1?fil.cant+' bobinas agregadas al inventario ✓':'Bobina agregada al inventario ✓');
+          }
+        }
       }catch(_){if(btn)btn.disabled=false;showToast('No se pudo guardar. Revisa tu conexión o tus permisos.','err');return;}
       if(btn)btn.disabled=false;
       if(q&&paid!==(q.paidFrac||0))setPaid(q,paid);
       // El comprobante del cliente queda marcado como ya registrado
       if(!old&&pendingPay?.proof)updateDoc(doc(db,'comprobantes',pendingPay.proof),{estado:'registrado',revisadoPor:currentUser.email||''}).catch(()=>{});
       document.getElementById('tx-form').reset();
+      document.getElementById('fil-gramos').value='1000';document.getElementById('fil-cant').value='1';
       document.getElementById('f-date').value=today();
       const rest=movQueue;
       closeForm();
@@ -885,13 +904,16 @@
       showToast(old?'Movimiento actualizado ✓':'Transacción guardada ✓');
     };
 
-    window.deleteTx=async id=>{
+    window.deleteTx=async(id,desdeForm)=>{
       if(!isAdmin()){showToast('Solo un administrador puede eliminar','err');return;}
       const tx=allTxs.find(t=>t.id===id);if(!tx)return;
       const q=tx.quoteId?findQ(tx.quoteId):null;
-      if(!confirm('¿Eliminar esta transacción?'+(q?'\nTambién se descuenta de lo cobrado en '+q.num+'.':'')))return;
+      const sinUsar=(tx.bobinas||[]).map(b=>spools.find(s=>s.id===b)).filter(s=>s&&(s.restante||0)>=(s.peso||0)-0.5);
+      if(!confirm('¿Eliminar este movimiento?\n'+(tx.concept||'')+' · $'+fmt(tx.amount||0)+(q?'\nTambién se descuenta de lo cobrado en '+q.num+'.':'')+(sinUsar.length?'\nTambién se quitan del inventario '+sinUsar.length+' bobina'+(sinUsar.length>1?'s':'')+' sin usar.':'')))return;
       try{await deleteDoc(doc(db,'users',ws,'transactions',id));}
       catch(_){showToast('No se pudo eliminar','err');return;}
+      if(desdeForm)closeForm();
+      sinUsar.forEach(s=>deleteDoc(sDoc(s.id)).catch(()=>{}));
       if(q){const f=txFrac(tx,q);if(f)setPaid(q,r4(Math.max(0,(q.paidFrac||0)-f)));}
       // El comprobante del cliente vuelve a quedar pendiente de revisar
       if(tx.proofId)updateDoc(doc(db,'comprobantes',tx.proofId),{estado:'nuevo'}).catch(()=>{});
@@ -1012,10 +1034,12 @@
     window.openForm=()=>{
       movQueue=[];
       document.querySelector('#f-method option[value=""]')?.remove();
+      const fd=document.getElementById('f-del');if(fd)fd.style.display='none';
       pendingPay=null;editingTx=null;
       if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
       pendingPay=null;
       document.getElementById('tx-form').reset();
+      document.getElementById('fil-gramos').value='1000';document.getElementById('fil-cant').value='1';
       document.getElementById('f-date').value=today();
       document.getElementById('f-type').value='Ingreso';
       fillCats('Ingreso');
@@ -1156,9 +1180,45 @@
       const hoy=mesDe(new Date());
       return {cfg:c,fij,ent,sal,saldo,opMes:r2(opMes[hoy]||0),total:r2(Object.values(saldo).reduce((a,b)=>a+b,0))};
     }
+    // ── Compra de filamento: crea las bobinas y recuerda los proveedores ──
+    const filTxs=()=>allTxs.filter(t=>t.filamento&&t.type==='Egreso');
+    function proveedores(){
+      const m={};
+      filTxs().forEach(t=>{
+        const f=t.filamento,k=String(f.proveedor||'').trim();if(!k)return;
+        const p=m[k.toLowerCase()]||(m[k.toLowerCase()]={nombre:k,compras:0,bobinas:0,total:0,kg:0,ultima:0,contacto:'',mats:new Set()});
+        p.compras++;p.bobinas+=Number(f.cant)||1;p.total+=t.amount||0;p.kg+=(Number(f.gramos)||0)*(Number(f.cant)||1)/1000;
+        const d=txDate(t).getTime();if(d>=p.ultima){p.ultima=d;if(f.contacto)p.contacto=f.contacto;p.nombre=k;}
+        if(f.material)p.mats.add(f.material);
+      });
+      return Object.values(m).sort((a,b)=>b.compras-a.compras||b.ultima-a.ultima);
+    }
+    function drawFil(){
+      const box=document.getElementById('f-fil');if(!box)return;
+      const on=document.getElementById('f-type')?.value==='Egreso'&&document.getElementById('f-cat')?.value==='Filamento'&&!editingTx&&canWrite();
+      box.style.display=on?'':'none';
+      if(!on)return;
+      const uniq=a=>[...new Set(a.filter(Boolean))].slice(0,30),ops=a=>a.map(x=>`<option value="${esc(x)}">`).join('');
+      const fs=filTxs().map(t=>t.filamento);
+      document.getElementById('dl-marcas').innerHTML=ops(uniq([...fs.map(f=>f.marca),...spools.map(s=>s.marca)]));
+      document.getElementById('dl-colores').innerHTML=ops(uniq([...fs.map(f=>f.color),...spools.map(s=>s.color),'Negro','Blanco','Gris','Rojo','Azul','Verde']));
+      document.getElementById('dl-provs').innerHTML=ops(proveedores().map(p=>p.nombre));
+    }
+    window.filProv=()=>{
+      const v=(document.getElementById('fil-prov')?.value||'').trim().toLowerCase(),p=proveedores().find(x=>x.nombre.toLowerCase()===v);
+      const c=document.getElementById('fil-contacto'),inf=document.getElementById('fil-info');
+      if(p&&c&&!c.value)c.value=p.contacto||'';
+      if(inf)inf.textContent=p?`Le has comprado ${p.compras} ${p.compras>1?'veces':'vez'} · $${fmt(p.kg>0?p.total/p.kg:0)} por kg en promedio`:'';
+    };
+    function leerFil(){
+      const v=i=>(document.getElementById(i)?.value||'').trim();
+      return {marca:v('fil-marca').slice(0,40),material:v('fil-mat')||'PLA',color:v('fil-color').slice(0,30),gramos:Math.max(1,Math.round(pn(v('fil-gramos'))||1000)),
+        cant:Math.min(50,Math.max(1,parseInt(v('fil-cant'))||1)),proveedor:v('fil-prov').slice(0,50),contacto:v('fil-contacto').slice(0,80)};
+    }
     window.drawCajaPick=keep=>{
       const box=document.getElementById('f-caja-box'),sel=document.getElementById('f-caja');if(!box||!sel)return;
       const tipo=document.getElementById('f-type')?.value,on=tipo==='Egreso'&&cajasOn()&&canWrite();
+      drawFil();
       box.style.display=on?'':'none';
       if(!on)return;
       const c=cajasCalc(editingTx?.id),antes=sel.value;
@@ -2336,7 +2396,7 @@
     function txRow(tx,full){
       const isInc=tx.type==='Ingreso';
       const d=tx.date?.seconds?tx.date:{seconds:new Date(tx.date).getTime()/1000};
-      return`<div class="tx-item">
+      return`<div class="tx-item ${isAdmin()?'tx-tap':''}" ${isAdmin()?`onclick="if(!event.target.closest('button'))editTx('${tx.id}')"`:''}>
         <div class="tx-dot ${isInc?'dot-in':tx.type==='Cambio'?'dot-cambio':'dot-out'}"></div>
         <div class="tx-body">
           <div class="tx-concept">${esc(tx.concept)}</div>
@@ -3325,11 +3385,14 @@
           <div class="page-sub">Cada pedido aprobado descuenta sus gramos de la bobina elegida.</div>
           ${canWrite()?`<button class="btn-ghost" onclick="spoolForm()"><i class="fa-solid fa-plus"></i> Agregar bobina</button>`:''}
         </div>
+        ${(()=>{const ps=proveedores();if(!ps.length)return '';return `<div class="order-card prov-card"><div class="section-label" style="margin:0 0 8px">Tus proveedores de filamento</div>${ps.slice(0,6).map((p,i)=>`<div class="prov-row">
+          <div><strong>${i===0?'<i class="fa-solid fa-star"></i> ':''}${esc(p.nombre)}</strong><small>${p.compras} compra${p.compras>1?'s':''} · ${p.bobinas} bobina${p.bobinas>1?'s':''} · ${[...p.mats].map(esc).join(', ')} · última ${fmtD(p.ultima)}${p.contacto?' · '+esc(p.contacto):''}</small></div>
+          <span>$${fmt(p.kg>0?p.total/p.kg:0)}/kg</span></div>`).join('')}</div>`;})()}
         ${spools.length===0?'<div class="empty">Aún no hay bobinas. Agrega las que tienes para llevar el inventario y usar su costo real al cotizar.</div>':spools.map(s=>{
           const pct=s.peso>0?Math.max(0,Math.min(100,Math.round((s.restante||0)/s.peso*100))):0,low=(s.restante||0)<LOW_STOCK;
           return `<div class="order-card">
             <div class="order-top"><span class="order-title" style="margin:0">${esc(s.name)}</span>${low?'<span class="st st-rechazada">Queda poco</span>':`<span class="st st-aprobada">${esc(s.material||'')}</span>`}</div>
-            <div class="order-meta">${esc(s.material||'')} · $${fmt(s.costo||0)} la bobina · $${fmt(s.peso>0?s.costo/s.peso*1000:0)}/kg</div>
+            <div class="order-meta">${esc(s.material||'')}${s.color?' · '+esc(s.color):''}${s.marca?' · '+esc(s.marca):''} · $${fmt(s.costo||0)} la bobina · $${fmt(s.peso>0?s.costo/s.peso*1000:0)}/kg${s.proveedor?' · '+esc(s.proveedor):''}</div>
             <div class="pay-bar"><div class="pay-bar-fill ${low?'pay-bar-fill--low':''}" style="width:${pct}%"></div></div>
             <div class="pay-info">Quedan <strong>${Math.round(s.restante||0)} g</strong> de ${Math.round(s.peso||0)} g</div>
             ${canWrite()?`<div class="order-actions"><button class="ord-btn" onclick="spoolForm('${s.id}')"><i class="fa-solid fa-pen"></i> Editar</button>${isAdmin()?`<button class="ord-btn" onclick="deleteSpool('${s.id}')"><i class="fa-solid fa-trash-can"></i> Eliminar</button>`:''}</div>`:''}
@@ -4952,6 +5015,17 @@ ${JSON.stringify(asstPending())}`;
     .type-toggle{flex-wrap:wrap;}
     .type-btn.sel-cambio{background:var(--cream);border-color:var(--amber);color:var(--amber);}
     .dot-cambio{background:var(--amber);}
+    .fil-box{border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;margin-bottom:14px;}
+    .fil-title{font-weight:600;color:var(--green);margin-bottom:10px;}
+    .fil-title small{font-weight:400;color:var(--text3);margin-left:6px;}
+    .tx-del{width:100%;justify-content:center;margin-top:10px;color:var(--neg);border-color:var(--neg);}
+    .tx-tap{cursor:pointer;}
+    .prov-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);}
+    .prov-row:first-of-type{border-top:0;}
+    .prov-row strong{display:block;font-size:14px;color:var(--text);}
+    .prov-row strong i{color:var(--amber);font-size:12px;}
+    .prov-row small{font-size:12px;color:var(--text2);}
+    .prov-row span{flex:none;font-weight:600;color:var(--green);font-variant-numeric:tabular-nums;}
     .talk-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:4px 0 10px;padding:14px;border:0;border-radius:999px;background:var(--green);color:#fff;font-family:var(--font);font-size:15px;font-weight:700;cursor:pointer;}
     .todo-add input{flex:1;min-width:0;font-family:var(--font);font-size:16px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:9px 11px;}
     .task-hint{font-size:12px;color:var(--text3);margin-top:12px;}
@@ -5441,6 +5515,24 @@ ${JSON.stringify(asstPending())}`;
           </select>
         </div>
       </div>
+      <div id="f-fil" class="fil-box" style="display:none">
+        <div class="fil-title"><i class="fa-solid fa-circle-notch"></i> Bobinas compradas <small>se agregan solas al inventario</small></div>
+        <div class="form-row">
+          <div class="form-group"><label>Marca</label><input type="text" id="fil-marca" list="dl-marcas" maxlength="40" placeholder="Ej: Kingroon" autocomplete="off"/></div>
+          <div class="form-group"><label>Material</label><select id="fil-mat"><option>PLA</option><option>PETG</option><option>TPU</option><option>ABS</option><option>ASA</option><option>PLA Silk</option><option>PLA-CF</option></select></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Color</label><input type="text" id="fil-color" list="dl-colores" maxlength="30" placeholder="Ej: Negro" autocomplete="off"/></div>
+          <div class="form-group"><label>Gramos por bobina</label><input type="text" inputmode="numeric" id="fil-gramos" value="1000"/></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Cantidad de bobinas</label><input type="number" id="fil-cant" min="1" max="50" value="1"/></div>
+          <div class="form-group"><label>Proveedor</label><input type="text" id="fil-prov" list="dl-provs" maxlength="50" placeholder="¿Dónde la compraste?" autocomplete="off" oninput="filProv()"/></div>
+        </div>
+        <div class="form-group"><label>Contacto del proveedor (opcional)</label><input type="text" id="fil-contacto" maxlength="80" placeholder="Teléfono, Instagram o dirección" autocomplete="off"/></div>
+        <div class="rate-info" id="fil-info"></div>
+        <datalist id="dl-marcas"></datalist><datalist id="dl-colores"></datalist><datalist id="dl-provs"></datalist>
+      </div>
       <div class="form-group" id="f-caja-box" style="display:none">
         <label>Sale de la caja</label>
         <select id="f-caja" onchange="drawCajaPick(true)"></select>
@@ -5452,6 +5544,7 @@ ${JSON.stringify(asstPending())}`;
         <div class="rate-info" id="form-rate-info"></div>
       </div>
       <button type="button" class="btn-save" onclick="saveTx()"><i class="fa-solid fa-floppy-disk"></i> Guardar transacción</button>
+      <button type="button" class="btn-ghost tx-del" id="f-del" style="display:none" onclick="deleteTx(editingTx&&editingTx.id,true)"><i class="fa-solid fa-trash-can"></i> Eliminar este movimiento</button>
     </form>
   </div>
 </div>
