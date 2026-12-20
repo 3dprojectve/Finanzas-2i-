@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.15" />
+  <meta name="app-version" content="2027.01.16" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -2350,9 +2350,10 @@
         </div>
         ${aiSettingsHTML()}
         <div class="settings-section">
-          <div class="settings-label"><i class="fa-brands fa-whatsapp"></i> Mensajes al cliente en cada etapa</div>
-          <div class="settings-desc">Al pasar un pedido a Imprimiendo, Empacando, Lista o Entregada se abre WhatsApp con el aviso ya escrito; tú solo tocas enviar. Se guarda en este dispositivo.</div>
-          <label class="check-line"><input type="checkbox" ${autoMsgOn()?'checked':''} onchange="setAutoMsg(this.checked)"/> Abrir el mensaje al cambiar de etapa</label>
+          <div class="settings-label"><i class="fa-brands fa-whatsapp"></i> Seguimiento automático por WhatsApp</div>
+          <div class="settings-desc">Los avisos salen solos desde tu número al confirmar, imprimir, empacar, tener lista, entregar o subir la guía. El servidor además recuerda una vez las cotizaciones sin respuesta (2 días), el saldo el día de entrega y pide la opinión 3 días después de entregar, de 8 a. m. a 7 p. m.<br><strong>Gratis:</strong> WhatsApp solo deja mandarlos si el cliente te escribió en las últimas 24 h. Si no, el mensaje queda listo en <strong>Para hoy</strong> y lo mandas con un toque.</div>
+          <label class="check-line"><input type="checkbox" ${autoWAOn()?'checked':''} ${isAdmin()?'':'disabled'} onchange="setAutoWA(this.checked)"/> Mandar los avisos solos</label>
+          ${autoWAOn()?'':`<label class="check-line"><input type="checkbox" ${autoMsgOn()?'checked':''} onchange="setAutoMsg(this.checked)"/> Si no, abrir WhatsApp con el aviso escrito al cambiar de etapa (en este dispositivo)</label>`}
         </div>
         <div class="settings-section">
           <div class="settings-label"><i class="fa-solid fa-bell"></i> Avisos en este dispositivo</div>
@@ -3035,15 +3036,18 @@
       const after={...q,...patch,steps:{...(q.steps||{}),[st]:Date.now()}};
       if(WON.includes(st))patch['steps.'+st]=after.steps[st];
       // Confirmación: el mensaje con el enlace de seguimiento se abre en WhatsApp en este mismo toque
-      const autoSend=approving&&trackOk()&&waPhone(q.telefono);
+      const auto=segAuto(q),autoSend=approving&&!auto&&trackOk()&&waPhone(q.telefono);
       if(autoSend)window.open(waLink(after,'seguimiento'),'_blank','noopener');
       // Al avanzar de etapa se abre WhatsApp con el aviso ya escrito (en el mismo toque, para que el teléfono no lo bloquee)
       const STG={imprimiendo:'imprimiendo',empacando:'empacando',lista:'listo'};
-      if(!autoSend&&STG[st]&&isWon(q)&&WON.indexOf(st)>WON.indexOf(q.status)&&autoMsgOn()&&waPhone(q.telefono))window.open(waLink(after,STG[st]),'_blank','noopener');
+      const stageMsg=!autoSend&&STG[st]&&isWon(q)&&WON.indexOf(st)>WON.indexOf(q.status)&&waPhone(q.telefono);
+      if(stageMsg&&!auto&&autoMsgOn())window.open(waLink(after,STG[st]),'_blank','noopener');
       if(!await qUpdate(id,patch,q.num+': '+Q_STATUS[st]))return;
+      if(stageMsg&&auto)autoWA(after,STG[st]);
       if(after.track){
         const ok=await pushTrack(after);
-        if(approving&&!autoSend)trackDialog(after,ok);
+        if(approving&&auto)autoWA(after,'seguimiento');
+        else if(approving&&!autoSend)trackDialog(after,ok);
       }
     };
     window.skipPack=id=>{
@@ -3175,9 +3179,11 @@
           const waste=Math.max(0,pn(document.getElementById('dl-waste').value)||0);
           const at=Date.now();
           const guia=(document.getElementById('dl-guia')?.value??q.guia??'').trim().slice(0,40);
-          if(q.status!=='entregada'&&autoMsgOn()&&waPhone(q.telefono))window.open(waLink({...q,guia},'entregado'),'_blank','noopener');
+          const msg=q.status!=='entregada'&&waPhone(q.telefono);
+          if(msg&&!segAuto(q)&&autoMsgOn())window.open(waLink({...q,guia},'entregado'),'_blank','noopener');
           if(await qUpdate(id,{status:'entregada',deliveredAt:at,'steps.entregada':at,real:{min,waste},guia},q.num+(q.envio?': enviada ✓':': entregada ✓'))){
             closeModal();
+            if(msg&&segAuto(q))autoWA({...q,guia,status:'entregada',deliveredAt:at},'entregado');
             if(q.track)pushTrack({...q,status:'entregada',guia,steps:{...(q.steps||{}),entregada:at}});
           }
         },'Marcar como entregada');
@@ -3201,9 +3207,10 @@
           const after={...q,guia,track,envioAgencia:q.envioAgencia||ships[q.track]?.agencia||'',guiaFoto:!!(guidePhoto||q.guiaFoto),
             ...(sent?{status:'entregada',deliveredAt:at,steps:{...(q.steps||{}),entregada:at}}:{})};
           // WhatsApp se abre en este mismo toque para que el teléfono no lo bloquee
-          if(waPhone(q.telefono))window.open(waLink(after,'guia'),'_blank','noopener');
+          if(waPhone(q.telefono)&&!segAuto(q))window.open(waLink(after,'guia'),'_blank','noopener');
           const patch={guia,track,guiaFoto:after.guiaFoto,...(sent?{status:'entregada',deliveredAt:at,'steps.entregada':at}:{})};
           if(!await qUpdate(id,patch,'Guía guardada ✓'))return;
+          if(waPhone(q.telefono)&&segAuto(q))autoWA(after,'guia');
           if(guidePhoto){
             try{await setDoc(doc(db,'fotos',track+'-guia'),{ws,num:q.num||'',foto:guidePhoto,at});}
             catch(_){showToast('El número se guardó, pero la foto no se pudo subir','err');}
@@ -3263,6 +3270,38 @@
       return `Hola${nombre}, te escribo por el saldo del pedido ${q.num} (${item}): $${fmt(pend)} ${mon}${bs(pend)}. ¿Me confirmas cuando lo envíes? Gracias 🙏`;
     }
     const waLink=(q,kind)=>'https://wa.me/'+waPhone(q.telefono)+'?text='+encodeURIComponent(waText(q,kind));
+    // ── Seguimiento automático: el servidor manda el aviso desde el número del negocio ──
+    // WhatsApp solo lo deja gratis si el cliente escribió en las últimas 24 h; si no, queda en "Para hoy" para mandarlo con un toque.
+    const WA_URL='https://cotizador-mcp.3dprojectve.workers.dev/whatsapp';
+    const autoWAOn=()=>cotizCfg.autoWA===true;
+    const segAuto=q=>autoWAOn()&&!q.noAuto&&!!waPhone(q.telefono);
+    const AUTO_K={seguimiento:'Confirmación',imprimiendo:'En impresión',empacando:'Empacando',listo:'Lista',entregado:'Entregado',guia:'Guía de envío',recordar:'Recordatorio de cotización',cobrar:'Recordatorio de pago',opinion:'Pedir su opinión'};
+    async function autoWA(q,kind){
+      const texto=waText(q,kind),quien=String(q.cliente||'el cliente').split(' ')[0];
+      let d={};
+      try{
+        const r=await fetch(WA_URL,{method:'POST',headers:{Authorization:'Bearer '+await currentUser.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({qid:q.id,kind,texto})});
+        d=await r.json().catch(()=>({}));
+      }catch(_){d={motivo:'red'};}
+      if(d.ok){showToast('WhatsApp enviado solo a '+quien+' ✓');return;}
+      // El servidor ya lo dejó pendiente si llegó a revisar el pedido; si no, lo guarda la app
+      if(!['ventana','error','sin-conexion'].includes(d.motivo))qUpdate(q.id,{autoPend:{kind,texto,t:Date.now()}});
+      showToast(d.motivo==='ventana'?quien+' no te escribe hace más de 24 h: WhatsApp no deja mandarlo solo. Quedó en "Para hoy".':'No se pudo mandar solo. Quedó en "Para hoy".','err');
+    }
+    window.sendPend=(id,btn)=>{
+      const q=findQ(id);if(!q?.autoPend?.texto||!waPhone(q.telefono))return;
+      window.open('https://wa.me/'+waPhone(q.telefono)+'?text='+encodeURIComponent(q.autoPend.texto),'_blank','noopener');
+      qUpdate(id,{autoPend:null,autoLog:[...(q.autoLog||[]),{k:q.autoPend.kind||'',t:Date.now(),manual:true}].slice(-12)});
+      if(btn){btn.disabled=true;btn.innerHTML='Enviado ✓';btn.classList.remove('ord-btn--wa');}
+    };
+    window.toggleNoAuto=id=>{const q=findQ(id);if(q)qUpdate(id,{noAuto:!q.noAuto},q.noAuto?q.num+': mensajes automáticos activados ✓':q.num+': solo mensajes manuales');};
+    window.setAutoWA=v=>{
+      if(!isAdmin()){showToast('Solo un administrador puede cambiar esto','err');return;}
+      cotizCfg={...cotizCfg,autoWA:!!v,...(v&&!cotizCfg.autoWADesde?{autoWADesde:Date.now()}:{})};
+      try{localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}
+      setDoc(doc(db,'users',ws,'settings','cotizador'),cotizCfg).then(()=>showToast(v?'Seguimiento automático activado ✓':'Seguimiento automático apagado')).catch(()=>showToast('No se pudo guardar','err'));
+      renderSettings();
+    };
     window.sendPago=id=>{
       const q=findQ(id);if(!q)return;
       if(!String(cotizCfg.pagoInfo||'').trim()){showToast('Primero escribe tus datos de pago en Ajustes','err');goTab('settings');return;}
@@ -3371,6 +3410,8 @@
       const op=q.track&&opinions[q.track];
       if(op)notes.push(`<div class="ord-note ord-note--ok"><span class="stars">${stars(op.estrellas||0)}</span> Opinión del cliente${op.comentario?': “'+esc(op.comentario)+'”':''}</div>`);
       if(q.origen==='web'&&q.web)notes.push(webHTML(q));
+      if(q.autoPend?.texto&&st!=='rechazada')notes.push(`<div class="ord-note ord-note--warn"><i class="fa-brands fa-whatsapp"></i> <strong>${esc(AUTO_K[q.autoPend.kind]||'Aviso')}</strong> no salió solo: el cliente no escribe hace más de 24 h.<div class="order-actions"><button class="ord-btn ord-btn--wa" onclick="sendPend('${q.id}',this)"><i class="fa-brands fa-whatsapp"></i> Enviarlo tú</button></div></div>`);
+      else{const la=(q.autoLog||[]).filter(x=>!x.manual).slice(-1)[0];if(la&&Date.now()-la.t<3*864e5)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-brands fa-whatsapp"></i> Enviado solo: ${esc(AUTO_K[la.k]||la.k)} · ${fmtD(new Date(la.t))}</div>`);}
       if(q.envio&&st!=='rechazada')notes.push(shipHTML(q));
       if(clientApproved(q))notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-circle-check"></i> <strong>El cliente la aprobó desde su enlace</strong> el ${fmtD(clientOks[q.track].creadoEn)}${Math.abs((Number(clientOks[q.track].total)||0)-r2(tot))>0.009?`, cuando el total era <strong>$${fmt(Number(clientOks[q.track].total)||0)}</strong> (hoy es $${fmt(tot)})`:''}. Toca <strong>Aprobar</strong> para confirmarla y pasarla a producción.</div>`);
       if(q.track)proofs.filter(p=>p.track===q.track).forEach(p=>notes.push(proofHTML(p,q)));
@@ -3403,6 +3444,7 @@
         if(st==='entregada'&&!q.real)acts.push(btn(`deliverQuote('${q.id}')`,'brain','Datos reales'));
         if(puedeReferido(q))acts.push(btn(`refDialog('${q.id}')`,'user-plus','Vino recomendado'));
         if(fd?.listo&&sinDescuento(q))acts.push(btn(`applyPrize('${q.id}')`,'gift','Aplicar premio '+fd.pct+' %','ord-btn--main'));
+        if(autoWAOn()&&waPhone(q.telefono)&&st!=='rechazada')acts.push(btn(`toggleNoAuto('${q.id}')`,q.noAuto?'robot':'hand',q.noAuto?'Avisos automáticos':'Solo manual'));
         acts.push(btn(`editQuote('${q.id}')`,'pen','Editar'),btn(`pdfQuote('${q.id}')`,'file-pdf','Enviar PDF'));
         if(st==='rechazada')acts.push(btn(`setQuoteStatus('${q.id}','enviada')`,'rotate-left','Reabrir'));
         if(isAdmin())acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));
@@ -3982,6 +4024,7 @@
       const out=[],hoy=today();
       quotes.forEach(q=>{
         const st=q.status||'borrador';
+        if(q.autoPend?.texto&&st!=='rechazada')out.push({q,kind:'auto',txt:(AUTO_K[q.autoPend.kind]||'Aviso')+' listo para mandar'});
         if(st==='enviada'){
           const d=daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime());
           if(d>=2)out.push({q,kind:'recordar',perder:(q.reminders||0)>=1,txt:(q.reminders?'Ya le recordaste '+q.reminders+' vez'+(q.reminders>1?'es':'')+' · ':'')+'Sin respuesta hace '+d+' días · $'+fmt(qTotRef(q))});
@@ -3994,12 +4037,13 @@
           out.push({q,kind:'cobrar',txt:'Saldo por cobrar: $'+fmt(qPend(q)*qTotRef(q))+(st==='lista'?' · lista para entregar':st==='entregada'?' · ya entregado':q.fechaEntrega===hoy?' · se entrega hoy':' · ya pasó la fecha de entrega')});
         }
       });
-      const orden={web:0,cobrar:1,recordar:2,enviar:3};
+      const orden={web:0,auto:1,cobrar:2,recordar:3,enviar:4};
       return out.sort((a,b)=>orden[a.kind]-orden[b.kind]);
     }
     function reminderResumen(l){
       const c=k=>l.filter(x=>x.kind===k).length,p=[];
       if(c('web'))p.push(c('web')+' pedido'+(c('web')>1?'s':'')+' de la web');
+      if(c('auto'))p.push(c('auto')+' aviso'+(c('auto')>1?'s':'')+' por mandar');
       if(c('cobrar'))p.push('cobrar a '+c('cobrar'));
       if(c('recordar'))p.push(c('recordar')+' sin respuesta');
       if(c('enviar'))p.push(c('enviar')+' borrador'+(c('enviar')>1?'es':'')+' sin enviar');
@@ -4016,7 +4060,7 @@
         `<div class="settings-desc">Toca cada uno: se abre WhatsApp con el mensaje ya escrito y solo le das a enviar.</div>`+
         (l.length?l.map(({q,kind,txt,perder})=>`<div class="act-row">
           <div class="act-info"><strong>${esc(q.num||'')} · ${esc(q.cliente||'')}</strong><span>${esc(txt)}</span></div>
-          ${kind==='web'?`<button class="ord-btn ord-btn--main" onclick="closeModal();goTab('orders')"><i class="fa-solid fa-cart-shopping"></i> Ver</button>`:waPhone(q.telefono)?`<button class="ord-btn ord-btn--wa" onclick="remindOne('${q.id}','${kind}',this)"><i class="fa-brands fa-whatsapp"></i> ${kind==='cobrar'?'Cobrar':kind==='enviar'?'Enviar':'Recordar'}</button>`:'<span class="st">Sin teléfono</span>'}
+          ${kind==='auto'?`<button class="ord-btn ord-btn--wa" onclick="sendPend('${q.id}',this)"><i class="fa-brands fa-whatsapp"></i> Enviar</button>`:kind==='web'?`<button class="ord-btn ord-btn--main" onclick="closeModal();goTab('orders')"><i class="fa-solid fa-cart-shopping"></i> Ver</button>`:waPhone(q.telefono)?`<button class="ord-btn ord-btn--wa" onclick="remindOne('${q.id}','${kind}',this)"><i class="fa-brands fa-whatsapp"></i> ${kind==='cobrar'?'Cobrar':kind==='enviar'?'Enviar':'Recordar'}</button>`:'<span class="st">Sin teléfono</span>'}
           ${perder?`<button class="ord-btn" onclick="closeModal();setQuoteStatus('${q.id}','rechazada')" title="Marcarla como perdida"><i class="fa-solid fa-xmark"></i> Perdida</button>`:''}
         </div>`).join(''):'<div class="empty">No hay nada pendiente por recordar.</div>')+'<div style="height:12px"></div>',
         closeModal,'Cerrar');
