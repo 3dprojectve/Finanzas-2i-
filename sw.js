@@ -1,7 +1,7 @@
 // Service worker de 3dproject.ve Finanzas.
 // Debe subirse en la MISMA carpeta que index.html.
 // Cambia el número de versión cuando quieras forzar que todos los teléfonos descarguen todo de nuevo.
-const VERSION = '3dp-v28';
+const VERSION = '3dp-v29';
 // Las librerías se guardan aparte y sobreviven a las actualizaciones de la app
 const LIBS = '3dp-libs-1';
 
@@ -14,8 +14,12 @@ const STATIC_HOSTS = [
   'fonts.gstatic.com'
 ];
 
+// Versión de los archivos de la app (la cambia nueva-version.py junto con index.html)
+const APP_VER = '2027.01.17';
+const APP_FILES = ['./', 'app.css?v=' + APP_VER, 'app.js?v=' + APP_VER, 'logo-3dp.png?v=' + APP_VER, 'logo-3dp-icon.png?v=' + APP_VER];
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.add('./')).catch(() => {}).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(APP_FILES)).catch(() => {}).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -48,7 +52,24 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // 2) La app (index.html y archivos propios): se muestra la copia guardada al instante
+  // 2) Archivos con versión en la dirección (app.js?v=…): nunca cambian, se sirven desde el teléfono sin preguntar a internet.
+  //    Al guardar uno nuevo se borran las versiones viejas del mismo archivo.
+  if (url.origin === self.location.origin && url.searchParams.has('v')) {
+    e.respondWith(
+      caches.open(VERSION).then(c =>
+        c.match(req).then(hit => hit || fetch(req).then(res => {
+          if (res && res.ok) {
+            c.put(req, res.clone());
+            c.keys().then(ks => ks.forEach(k => { const u = new URL(k.url); if (u.pathname === url.pathname && u.search !== url.search) c.delete(k); }));
+          }
+          return res;
+        }))
+      )
+    );
+    return;
+  }
+
+  // 3) La app (index.html y archivos propios): se muestra la copia guardada al instante
   //    y se actualiza en segundo plano para la próxima apertura.
   if (url.origin === self.location.origin) {
     e.respondWith(
@@ -66,7 +87,7 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // 3) Todo lo demás (datos de Firebase, tasas del dólar) va directo a internet, sin guardarse aquí.
+  // 4) Todo lo demás (datos de Firebase, tasas del dólar) va directo a internet, sin guardarse aquí.
 });
 
 // ── Avisos con la app cerrada: llegan cifrados desde el servidor del cotizador ──
