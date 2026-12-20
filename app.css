@@ -885,3 +885,94 @@ html[data-theme="dark"] .filter-row select{background-image:url("data:image/svg+
   .cotiz-form-card,.cotiz-result-card{padding:20px 16px;}
   .settings-section{padding:20px 16px;}
 }
+
+/* ═════════ Diseño 2027.01.18: Inicio con tarjeta principal, barra con +, cotizador con precio fijo ═════════ */
+.home-hello{font-size:13.5px;color:var(--text2);margin:2px 2px 14px;}
+.home-hello b{color:var(--text);font-weight:700;display:inline-block;}
+.home-hello b::first-letter{text-transform:uppercase;}
+.g-modal:has(.create-list) #g-modal-save{display:none;}
+.hero{position:relative;overflow:hidden;border-radius:24px;padding:18px 18px 16px;background:#2F5145;color:#f6f1e7;margin-bottom:16px;box-shadow:0 14px 30px -18px rgba(36,57,47,.7);font-variant-numeric:tabular-nums;}
+html[data-theme="dark"] .hero{background:linear-gradient(140deg,#2F5145,#1f372e);box-shadow:none;}
+.hero:after{content:'';position:absolute;right:-46px;top:-46px;width:160px;height:160px;border-radius:50%;background:rgba(246,241,231,.07);pointer-events:none;}
+.hero-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;font-weight:600;opacity:.85;}
+.hero-top span:first-letter{text-transform:uppercase;}
+.hero-per{position:relative;z-index:1;display:flex;align-items:center;background:rgba(246,241,231,.15);border-radius:99px;padding:0 10px;}
+.hero-per select{appearance:none;-webkit-appearance:none;background:transparent;border:0;color:#f6f1e7;font:inherit;font-size:11.5px;font-weight:700;padding:5px 16px 5px 2px;cursor:pointer;}
+.hero-per select option{color:#1f2421;}
+.hero-per i{font-size:9px;margin-left:-12px;pointer-events:none;}
+.hero-big{font-size:40px;font-weight:800;letter-spacing:-1.5px;margin-top:6px;line-height:1.1;}
+.hero-bs{font-size:12px;opacity:.72;margin-top:3px;}
+.hero-split{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;}
+.hero-split>*{background:rgba(246,241,231,.1);border:0;border-radius:14px;padding:9px 11px;font:inherit;font-size:11px;color:inherit;text-align:left;opacity:.95;}
+.hero-split button{cursor:pointer;}
+.hero-split strong{display:block;font-size:15px;margin-top:2px;}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 4px;}
+.quick button{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;font:inherit;font-size:11.5px;font-weight:600;color:var(--text2);cursor:pointer;padding:0;}
+.quick button i{width:50px;height:50px;border-radius:16px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;font-size:17px;color:var(--green);box-shadow:var(--shadow);}
+.quick button:active i{transform:scale(.94);}
+.home-sec{display:flex;justify-content:space-between;align-items:baseline;margin:20px 2px 9px;}
+.home-sec h3{font-size:15.5px;font-weight:800;letter-spacing:-.2px;color:var(--text);}
+.home-sec button{background:none;border:0;font:inherit;font-size:12.5px;font-weight:700;color:var(--green);cursor:pointer;padding:2px 0;}
+.hoy-list{background:var(--surface);border:1px solid var(--border);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);}
+.hoy-it{display:flex;align-items:center;gap:11px;padding:11px 13px;border-top:1px solid var(--border);}
+.hoy-it:first-child{border-top:0;}
+.hoy-it[role="button"]{cursor:pointer;}
+.hoy-av{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:14px;flex:none;background:var(--green-lt);color:var(--green);}
+.hoy-av--c{background:#f6e5c8;color:#8a5a12;}
+.hoy-av--w{background:#e3ecf6;color:#2c5d8f;}
+.hoy-av--n{background:#f6dedb;color:#a23d35;}
+html[data-theme="dark"] .hoy-av--c{background:#3a3020;color:#e8c27a;}
+html[data-theme="dark"] .hoy-av--w{background:#1f2c3a;color:#8cb8e6;}
+html[data-theme="dark"] .hoy-av--n{background:#3a2220;color:#f08a80;}
+.hoy-tx{flex:1;min-width:0;}
+.hoy-tx b{display:block;font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.hoy-tx small{display:block;font-size:11.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+.hoy-go{color:var(--text3);font-size:12px;flex:none;}
+.hoy-wa{flex:none;display:flex;align-items:center;gap:5px;border:0;border-radius:99px;background:#25a35a;color:#fff;font:inherit;font-size:11.5px;font-weight:700;padding:7px 11px;cursor:pointer;font-variant-numeric:tabular-nums;}
+html[data-theme="dark"] .hoy-wa{background:#1f8a4c;}
+.hoy-wa:disabled{background:var(--cream-dk);color:var(--text2);}
+.home-more{margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:12px 14px;box-shadow:var(--shadow);}
+.home-more summary{list-style:none;display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:700;color:var(--text);cursor:pointer;}
+.home-more summary::-webkit-details-marker{display:none;}
+.home-more summary i:first-child{color:var(--green);margin-right:6px;}
+.home-more[open] summary>i{transform:rotate(180deg);}
+.home-more .methods-grid{margin-bottom:4px;}
+#main-content .month-box{margin-top:16px;}
+
+/* Menú del botón + */
+.create-list{display:flex;flex-direction:column;gap:8px;margin:4px 0 6px;}
+.create-it{display:flex;align-items:center;gap:13px;text-align:left;background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:12px 13px;font:inherit;color:var(--text);cursor:pointer;}
+.create-it b{display:block;font-size:14.5px;}
+.create-it small{display:block;font-size:12px;color:var(--text2);margin-top:1px;}
+.create-ico{width:42px;height:42px;border-radius:13px;background:var(--green-lt);color:var(--green);display:grid;place-items:center;font-size:17px;flex:none;}
+
+/* Barra inferior flotante con el botón + al centro (solo teléfono) */
+@media(max-width:719px){
+  .bottomnav{margin:0 12px calc(10px + env(safe-area-inset-bottom,0px));padding:6px 4px;border:1px solid var(--border);border-radius:24px;align-items:center;box-shadow:0 12px 30px -14px rgba(0,0,0,.35);}
+  .bottomnav .nav-item{flex:1;}
+  .nav-plus{flex:none;width:54px;height:54px;margin:-24px 6px 0;border:0;border-radius:18px;background:#2F5145;color:#f6f1e7;font-size:20px;display:grid;place-items:center;cursor:pointer;box-shadow:0 10px 22px -8px rgba(47,81,69,.8);}
+  html[data-theme="dark"] .nav-plus{background:#74c69d;color:#11201a;box-shadow:0 10px 22px -10px rgba(116,198,157,.6);}
+  .nav-plus:active{transform:scale(.94);}
+  .fab,.asst-fab{display:none!important;}
+  .topbar #bcv-pill{display:none;}
+  .topbar .brand-text{display:block;}
+  #main-content{padding-bottom:28px;}
+  body[data-tab="cotizador"] #main-content{padding-bottom:110px;}
+}
+@media(min-width:720px){.nav-plus{display:none;}}
+
+/* Cotizador: material con botones y precio fijo abajo */
+.mat-sel{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none;}
+.mat-pills{display:flex;flex-wrap:wrap;gap:6px;}
+.mat-pill{border:1px solid var(--border2);background:var(--surface);color:var(--text2);border-radius:99px;padding:8px 13px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;}
+.mat-pill.on{background:#2F5145;border-color:#2F5145;color:#f6f1e7;}
+html[data-theme="dark"] .mat-pill.on{background:#74c69d;border-color:#74c69d;color:#11201a;}
+.qbar{display:none;}
+@media(max-width:759px){
+  .qbar{display:flex;align-items:center;gap:12px;position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:40;background:#1f2421;color:#f6f1e7;border-radius:20px;padding:11px 12px 11px 16px;box-shadow:0 14px 30px -12px rgba(0,0,0,.55);font-variant-numeric:tabular-nums;}
+  html[data-theme="dark"] .qbar{background:#26332c;border:1px solid #33453b;}
+  .qbar-p{flex:1;min-width:0;}
+  .qbar-p small{display:block;font-size:11px;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .qbar-p b{display:block;font-size:22px;font-weight:800;letter-spacing:-.5px;line-height:1.15;}
+  .qbar button{flex:none;border:0;border-radius:14px;background:#8fc9a8;color:#12201a;font:inherit;font-weight:800;font-size:13px;padding:11px 14px;cursor:pointer;}
+}

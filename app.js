@@ -1246,95 +1246,109 @@
       const catRows=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
       const catMax=catRows.length?catRows[0][1]:0;
 
+      const a=orderAlerts(),hr=now.getHours();
+      const saludo=hr<12?'Buenos días':hr<19?'Buenas tardes':'Buenas noches';
+      const hoyTxt=now.toLocaleDateString('es-VE',{weekday:'long',day:'numeric',month:'short'}).replace('.','');
+      const perTxt={todo:'Todo el historial',mes:'Este mes',anterior:'Mes pasado',ano:'Este año'}[dashPeriod];
+      const nTx=allTxs.length;
       document.getElementById('main-content').innerHTML=`
-        <div class="page-head">
-          <div class="page-title">Resumen</div>
-          <div class="page-sub">${PERIODS[dashPeriod]}</div>
-        </div>
+        <div class="home-hello">${saludo} · <b>${esc(hoyTxt)}</b></div>
         ${vistaSeg()}
-        <div class="filter-row">
-          <button class="btn-ghost" onclick="goTab('converter')"><i class="fa-solid fa-arrows-left-right"></i> Convertir $ / Bs.</button>
-          <select onchange="setPeriod(this.value)" aria-label="Período del resumen">
-            ${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===dashPeriod?'selected':''}>${v}</option>`).join('')}
-          </select>
-        </div>
-        ${ordersAlertsHTML()}
-        ${monthlyHTML()}
-        <div class="summary-cards">
-          <div class="sum-card sum-income">
-            <div class="sum-icon"><i class="fa-solid fa-arrow-trend-up"></i></div>
-            <div class="sum-body">
-              <div class="sum-label">Ingresos</div>
-              <div class="sum-value pos">$${fmt(income)}</div>
-              <div class="sum-sub">Bs. ${fmt(incomeBs)}</div>
-            </div>
+        <div class="hero">
+          <div class="hero-top">
+            <span>Ganancia${dashPeriod==='mes'?' de '+esc(now.toLocaleDateString('es-VE',{month:'long'})):dashPeriod==='todo'?' total':''}</span>
+            <label class="hero-per"><select onchange="setPeriod(this.value)" aria-label="Período del resumen">
+              ${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===dashPeriod?'selected':''}>${v}</option>`).join('')}
+            </select><i class="fa-solid fa-chevron-down"></i></label>
           </div>
-          <div class="sum-card sum-expense">
-            <div class="sum-icon"><i class="fa-solid fa-arrow-trend-down"></i></div>
-            <div class="sum-body">
-              <div class="sum-label">Egresos</div>
-              <div class="sum-value neg">$${fmt(expense)}</div>
-              <div class="sum-sub">Bs. ${fmt(expenseBs)}</div>
-            </div>
-          </div>
-          <div class="sum-card sum-net">
-            <div class="sum-icon"><i class="fa-solid fa-scale-balanced"></i></div>
-            <div class="sum-body">
-              <div class="sum-label">Balance neto</div>
-              <div class="sum-value ${net>=0?'pos':'neg'}">$${fmt(net)}</div>
-              <div class="sum-sub">Bs. ${fmt(incomeBs-expenseBs)}</div>
-            </div>
-          </div>
-          <div class="sum-card sum-profit">
-            <div class="sum-icon"><i class="fa-solid fa-sack-dollar"></i></div>
-            <div class="sum-body">
-              <div class="sum-label">Utilidad estimada</div>
-              <div class="sum-value ${utilidad>=0?'pos':'neg'}">$${fmt(utilidad)}</div>
-              <div class="sum-sub">Sin inversión ni pago a socios</div>
-            </div>
+          <div class="hero-big">${utilidad<0?'−':''}$${fmt(Math.abs(utilidad))}</div>
+          <div class="hero-bs">≈ Bs. ${fmt(utilidad*bcvRate)} a tasa BCV · sin inversión ni pago a socios</div>
+          <div class="hero-split">
+            <div>Entró<strong>$${fmt(income)}</strong></div>
+            <div>Salió<strong>$${fmt(expense)}</strong></div>
+            <button type="button" onclick="goTab('orders')">Te deben<strong>$${fmt(a.porCobrar)}</strong></button>
           </div>
         </div>
-        <div class="kpi-bar">
-          <div class="kpi-bar-track"><div class="kpi-bar-fill" style="width:${pct}%"></div></div>
-          <div class="kpi-bar-labels">
-            <span><i class="fa-solid fa-circle" style="color:var(--pos);font-size:8px"></i> Ingresos ${pct}%</span>
-            <span><i class="fa-solid fa-circle" style="color:var(--neg);font-size:8px"></i> Egresos ${100-pct}%</span>
-          </div>
+        <div class="quick">
+          <button type="button" onclick="goTab('cotizador')"><i class="fa-solid fa-file-invoice-dollar"></i>Cotizar</button>
+          <button type="button" onclick="goTab('converter')"><i class="fa-solid fa-arrow-right-arrow-left"></i>Convertir</button>
+          ${cajasOn()?`<button type="button" onclick="setDashVista('cajas')"><i class="fa-solid fa-piggy-bank"></i>Cajas</button>`:`<button type="button" onclick="goTab('history')"><i class="fa-solid fa-list-ul"></i>Historial</button>`}
+          <button type="button" onclick="setOrdersView('reportes')"><i class="fa-solid fa-chart-column"></i>Reportes</button>
         </div>
-        <div class="dash-2col">
-          <div class="panel">
-            <div class="section-label">Este mes · <span class="cap">${monthName}</span></div>
-            <div class="month-rows">
-              <div class="month-row"><span>Ingresos</span><strong class="pos">$${fmt(mIn)}</strong></div>
-              <div class="month-row"><span>Egresos</span><strong class="neg">$${fmt(mOut)}</strong></div>
-              <div class="month-row"><span>Balance</span><strong class="${mIn-mOut>=0?'pos':'neg'}">$${fmt(mIn-mOut)}</strong></div>
-              <div class="month-row month-row--hl"><span>Utilidad estimada</span><strong class="${mIn-mOpex>=0?'pos':'neg'}">$${fmt(mIn-mOpex)}</strong></div>
-            </div>
-          </div>
-          <div class="panel">
-            <div class="section-label">Egresos por categoría</div>
-            ${catRows.length===0?'<div class="empty empty--sm">Sin egresos registrados</div>':
-              catRows.map(([c,v])=>`<div class="cat-row">
-                <div class="cat-row-top"><span>${esc(c)}</span><strong>$${fmt(v)}</strong></div>
-                <div class="cat-bar"><div class="cat-bar-fill" style="width:${catMax>0?Math.max(4,Math.round(v/catMax*100)):0}%"></div></div>
-              </div>`).join('')}
-          </div>
-        </div>
-        <div class="section-label">Saldo por método de pago · todo el historial</div>
-        <div class="methods-grid">
-          ${METHODS.map(m=>{const v=byMethod[m]||0;return`<div class="method-card">
-            <div class="method-top"><i class="fa-solid ${MICONS[m]} method-icon"></i><span class="method-name">${m}</span></div>
-            <div class="method-usd ${v>=0?'pos':'neg'}">$${fmt(v)}</div>
-            <div class="method-ves">Bs. ${fmt(v*bcvRate)}</div>
-          </div>`;}).join('')}
-        </div>
-        <div class="section-label">Últimas transacciones</div>
+        ${paraHoyHTML()}
+        <div class="home-sec"><h3>Últimos movimientos</h3>${nTx?`<button type="button" onclick="goTab('history')">Historial</button>`:''}</div>
         <div class="tx-list">
-          ${allTxs.slice(0,6).length===0
-            ?`<div class="empty"><i class="fa-regular fa-folder-open" style="font-size:28px;margin-bottom:10px;display:block"></i>Aún no hay transacciones.<br>Toca <strong>+ Nueva</strong> para empezar.</div>`
-            :allTxs.slice(0,6).map(tx=>txRow(tx,false)).join('')}
-        </div>`;
+          ${nTx===0
+            ?`<div class="empty"><i class="fa-regular fa-folder-open" style="font-size:28px;margin-bottom:10px;display:block"></i>Aún no hay movimientos.<br>Toca <strong>+</strong> para registrar el primero.</div>`
+            :allTxs.slice(0,5).map(tx=>txRow(tx,false)).join('')}
+        </div>
+        ${monthlyHTML()}
+        <details class="home-more">
+          <summary><span><i class="fa-solid fa-chart-pie"></i> Egresos por categoría y saldos</span><i class="fa-solid fa-chevron-down"></i></summary>
+          <div class="section-label" style="margin-top:12px">Egresos por categoría · ${esc(perTxt)}</div>
+          ${catRows.length===0?'<div class="empty empty--sm">Sin egresos registrados</div>':
+            catRows.map(([c,v])=>`<div class="cat-row">
+              <div class="cat-row-top"><span>${esc(c)}</span><strong>$${fmt(v)}</strong></div>
+              <div class="cat-bar"><div class="cat-bar-fill" style="width:${catMax>0?Math.max(4,Math.round(v/catMax*100)):0}%"></div></div>
+            </div>`).join('')}
+          <div class="section-label" style="margin-top:16px">Saldo por método de pago · todo el historial</div>
+          <div class="methods-grid">
+            ${METHODS.map(m=>{const v=byMethod[m]||0;return`<div class="method-card">
+              <div class="method-top"><i class="fa-solid ${MICONS[m]} method-icon"></i><span class="method-name">${m}</span></div>
+              <div class="method-usd ${v>=0?'pos':'neg'}">$${fmt(v)}</div>
+              <div class="method-ves">Bs. ${fmt(v*bcvRate)}</div>
+            </div>`;}).join('')}
+          </div>
+          <div class="section-label" style="margin-top:16px">Este mes · <span class="cap">${monthName}</span></div>
+          <div class="month-rows">
+            <div class="month-row"><span>Ingresos</span><strong class="pos">$${fmt(mIn)}</strong></div>
+            <div class="month-row"><span>Egresos</span><strong class="neg">$${fmt(mOut)}</strong></div>
+            <div class="month-row month-row--hl"><span>Utilidad estimada</span><strong class="${mIn-mOpex>=0?'pos':'neg'}">$${fmt(mIn-mOpex)}</strong></div>
+          </div>
+        </details>`;
     }
+
+    // ── "Para hoy" en Inicio: lo que toca hacer, cada uno con su botón ──
+    const firstName=s=>String(s||'').trim().split(/\s+/)[0]||'';
+    function paraHoyHTML(){
+      const a=orderAlerts(),rl=canWrite()?reminderList():[],rows=[];
+      const row=(ico,cls,t,s,act,go)=>`<div class="hoy-it"${go?` role="button" tabindex="0" onclick="${go}"`:''}><div class="hoy-av hoy-av--${cls}"><i class="${ico}"></i></div><div class="hoy-tx"><b>${t}</b><small>${s}</small></div>${act||(go?'<i class="fa-solid fa-chevron-right hoy-go"></i>':'')}</div>`;
+      const wa=(lbl,fn)=>`<button type="button" class="hoy-wa" onclick="event.stopPropagation();${fn}"><i class="fa-brands fa-whatsapp"></i>${lbl}</button>`;
+      rl.slice(0,3).forEach(({q,kind,txt})=>{
+        const c=esc(firstName(q.cliente||'')||q.cliente||'el cliente'),n=esc(q.num||'');
+        if(kind==='cobrar')rows.push(row('fa-solid fa-hand-holding-dollar','c','Cobrar a '+c,n+' · '+esc(txt.replace(/^Saldo por cobrar: \$[\d.,]+ · /,'')),wa('$'+fmt(qPend(q)*qTotRef(q)),`remindOne('${q.id}','cobrar',this)`)));
+        else if(kind==='web')rows.push(row('fa-solid fa-globe','w','Pedido de la tienda web',n+' · por confirmar',null,`goTab('orders')`));
+        else if(kind==='auto')rows.push(row('fa-solid fa-paper-plane','r','Aviso para '+c,n+' · '+esc(txt),wa('Enviar',`sendPend('${q.id}',this)`)));
+        else if(kind==='recordar')rows.push(row('fa-regular fa-clock','r',c+' no responde',n+' · '+esc(txt),wa('Recordar',`remindOne('${q.id}','recordar',this)`)));
+        else rows.push(row('fa-solid fa-file-invoice-dollar','r','Enviar cotización a '+c,n+' · '+esc(txt),wa('Enviar',`remindOne('${q.id}','enviar',this)`)));
+      });
+      const pl=(n,u,v)=>n+' '+(n!==1?v:u);
+      if(todos.length)rows.push(row('fa-solid fa-microphone-lines','r',pl(todos.length,'cotización por hacer','cotizaciones por hacer'),'Las dictaste o llegaron de la web',null,`goTab('tasks')`));
+      if(a.pagos)rows.push(row('fa-solid fa-receipt','c',pl(a.pagos,'pago reportado','pagos reportados'),'Revísalo y regístralo',null,`goTab('orders')`));
+      if(a.aprobadas)rows.push(row('fa-solid fa-circle-check','r',pl(a.aprobadas,'cotización aprobada','cotizaciones aprobadas'),'Falta que la confirmes',null,`goTab('orders')`));
+      if(a.atrasados)rows.push(row('fa-solid fa-calendar-xmark','n',pl(a.atrasados,'pedido atrasado','pedidos atrasados'),'Pasó la fecha prometida',null,`goTab('orders')`));
+      if(a.vencidas)rows.push(row('fa-solid fa-calendar-xmark','c',pl(a.vencidas,'cotización vencida','cotizaciones vencidas'),'Revísala antes de aprobar',null,`goTab('orders')`));
+      if(a.bajas)rows.push(row('fa-solid fa-triangle-exclamation','c',pl(a.bajas,'bobina casi vacía','bobinas casi vacías'),'Menos de '+LOW_STOCK+' g',null,`setOrdersView('filamento')`));
+      if(isAdmin()&&allTxs.length+quotes.length>=10){
+        let at='';try{at=localStorage.getItem('3dp-backup-at')||'';}catch(_){}
+        const dias=at?Math.floor((Date.now()-new Date(at).getTime())/864e5):-1;
+        if(dias<0||dias>=30)rows.push(row('fa-solid fa-box-archive','r','Guarda un respaldo',dias<0?'Aún no lo has hecho en este dispositivo':'El último tiene '+dias+' días',null,`goTab('settings')`));
+      }
+      const more=rl.length>3?`<button type="button" onclick="openReminders()">Ver ${rl.length}</button>`:'';
+      return `<div class="home-sec"><h3>Para hoy</h3>${more}</div>
+        <div class="hoy-list">${rows.length?rows.join(''):row('fa-solid fa-check','r','Todo al día','No hay cobros, recordatorios ni avisos pendientes')}</div>`;
+    }
+
+    // ── Botón + de la barra: crear lo que sea desde cualquier pestaña ──
+    window.openCreate=()=>{
+      const op=[
+        ['fa-solid fa-arrow-right-arrow-left','Movimiento','Ingreso, gasto o cambio de moneda',"closeModal();openForm()",canWrite()],
+        ['fa-solid fa-file-invoice-dollar','Cotización','Calcula el precio y guárdala en Pedidos',"closeModal();goTab('cotizador')",true],
+        ['fa-solid fa-microphone','Tarea','Díctala y se separa sola en tareas',"closeModal();goTab('tasks');if(window.talkTasks)talkTasks()",canWrite()],
+        ['fa-solid fa-wave-square','Hablar con el asistente','Cotiza, anota o registra por voz o texto',"closeModal();openAssistant()",canWrite()]
+      ].filter(o=>o[4]);
+      openModal('¿Qué quieres hacer?',`<div class="create-list">${op.map(([i,t,s,f])=>`<button type="button" class="create-it" onclick="${f}"><span class="create-ico"><i class="${i}"></i></span><span><b>${t}</b><small>${s}</small></span></button>`).join('')}</div>`,closeModal,'Cerrar');
+    };
 
     // ── Converter ─────────────────────────────
     function renderConverter(){
@@ -1464,9 +1478,10 @@
               <div class="form-group"><label>Minutos</label><input type="number" id="q-minutos" value="30" min="0" max="59" oninput="calcQuote()"/></div>
               <div class="form-group"><label>Gramos</label><input type="number" id="q-gramos" value="25" min="1" oninput="calcQuote()"/></div>
               <div class="form-group"><label>Material</label>
-                <select id="q-material" onchange="changeMaterial()" style="-webkit-appearance:none">
+                <select id="q-material" class="mat-sel" onchange="changeMaterial()" style="-webkit-appearance:none">
                   <option>PLA</option><option>PETG</option><option>ABS</option><option>TPU</option>
                 </select>
+                <div class="mat-pills" id="mat-pills" role="radiogroup" aria-label="Material"></div>
               </div>
             </div>
             <div class="form-group dims-group">
@@ -1628,6 +1643,10 @@
               <i class="fa-solid fa-floppy-disk"></i>
               Guardar cotización en Pedidos
             </button>
+            <div class="qbar" id="q-bar">
+              <div class="qbar-p"><small id="qb-lbl">Precio para el cliente</small><b id="qb-price">$0,00</b><small id="qb-sub"></small></div>
+              <button type="button" onclick="saveQuote()"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+            </div>
             <div class="cotiz-btn-row">
             <button class="cotiz-pdf-btn cotiz-pdf-btn--half" onclick="generatePDF(true)">
               <i class="fa-solid fa-share-nodes"></i>
@@ -1876,8 +1895,30 @@
       }
       updateFechaSug();
       updateSpoolWarn();
+      syncQuoteBar();
       saveQuoteDraft(); // guarda la cotización en curso para no perderla
     };
+    // Botones de material (la lista de siempre queda escondida para que todo lo demás siga igual)
+    function syncMatPills(){
+      const sel=document.getElementById('q-material'),box=document.getElementById('mat-pills');if(!sel||!box)return;
+      const opts=[...sel.options].map(o=>o.value),cur=sel.value;
+      const html=opts.map(v=>`<button type="button" role="radio" aria-checked="${v===cur}" class="mat-pill ${v===cur?'on':''}" onclick="pickMat(this.dataset.v)" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+      if(box.innerHTML!==html)box.innerHTML=html;
+    }
+    window.pickMat=v=>{const sel=document.getElementById('q-material');if(!sel||sel.value===v)return;sel.value=v;changeMaterial();};
+    // Precio siempre a la vista abajo en el teléfono
+    function syncQuoteBar(){
+      syncMatPills();
+      const $=id=>document.getElementById(id),lote=$('q-lote-ves-info');
+      if(!$('qb-price'))return;
+      const multi=$('q-multi-box')&&$('q-multi-box').style.display!=='none';
+      const enLote=lote&&lote.style.display!=='none';
+      const cant=$('q-lote-cant-ves')?.textContent||'1';
+      $('qb-lbl').textContent=multi?'Precio de esta pieza':enLote?'Total de '+cant+' piezas':'Precio para el cliente';
+      $('qb-price').textContent=enLote?($('q-lote-refbcv')?.textContent||''):($('q-res-bcvusd')?.textContent||'');
+      const bs=enLote?($('q-lote-ves')?.textContent||''):'Bs. '+($('q-res-ves')?.textContent||'');
+      $('qb-sub').textContent=bs+' · costo '+($('q-res-costo-total')?.textContent||'')+(enLote?' c/u':'');
+    }
 
     // ── PDF de cotización (plantilla profesional) ──────────────────────────
     // Solo presenta datos: lee los valores ya calculados por calcQuote() sin modificar la lógica.
