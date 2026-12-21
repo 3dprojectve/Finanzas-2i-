@@ -4421,11 +4421,23 @@ ${JSON.stringify(asstPending())}`;
     function todoRows(){
       const w=canWrite();
       return todos.map(n=>{const d=daysSince(n.creadoEn||Date.now());return `<div class="todo-row ${d>=2?'todo-row--old':''}">
-        <div class="todo-txt"><span>${esc(n.texto||n.pieza||'')}</span><small>${n.origen==='web'?'<b class="web-tag"><i class="fa-solid fa-globe"></i> Web</b> ':''}${d>=2?'<i class="fa-solid fa-clock"></i> ':''}${n.origen==='web'?'Llegó':'Anotada'} ${todoAge(n)}${n.telefono?' · '+esc(n.telefono):''}${(n.datos?.imagenes||[]).filter(u=>/^https:\/\//.test(u)).map((u,i)=>` · <a href="${esc(u)}" target="_blank" rel="noopener">Foto ${i+1}</a>`).join('')}${/^https:\/\//.test(n.datos?.archivo||'')?` · <a href="${esc(n.datos.archivo)}" target="_blank" rel="noopener">Archivo</a>`:''}</small></div>
+        <div class="todo-txt"><span>${esc(n.texto||n.pieza||'')}</span><small>${n.origen==='web'?'<b class="web-tag"><i class="fa-solid fa-globe"></i> Web</b> ':n.origen==='whatsapp'?'<b class="web-tag wa-tag"><i class="fa-brands fa-whatsapp"></i> WhatsApp</b> ':''}${d>=2?'<i class="fa-solid fa-clock"></i> ':''}${n.origen==='web'||n.origen==='whatsapp'?'Llegó':'Anotada'} ${todoAge(n)}${n.telefono?' · '+esc(n.telefono):''}${(n.datos?.imagenes||[]).filter(u=>/^https:\/\//.test(u)).map((u,i)=>` · <a href="${esc(u)}" target="_blank" rel="noopener">Foto ${i+1}</a>`).join('')}${/^https:\/\//.test(n.datos?.archivo||'')?` · <a href="${esc(n.datos.archivo)}" target="_blank" rel="noopener">Archivo</a>`:''}</small>${radarHTML(n)}</div>
         ${w?`<div class="todo-acts">${isQuoteNote(n)?`<button class="ord-btn" onclick="todoQuote('${n.id}')"><i class="fa-solid fa-calculator"></i> Cotizar</button>`:''}<button class="ord-btn ord-btn--main" onclick="todoDone('${n.id}')"><i class="fa-solid fa-check"></i> Hecha</button>${isAdmin()?`<button class="ord-btn todo-del" onclick="todoDelete('${n.id}')" aria-label="Eliminar tarea" title="Eliminar"><i class="fa-solid fa-trash-can"></i></button>`:''}</div>`:''}
       </div>`;}).join('');
     }
-    const isQuoteNote=n=>(n.origen==='web'&&n.num!=='Mensaje')||/cotiz|llavero|pieza|figura|soporte|maqueta/i.test(n.texto||'')||Number(n.datos?.gramos)>0;
+    // Lo que encontró el radar de WhatsApp: mensajes del cliente, modelos (gratis o de pago en USD) y enlaces de búsqueda
+    function radarHTML(n){
+      if(n.origen!=='whatsapp')return '';
+      const d=n.datos||{},ok=u=>/^https:\/\/[^\s"'<>]+$/.test(u||'');
+      const ms=(d.modelos||[]).filter(m=>ok(m.url)),ls=(d.enlaces||[]).filter(e=>ok(e.url));
+      const lic=m=>m.comercial===false?'<em class="rd-no">solo uso personal</em>':m.comercial===true?'<em class="rd-si">se puede vender</em>':'<em>revisa la licencia</em>';
+      return `<details class="radar-box" onclick="event.stopPropagation()"><summary><i class="fa-solid fa-magnifying-glass"></i> ${ms.length?ms.length+' modelo'+(ms.length>1?'s':'')+' encontrado'+(ms.length>1?'s':'')+(d.parecidos?' (parecidos)':''):'Buscar el modelo'}</summary>
+        ${(d.mensajes||[]).length?`<div class="radar-msgs">${d.mensajes.map(m=>'“'+esc(m)+'”').join('<br>')}</div>`:''}
+        ${ms.map(m=>`<a class="radar-it" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(m.nombre)}</b><span>${esc(m.sitio)} · ${m.gratis?'Gratis':'$'+fmt(Number(m.precio)||0)+' (pago)'} · ${lic(m)}</span></a>`).join('')}
+        ${ls.length?`<div class="radar-links">Buscar en: ${ls.map(e=>`<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.sitio)}</a>`).join(' · ')}</div>`:''}
+      </details>`;
+    }
+    const isQuoteNote=n=>n.origen==='whatsapp'||(n.origen==='web'&&n.num!=='Mensaje')||/cotiz|llavero|pieza|figura|soporte|maqueta/i.test(n.texto||'')||Number(n.datos?.gramos)>0;
     // ── Pestaña Tareas ──
     function renderTasks(){
       const w=canWrite();

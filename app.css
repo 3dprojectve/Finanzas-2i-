@@ -976,3 +976,18 @@ html[data-theme="dark"] .mat-pill.on{background:#74c69d;border-color:#74c69d;col
   .qbar-p b{display:block;font-size:22px;font-weight:800;letter-spacing:-.5px;line-height:1.15;}
   .qbar button{flex:none;border:0;border-radius:14px;background:#8fc9a8;color:#12201a;font:inherit;font-weight:800;font-size:13px;padding:11px 14px;cursor:pointer;}
 }
+
+/* Radar de WhatsApp en Tareas */
+.wa-tag{color:#1f8a4c;}
+html[data-theme="dark"] .wa-tag{color:#5fcf96;}
+.radar-box{margin-top:8px;background:var(--cream);border:1px solid var(--border);border-radius:12px;padding:8px 10px;font-size:12.5px;}
+.radar-box summary{cursor:pointer;font-weight:700;color:var(--green);list-style:none;}
+.radar-box summary::-webkit-details-marker{display:none;}
+.radar-msgs{color:var(--text2);font-style:italic;margin:8px 0;line-height:1.45;}
+.radar-it{display:block;text-decoration:none;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:7px 9px;margin-top:6px;}
+.radar-it b{display:block;font-size:13px;}
+.radar-it span{font-size:11.5px;color:var(--text2);}
+.radar-it em{font-style:normal;font-weight:700;}
+.rd-si{color:var(--pos);}.rd-no{color:var(--neg);}
+.radar-links{margin-top:8px;color:var(--text2);}
+.radar-links a{color:var(--green);font-weight:700;}
