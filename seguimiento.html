@@ -400,6 +400,7 @@
   function marca(x){
     if(!x||typeof x!=='object')return;
     if(x.n)TL.n=String(x.n).slice(0,60);
+    TL.b=x.b?1:0;
     if('lema' in x)TL.lema=String(x.lema||'').slice(0,80);
     if(/^\d{8,15}$/.test(x.wa||''))TL.wa=x.wa;
     TL.t=/^https:\/\/[^\s"'<>]+$/.test(x.t||'')?x.t:(x.n?'':TL.t);
@@ -410,6 +411,10 @@
     g('tl-nombre').innerHTML=m?esc(m[1])+'<span>'+esc(m[2])+'</span>':esc(TL.n);
     g('tl-lema').textContent=TL.lema;
     if(TL.l)g('tl-logo').src=TL.l;
+    else if(x.n&&!x.b&&g('tl-logo')){   // taller sin logo: sus iniciales, no el logo de 3dproject
+      var w=String(TL.n).replace(/\.[a-z]{2,4}$/i,'').split(/[\s._-]+/).filter(Boolean),ini=(w.length>1?w[0][0]+w[1][0]:String(TL.n).slice(0,2)).toUpperCase();
+      var box=g('tl-logo').parentNode;box.innerHTML='<b style="font-weight:800;font-size:20px;color:#f6f1e7">'+esc(ini)+'</b>';box.style.background=TL.c||'#2F5145';
+    }
     if(TL.c&&TL.c.toLowerCase()!=='#2f5145')document.documentElement.style.setProperty('--green-solid',TL.c);
     g('wa').href='https://wa.me/'+TL.wa;
   }
@@ -507,7 +512,7 @@
   }
 
   // ── Invitar a un amigo: comparte un enlace con el código (el número de este pedido) ──
-  function invitar(o){return new URL('seguimiento.html?r='+encodeURIComponent(String(o.num||'').replace(/\D/g,''))+'&n='+encodeURIComponent(TL.n)+'&w='+encodeURIComponent(TL.wa),location.href).href;}
+  function invitar(o){return new URL('seguimiento.html?r='+encodeURIComponent(String(o.num||'').replace(/\D/g,''))+'&n='+encodeURIComponent(TL.n)+'&w='+encodeURIComponent(TL.wa)+(TL.b?'&b=1':''),location.href).href;}
   function refHTML(o){
     var p=Number(o.fid&&o.fid.refPct)||0;
     if(!p||o.status==='enviada'||!/\d/.test(o.num||''))return '';
@@ -715,7 +720,7 @@
       });
   }
   var invita=token?'':(new URLSearchParams(location.search).get('r')||'').replace(/\D/g,'').slice(0,8);
-  if(invita){var qs=new URLSearchParams(location.search);marca({n:qs.get('n')||'',wa:qs.get('w')||''});inviteHTML('COT-'+invita.padStart(4,'0'));return;}
+  if(invita){var qs=new URLSearchParams(location.search);marca({n:qs.get('n')||'',wa:qs.get('w')||'',b:qs.get('b')==='1'||!qs.get('n')});inviteHTML('COT-'+invita.padStart(4,'0'));return;}
   load();
   setInterval(function(){if(!document.hidden)load();},30000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)load();});

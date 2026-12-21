@@ -34,6 +34,10 @@
     const TALLER_DEF={nombre:'3dproject.ve',lema:'Impresión 3D profesional · Manufactura aditiva',whatsapp:'0422-375-8016',
       correo:'3dproject.ve@gmail.com',instagram:'@3dproject.ve',tienda:'https://tienda.3dprojectve.workers.dev/catalogo',
       descripcion:'hacemos llaveros, letreros, figuras, repuestos y piezas a tu medida en impresión 3D',color:'#2F5145',logo:'',logoMini:''};
+    const OWNER_WS='Rsj0XrkxkQRpabCqmHlRCYjC6QJ2'; // 3dproject.ve, el primer taller
+    const TALLER_NUEVO={nombre:'Mi taller',lema:'',whatsapp:'',correo:'',instagram:'',tienda:'',
+      descripcion:'hacemos piezas a tu medida en impresión 3D',color:'#2F5145',logo:'',logoMini:''};
+    const es3dp=()=>!taller.ws||taller.ws===OWNER_WS;
     let taller={...TALLER_DEF};
     try{taller={...TALLER_DEF,...JSON.parse(localStorage.getItem('3dp-taller')||'{}')};}catch(_){}
     const okColor=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:TALLER_DEF.color;
@@ -41,10 +45,22 @@
     const brandHTML=n=>{const s=esc(n||'');const m=s.match(/^(.+?)(\.[a-z]{2,4})$/i);return m?`${m[1]}<span>${m[2]}</span>`:s;};
     const slugTaller=()=>String(taller.nombre||'taller').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,30)||'taller';
     const LOGO_BASE={full:window.LOGO_3DP,icon:window.LOGO_3DP_ICON};
+    function iniciales(){
+      const n=String(taller.nombre||'T').trim(),w=n.replace(/\.[a-z]{2,4}$/i,'').split(/[\s._-]+/).filter(Boolean);
+      const txt=(w.length>1?w[0][0]+w[1][0]:n.slice(0,2)).toUpperCase();
+      try{
+        const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+        x.fillStyle=okColor(taller.color);x.beginPath();x.roundRect?x.roundRect(0,0,256,256,56):x.rect(0,0,256,256);x.fill();
+        x.fillStyle='#f6f1e7';x.font='700 112px "Plus Jakarta Sans",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,128,138);
+        return c.toDataURL('image/png');
+      }catch(_){return LOGO_BASE.icon;}
+    }
     function applyTaller(){
-      const lg=okLogo(taller.logo);
-      window.LOGO_3DP=lg||LOGO_BASE.full;window.LOGO_3DP_ICON=lg||LOGO_BASE.icon;
-      document.querySelectorAll('img[data-logo]').forEach(img=>{img.src=img.dataset.logo==='icon'?window.LOGO_3DP_ICON:window.LOGO_3DP;img.alt=taller.nombre;});
+      const lg=okLogo(taller.logo),base=es3dp()?null:iniciales();
+      window.LOGO_3DP=lg||base||LOGO_BASE.full;window.LOGO_3DP_ICON=lg||base||LOGO_BASE.icon;
+      const propio=!!(lg||base);
+      document.documentElement.classList.toggle('logo-propio-on',propio);
+      document.querySelectorAll('img[data-logo]').forEach(img=>{img.src=img.dataset.logo==='icon'?window.LOGO_3DP_ICON:window.LOGO_3DP;img.alt=taller.nombre;img.classList.toggle('logo-propio',propio);});
       const fav=document.getElementById('app-favicon');if(fav)fav.href=window.LOGO_3DP_ICON;
       document.querySelectorAll('.brand-text,.login-brand-name').forEach(e=>e.innerHTML=brandHTML(taller.nombre));
       const ls=document.getElementById('login-team');if(ls)ls.textContent='Acceso para el equipo de '+taller.nombre;
@@ -53,16 +69,19 @@
     }
     async function loadTaller(){
       try{
-        const snap=await getDoc(doc(db,'users',ws,'settings','taller'));
-        taller={...TALLER_DEF,...(snap.exists()?snap.data():{})};
+        const wsAhora=ws,snap=await getDoc(doc(db,'users',ws,'settings','taller'));
+        if(wsAhora!==ws)return;
+        taller={...(ws===OWNER_WS?TALLER_DEF:TALLER_NUEVO),...(snap.exists()?snap.data():{}),ws};
         try{localStorage.setItem('3dp-taller',JSON.stringify(taller));}catch(_){}
         applyTaller();
         if(activeTab==='settings')renderSettings();
+        // Taller nuevo sin configurar: el asistente para empezar
+        if(ws!==OWNER_WS&&!snap.exists()&&isAdmin())setTimeout(()=>openOnboarding(),400);
       }catch(_){}
     }
     // Lo que ve el cliente en su enlace (sin datos internos)
     const tallerPub=()=>({n:String(taller.nombre||'').slice(0,60),lema:String(taller.lema||'').slice(0,80),wa:waPhone(taller.whatsapp)||'',
-      t:/^https:\/\//.test(taller.tienda||'')?String(taller.tienda).slice(0,200):'',d:String(taller.descripcion||'').slice(0,200),c:okColor(taller.color),l:okLogo(taller.logoMini)});
+      t:/^https:\/\//.test(taller.tienda||'')?String(taller.tienda).slice(0,200):'',d:String(taller.descripcion||'').slice(0,200),c:okColor(taller.color),l:okLogo(taller.logoMini),b:es3dp()&&!okLogo(taller.logoMini)?1:0});
 
     let quotes=[],spools=[],unsubQuotes=null,unsubSpools=null,editingQuote=null,pendingPay=null,ordersView='pedidos',ordersFilter='activos';
     try{editingQuote=JSON.parse(localStorage.getItem('3dp-editing')||'null');}catch(_){}
@@ -551,6 +570,15 @@
 
     // ── Crear cuenta desde la pantalla de inicio (con código de invitación) ──
     const S_BTN='<i class="fa-solid fa-user-plus"></i> Crear cuenta';
+    let signupMode='taller';
+    window.signupModo=m=>{
+      signupMode=m==='equipo'?'equipo':'taller';
+      document.getElementById('sm-taller')?.classList.toggle('on',signupMode==='taller');
+      document.getElementById('sm-equipo')?.classList.toggle('on',signupMode==='equipo');
+      const box=document.getElementById('s-code-box');if(box)box.style.display=signupMode==='equipo'?'':'none';
+      const sub=document.getElementById('s-sub');
+      if(sub)sub.textContent=signupMode==='equipo'?'Necesitas el código de invitación que te da el administrador. Tu cuenta se activa cuando él la aprueba.':'Tu taller queda listo al instante y solo tú ves sus datos.';
+    };
     window.doSignup=async()=>{
       const v=id=>document.getElementById(id).value;
       const name=v('s-name').trim(),user=cleanUser(v('s-user')),email=v('s-email').trim().toLowerCase(),p1=v('s-pass'),p2=v('s-pass2');
@@ -562,20 +590,35 @@
       if(!validEmail(email)){msg('s-msg','Escribe un correo válido.');return;}
       if(p1.length<8){msg('s-msg','La contraseña debe tener al menos 8 caracteres.');return;}
       if(p1!==p2){msg('s-msg','Las contraseñas no coinciden.');return;}
-      if(code.length<6){msg('s-msg','Escribe el código de invitación que te dio el administrador.');return;}
+      const nuevoTaller=signupMode==='taller';
+      if(!nuevoTaller&&code.length<6){msg('s-msg','Escribe el código de invitación que te dio el administrador.');return;}
       msg('s-msg','');btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Creando…';btn.disabled=true;
       const done=()=>{btn.innerHTML=S_BTN;btn.disabled=false;};
       let wsId='';
       try{
-        const inv=await getDoc(doc(db,'invites',code));
-        if(!inv.exists()){msg('s-msg','Ese código de invitación no es válido. Pídele el código actual al administrador.');done();return;}
-        wsId=inv.data().ws;
+        if(!nuevoTaller){
+          const inv=await getDoc(doc(db,'invites',code));
+          if(!inv.exists()){msg('s-msg','Ese código de invitación no es válido. Pídele el código actual al administrador.');done();return;}
+          wsId=inv.data().ws;
+        }
         if((await getDoc(doc(db,'usernames',user))).exists()){msg('s-msg','Ese nombre de usuario ya está en uso. Prueba otro.');done();return;}
       }catch(_){msg('s-msg','No se pudo verificar el código. Revisa tu conexión; si sigue igual, avísale al administrador.');done();return;}
       signingUp=true;
       let created=null;
       try{
         created=(await createUserWithEmailAndPassword(auth,email,p1)).user;
+        if(nuevoTaller){
+          // Taller propio: es dueño de su espacio y entra de una vez; el asistente lo guía
+          await setDoc(doc(db,'members',created.uid),{workspace:created.uid,role:'admin',owner:true,active:true,email,name,username:user,plan:'prueba',createdAt:serverTimestamp()});
+          await setDoc(doc(db,'usernames',user),{uid:created.uid,email}).catch(()=>{});
+          ['s-pass','s-pass2','s-code'].forEach(i=>{document.getElementById(i).value='';});
+          try{localStorage.removeItem('3dp-taller');localStorage.removeItem('3dp-cotiz');localStorage.removeItem('3dp-draft');}catch(_){}
+          taller={...TALLER_NUEVO,ws:created.uid};applyTaller();
+          signingUp=false;currentUser=created;
+          try{localStorage.setItem('3dp-auth','1');}catch(_){}
+          hide('login-screen');show('app-shell');fetchRates();startSession(created);
+          done();return;
+        }
         await setDoc(doc(db,'members',created.uid),{workspace:wsId,role:'viewer',active:false,pending:true,invite:code,email,name,username:user,createdAt:serverTimestamp()});
         await setDoc(doc(db,'usernames',user),{uid:created.uid,email}).catch(()=>{});
         await signOut(auth);
@@ -1113,7 +1156,9 @@
     const CAJAS_DEFAULT={on:true,desde:'2026-12-18',repPct:40,deuda:410,meta:700,
       fijos:[{n:'Internet',m:15},{n:'Claude',m:20},{n:'Planta eléctrica',m:10},{n:'Publicidad en Meta',m:90}],
       conDeuda:{deuda:30,reg:20,res:10,sueldo:40},sinDeuda:{reg:35,res:15,sueldo:40,crec:10}};
-    const cajasCfg=()=>{const c={...CAJAS_DEFAULT,...(cotizCfg.cajas||{})};c.conDeuda={...CAJAS_DEFAULT.conDeuda,...c.conDeuda};c.sinDeuda={...CAJAS_DEFAULT.sinDeuda,...c.sinDeuda};return c;};
+    // Talleres nuevos: las cajas empiezan apagadas y sin las deudas ni gastos de 3dproject
+    const CAJAS_NUEVO={...CAJAS_DEFAULT,on:false,deuda:0,meta:0,fijos:[]};
+    const cajasCfg=()=>{const c={...(es3dp()?CAJAS_DEFAULT:CAJAS_NUEVO),...(cotizCfg.cajas||{})};c.conDeuda={...CAJAS_DEFAULT.conDeuda,...c.conDeuda};c.sinDeuda={...CAJAS_DEFAULT.sinDeuda,...c.sinDeuda};return c;};
     const cajasOn=()=>!!cajasCfg().on;
     const fijosTotal=c=>r2((c.fijos||[]).reduce((a,f)=>a+(Number(f.m)||0),0));
     function cajaDe(cat){
@@ -2051,7 +2096,7 @@
       doc.setFillColor(...CREAM);doc.rect(0,0,W,50,'F');
       doc.setFillColor(...GREEN);doc.rect(0,50,W,1.6,'F');
       let logoOk=false;
-      const LOGO=await logoData();
+      const LOGO=okLogo(taller.logo)||es3dp()?await logoData():'';
       if(LOGO){
         try{
           const p=doc.getImageProperties(LOGO);
@@ -2763,6 +2808,7 @@
         <div class="form-group"><label for="tl-desc">Qué hacen (para la página de invitados)</label><input type="text" id="tl-desc" maxlength="200" value="${esc(taller.descripcion||'')}" placeholder="hacemos llaveros, figuras y repuestos a tu medida"/></div>
         <div class="form-group"><label for="tl-color">Color de la marca</label><div class="taller-color"><input type="color" id="tl-color" value="${okColor(taller.color)}"/><span>Botones, tarjetas y PDF</span></div></div>
         <button class="btn-action" onclick="saveTaller()"><i class="fa-solid fa-floppy-disk"></i> Guardar datos del taller</button>
+        <button class="btn-ghost" style="margin-top:8px;width:100%" onclick="openOnboarding()"><i class="fa-solid fa-wand-magic-sparkles"></i> Asistente: impresora, costos y ganancia</button>
       </div>`;
     }
     // Logo: se reduce en el teléfono (256 px para la app y el PDF, 96 px para el enlace del cliente)
@@ -2795,12 +2841,83 @@
       if(tienda&&!/^https:\/\/[^\s"'<>]+$/.test(tienda)){showToast('El catálogo debe empezar con https://','err');return;}
       if(v('tl-wa')&&!waPhone(v('tl-wa'))){showToast('Revisa el WhatsApp del negocio','err');return;}
       taller={...taller,nombre:nombre.slice(0,40),lema:v('tl-lema').slice(0,80),whatsapp:v('tl-wa').slice(0,20),instagram:v('tl-ig').slice(0,40),
-        correo:v('tl-correo').slice(0,80),tienda:tienda.slice(0,200),descripcion:v('tl-desc').slice(0,200),color:okColor(v('tl-color')),...(tallerLogoNuevo||{})};
+        correo:v('tl-correo').slice(0,80),tienda:tienda.slice(0,200),descripcion:v('tl-desc').slice(0,200),color:okColor(v('tl-color')),...(tallerLogoNuevo||{}),ws};
       tallerLogoNuevo=null;
       try{localStorage.setItem('3dp-taller',JSON.stringify(taller));}catch(_){}
       applyTaller();
-      setDoc(doc(db,'users',ws,'settings','taller'),taller).then(()=>showToast('Datos del taller guardados ✓')).catch(()=>showToast('Guardado solo en este dispositivo','err'));
+      setDoc(doc(db,'users',ws,'settings','taller'),{...taller,ws:null}).then(()=>showToast('Datos del taller guardados ✓')).catch(()=>showToast('Guardado solo en este dispositivo','err'));
       renderSettings();
+    };
+    // ═════════ ASISTENTE PARA EMPEZAR: marca, impresora y costos en 4 pasos ═════════
+    // Potencia promedio imprimiendo (W) y precio de referencia (USD): aproximados, el taller los corrige.
+    const IMPRESORAS=[
+      ['Bambu Lab A1 mini',80,250],['Bambu Lab A1',95,400],['Bambu Lab P1S',110,700],['Bambu Lab X1 Carbon',120,1200],
+      ['Creality Ender 3 V3',110,250],['Creality K1C',150,450],['Elegoo Centauri Carbon',120,350],['Elegoo Neptune 4 Pro',120,280],
+      ['Anycubic Kobra 3',120,350],['Anycubic Kobra S1',120,500],['Prusa MK4S',90,900],['Otra',120,400]];
+    const VIDA_H=4000; // horas de uso para pagar la impresora (repuestos incluidos)
+    let ob=null;
+    function obAmort(){const p=ob.imp;return Math.round((p.precio/VIDA_H+p.watts/1000*ob.kwh+0.02)*1000)/1000;}
+    function obPaso(){
+      const n=ob.paso,num=`<div class="ob-pasos">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`;
+      const f=(id,lbl,v,extra='')=>`<div class="form-group"><label for="${id}">${lbl}</label><input type="text" inputmode="decimal" id="${id}" value="${esc(String(v))}" ${extra}/></div>`;
+      let html='',titulo='',btn='Siguiente';
+      if(n===1){titulo='Bienvenido: tu taller';html=`${num}<div class="settings-desc">Esto sale en tus cotizaciones en PDF, en los mensajes de WhatsApp y en el enlace que ve tu cliente. Lo puedes cambiar cuando quieras en Ajustes.</div>
+        <div class="form-group"><label for="ob-nombre">Nombre del taller</label><input type="text" id="ob-nombre" maxlength="40" value="${esc(ob.nombre)}" placeholder="Ej: Impresiones Caracas 3D"/></div>
+        <div class="form-group"><label for="ob-wa">WhatsApp del negocio</label><input type="tel" id="ob-wa" maxlength="20" value="${esc(ob.wa)}" placeholder="0412-1234567"/></div>
+        <div class="form-group"><label for="ob-color">Color de tu marca</label><div class="taller-color"><input type="color" id="ob-color" value="${ob.color}"/><span>Puedes subir tu logo después en Ajustes</span></div></div>`;}
+      if(n===2){titulo='Tu impresora';html=`${num}<div class="settings-desc">Con esto se calcula cuánto te cuesta cada hora de máquina: lo que vale la impresora repartido en ${VIDA_H.toLocaleString('es-VE')} horas de uso, más la luz.</div>
+        <div class="form-group"><label for="ob-imp">Modelo</label><select id="ob-imp" onchange="obImp(this.value)">${IMPRESORAS.map(([m])=>`<option ${m===ob.imp.modelo?'selected':''}>${m}</option>`).join('')}</select></div>
+        <div class="two-col">${f('ob-precio','Lo que te costó ($)',ob.imp.precio)}${f('ob-watts','Consumo imprimiendo (W)',ob.imp.watts)}</div>
+        <div class="settings-desc">Los valores son aproximados: cámbialos por los tuyos.</div>`;}
+      if(n===3){titulo='Tus costos';html=`${num}
+        ${f('ob-fil','Filamento PLA: lo que pagas por kilo ($)',ob.fil)}
+        ${f('ob-kwh','Luz: costo por kWh ($)',ob.kwh)}<div class="settings-desc" style="margin-top:-6px">En Venezuela la luz suele ser muy barata; si imprimes con planta eléctrica, súbelo.</div>
+        <div class="two-col">${f('ob-mano','Tu mano de obra ($ por hora)',ob.mano)}${f('ob-emp','Empaque por pedido ($)',ob.emp)}</div>`;}
+      if(n===4){titulo='Tu ganancia';const am=obAmort();html=`${num}
+        <div class="settings-desc">Cuánto quieres ganar sobre tu costo. Muchos talleres cobran entre 80 % y 150 %.</div>
+        <div class="form-group"><label>Ganancia: <b id="ob-gan-v">${ob.gan}</b> %</label><input type="range" id="ob-gan" min="20" max="300" step="5" value="${ob.gan}" style="width:100%;accent-color:var(--brand,#2F5145)" oninput="document.getElementById('ob-gan-v').textContent=this.value"/></div>
+        <div class="form-group"><label>Colchón por fallas: <b id="ob-err-v">${ob.err}</b> %</label><input type="range" id="ob-err" min="0" max="30" step="1" value="${ob.err}" style="width:100%;accent-color:var(--brand,#2F5145)" oninput="document.getElementById('ob-err-v').textContent=this.value"/></div>
+        <div class="ob-res"><div><span>Filamento</span><b>$${fmt(ob.fil)}/kg</b></div><div><span>Hora de máquina</span><b>$${am.toFixed(3)}</b></div><div><span>Mano de obra</span><b>$${fmt(ob.mano)}/h</b></div></div>
+        <div class="settings-desc">Al terminar, todo queda en el cotizador y lo puedes ajustar ahí.</div>`;btn='Terminar';}
+      openModal(titulo,html+'<div style="height:6px"></div>',obNext,btn);
+      const m=document.getElementById('g-modal');if(m)m.classList.add('ob-modal');
+    }
+    window.obImp=m=>{const p=IMPRESORAS.find(x=>x[0]===m)||IMPRESORAS.at(-1);ob.imp={modelo:p[0],watts:p[1],precio:p[2]};
+      const s=(id,v)=>{const e=document.getElementById(id);if(e)e.value=v;};s('ob-precio',p[2]);s('ob-watts',p[1]);};
+    function obLeer(){
+      const v=id=>document.getElementById(id)?.value,n=(id,d)=>{const x=pn(v(id));return isNaN(x)||x<0?d:x;};
+      if(ob.paso===1){ob.nombre=String(v('ob-nombre')||'').trim().slice(0,40);ob.wa=String(v('ob-wa')||'').trim().slice(0,20);ob.color=okColor(v('ob-color'));}
+      if(ob.paso===2){ob.imp={...ob.imp,precio:n('ob-precio',ob.imp.precio),watts:n('ob-watts',ob.imp.watts)};}
+      if(ob.paso===3){ob.fil=n('ob-fil',ob.fil);ob.kwh=n('ob-kwh',ob.kwh);ob.mano=n('ob-mano',ob.mano);ob.emp=n('ob-emp',ob.emp);}
+      if(ob.paso===4){ob.gan=Math.round(n('ob-gan',ob.gan));ob.err=Math.round(n('ob-err',ob.err));}
+    }
+    function obNext(){
+      obLeer();
+      if(ob.paso===1&&ob.nombre.length<2){showToast('Escribe el nombre de tu taller','err');return;}
+      if(ob.paso===1&&ob.wa&&!waPhone(ob.wa)){showToast('Revisa el número de WhatsApp','err');return;}
+      if(ob.paso===3&&!(ob.fil>0)){showToast('Escribe lo que pagas por el filamento','err');return;}
+      if(ob.paso<4){ob.paso++;obPaso();return;}
+      // Guardar todo
+      const amort=obAmort();
+      taller={...taller,nombre:ob.nombre,whatsapp:ob.wa,color:ob.color,ws,impresora:{...ob.imp,kwh:ob.kwh,vidaH:VIDA_H},configurado:Date.now()};
+      cotizCfg={...cotizCfg,costoMat:ob.fil,amort,mano:ob.mano,empCosto:ob.emp,ganancia:ob.gan,error:ob.err,matPrices:{...(cotizCfg.matPrices||{}),PLA:ob.fil}};
+      // la cotización en curso deja de pisar los costos nuevos
+      if(quoteDraft){['q-costoMat','q-amort','q-mano','q-emp-costo','q-ganancia','q-error'].forEach(k=>delete quoteDraft[k]);try{localStorage.setItem('3dp-draft',JSON.stringify(quoteDraft));}catch(_){}}
+      try{localStorage.setItem('3dp-taller',JSON.stringify(taller));localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}
+      applyTaller();
+      Promise.all([setDoc(doc(db,'users',ws,'settings','taller'),{...taller,ws:null}),setDoc(doc(db,'users',ws,'settings','cotizador'),cotizCfg)])
+        .then(()=>showToast('¡Listo! Tu taller está configurado ✓')).catch(()=>showToast('Guardado en este dispositivo; se subirá al tener conexión','err'));
+      const m=document.getElementById('g-modal');if(m)m.classList.remove('ob-modal');
+      closeModal();ob=null;goTab('cotizador');
+    }
+    window.openOnboarding=()=>{
+      if(!isAdmin())return;
+      const imp=taller.impresora||{};const p=IMPRESORAS.find(x=>x[0]===imp.modelo)||IMPRESORAS[0];
+      ob={paso:1,nombre:taller.nombre==='Mi taller'?'':taller.nombre,wa:taller.whatsapp||'',color:okColor(taller.color),
+        imp:{modelo:p[0],watts:imp.watts??p[1],precio:imp.precio??p[2]},kwh:imp.kwh??0.05,
+        fil:Number(cotizCfg.matPrices?.PLA??cotizCfg.costoMat)||20,mano:Number(cotizCfg.mano)||2,emp:Number(cotizCfg.empCosto)||0.3,
+        gan:Number(cotizCfg.ganancia)||100,err:Number(cotizCfg.error)||10};
+      obPaso();
     };
     window.savePagoInfo=()=>{
       if(!isAdmin())return;

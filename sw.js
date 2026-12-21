@@ -1,7 +1,7 @@
 // Service worker de 3dproject.ve Finanzas.
 // Debe subirse en la MISMA carpeta que index.html.
 // Cambia el número de versión cuando quieras forzar que todos los teléfonos descarguen todo de nuevo.
-const VERSION = '3dp-v33';
+const VERSION = '3dp-v34';
 // Las librerías se guardan aparte y sobreviven a las actualizaciones de la app
 const LIBS = '3dp-libs-1';
 
@@ -15,7 +15,7 @@ const STATIC_HOSTS = [
 ];
 
 // Versión de los archivos de la app (la cambia nueva-version.py junto con index.html)
-const APP_VER = '2027.01.21';
+const APP_VER = '2027.01.22';
 const APP_FILES = ['./', 'app.css?v=' + APP_VER, 'app.js?v=' + APP_VER, 'logo-3dp.png?v=' + APP_VER, 'logo-3dp-icon.png?v=' + APP_VER];
 
 self.addEventListener('install', e => {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.21" />
+  <meta name="app-version" content="2027.01.22" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -30,7 +30,7 @@
   <title>3dproject.ve — Finanzas</title>
 
   <!-- Logo oficial 3dproject.ve (data URI). LOGO_3DP = logo completo (app y PDF), LOGO_3DP_ICON = versión cuadrada (favicon / ícono de app) -->
-  <script>window.LOGO_3DP="logo-3dp.png?v=2027.01.21";window.LOGO_3DP_ICON="logo-3dp-icon.png?v=2027.01.21";</script>
+  <script>window.LOGO_3DP="logo-3dp.png?v=2027.01.22";window.LOGO_3DP_ICON="logo-3dp-icon.png?v=2027.01.22";</script>
 
   <!-- Favicon -->
   <link rel="icon" id="app-favicon" type="image/png" href="" />
@@ -60,7 +60,7 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link rel="modulepreload" href="app.js?v=2027.01.21"/>
+  <link rel="modulepreload" href="app.js?v=2027.01.22"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js"/>
@@ -70,9 +70,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Lora:wght@400;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
 
   <!-- Firebase v11 -->
-  <script type="module" src="app.js?v=2027.01.21"></script>
+  <script type="module" src="app.js?v=2027.01.22"></script>
 
-  <link rel="stylesheet" href="app.css?v=2027.01.21" />
+  <link rel="stylesheet" href="app.css?v=2027.01.22" />
 </head>
 <body>
 
@@ -113,7 +113,11 @@
       <!-- Vista: crear cuenta -->
       <div id="lv-signup" style="display:none">
         <div class="login-title">Crear cuenta</div>
-        <div class="login-sub">Necesitas el código de invitación que te da el administrador. Tu cuenta se activa cuando él la aprueba.</div>
+        <div class="signup-modo" role="radiogroup" aria-label="Tipo de cuenta">
+          <button type="button" class="sm-btn on" id="sm-taller" onclick="signupModo('taller')"><i class="fa-solid fa-store"></i><b>Crear mi taller</b><span>Empiezas de cero con tu marca</span></button>
+          <button type="button" class="sm-btn" id="sm-equipo" onclick="signupModo('equipo')"><i class="fa-solid fa-user-group"></i><b>Unirme a un equipo</b><span>Con el código que te dieron</span></button>
+        </div>
+        <div class="login-sub" id="s-sub">Tu taller queda listo al instante y solo tú ves sus datos.</div>
         <div class="field">
           <label for="s-name">Nombre</label>
           <div class="field-wrap"><i class="fa-solid fa-id-card"></i>
@@ -139,7 +143,7 @@
           <div class="field-wrap"><i class="fa-solid fa-lock"></i>
             <input id="s-pass2" type="password" placeholder="••••••••" autocomplete="new-password"/></div>
         </div>
-        <div class="field">
+        <div class="field" id="s-code-box" style="display:none">
           <label for="s-code">Código de invitación</label>
           <div class="field-wrap"><i class="fa-solid fa-ticket"></i>
             <input id="s-code" type="text" placeholder="Ej: K7M2PQ9X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"/></div>
@@ -162,7 +166,7 @@
         <button type="button" class="login-link login-back" onclick="loginView('login')"><i class="fa-solid fa-arrow-left"></i> Volver a iniciar sesión</button>
       </div>
     </div>
-    <div class="login-foot"><i class="fa-solid fa-shield-halved"></i> Acceso restringido · conexión cifrada<br>Las cuentas nuevas las aprueba un administrador.</div>
+    <div class="login-foot"><i class="fa-solid fa-shield-halved"></i> Acceso restringido · conexión cifrada<br>¿Tienes un taller de impresión 3D? Crea tu cuenta y úsalo con tu marca.</div>
   </div>
   <script>
     // Funciona aunque Firebase aún no haya cargado
@@ -324,7 +328,7 @@
   (()=>{
     try{
       try{const tl=JSON.parse(localStorage.getItem('3dp-taller')||'null');
-        if(tl&&/^data:image\/(png|jpeg|webp);base64,/.test(tl.logo||''))window.LOGO_3DP=window.LOGO_3DP_ICON=tl.logo;
+        if(tl&&/^data:image\/(png|jpeg|webp);base64,/.test(tl.logo||'')){window.LOGO_3DP=window.LOGO_3DP_ICON=tl.logo;document.documentElement.classList.add('logo-propio-on');}
         if(tl&&tl.nombre){var nm=String(tl.nombre).replace(/[<>&"]/g,''),mm=nm.match(/^(.+?)(\.[a-z]{2,4})$/i);
           document.querySelectorAll('.brand-text,.login-brand-name').forEach(function(e){e.innerHTML=mm?mm[1]+'<span>'+mm[2]+'</span>':nm;});
           var lt=document.getElementById('login-team');if(lt)lt.textContent='Acceso para el equipo de '+nm;}
