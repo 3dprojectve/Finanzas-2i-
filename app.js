@@ -230,8 +230,14 @@
     const fmt=v=>new Intl.NumberFormat('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
     const fmtD=d=>{const dt=d?.seconds?new Date(d.seconds*1000):new Date(d);return dt.toLocaleDateString('es-VE',{day:'2-digit',month:'short',year:'numeric'});};
 
-    function show(id){document.getElementById(id).style.display='flex';}
-    function hide(id){document.getElementById(id).style.display='none';}
+    function show(id){document.getElementById(id).style.display='flex';if(id==='app-shell')document.documentElement.classList.add('en-app');}
+    function hide(id){document.getElementById(id).style.display='none';if(id==='app-shell')document.documentElement.classList.remove('en-app');}
+    // iPhone: al escribir en un campo, Safari desplaza la página completa y al cerrar el teclado no siempre la regresa.
+    // La app no debe desplazarse nunca (solo su contenido), así que se devuelve a su lugar.
+    const volverArriba=()=>{if(document.documentElement.classList.contains('en-app')&&(window.scrollY||document.documentElement.scrollTop))window.scrollTo(0,0);};
+    document.addEventListener('focusout',()=>setTimeout(volverArriba,60));
+    window.visualViewport?.addEventListener('resize',()=>setTimeout(volverArriba,60));
+    window.addEventListener('scroll',()=>{if(!document.activeElement||!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))volverArriba();},{passive:true});
 
     // ── BCV API ───────────────────────────────
     async function fetchRates(){
@@ -2074,9 +2080,11 @@
       const enLote=lote&&lote.style.display!=='none';
       const cant=$('q-lote-cant-ves')?.textContent||'1';
       $('qb-lbl').textContent=multi?'Precio de esta pieza':enLote?'Total de '+cant+' piezas':'Precio para el cliente';
-      $('qb-price').textContent=enLote?($('q-lote-refbcv')?.textContent||''):($('q-res-bcvusd')?.textContent||'');
+      // los montos del cuadro de resultados vienen como $1,234.56: en la barra se muestran como el resto de la app ($1.234,56)
+      const usd=s=>{const n=parseFloat(String(s||'').replace(/[^\d.,-]/g,'').replace(/,/g,''));return isNaN(n)?String(s||''):'$'+fmt(n);};
+      $('qb-price').textContent=usd(enLote?$('q-lote-refbcv')?.textContent:$('q-res-bcvusd')?.textContent);
       const bs=enLote?($('q-lote-ves')?.textContent||''):'Bs. '+($('q-res-ves')?.textContent||'');
-      $('qb-sub').textContent=bs+' · costo '+($('q-res-costo-total')?.textContent||'')+(enLote?' c/u':'');
+      $('qb-sub').textContent=bs+' · costo '+usd($('q-res-costo-total')?.textContent)+(enLote?' c/u':'');
     }
 
     // ── PDF de cotización (plantilla profesional) ──────────────────────────

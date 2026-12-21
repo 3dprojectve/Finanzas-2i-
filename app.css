@@ -1034,3 +1034,7 @@ html.logo-propio-on .logo-img{filter:none!important;opacity:1!important;}
 .tl-info .tl-plan{color:var(--green);font-weight:700;margin-top:2px;}
 .tl-row--off .tl-plan{color:var(--neg);}
 .tl-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+
+/* La app ocupa siempre la pantalla completa, aunque Safari haya desplazado la página al abrir el teclado */
+html.en-app,html.en-app body{overflow:hidden;overscroll-behavior:none;}
+html.en-app #app-shell{position:fixed;inset:0;height:auto;}
