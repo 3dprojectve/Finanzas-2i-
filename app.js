@@ -28,7 +28,10 @@
     // Registro en curso (para no crear un espacio propio a quien se está uniendo), nombre de usuario propio y código de invitación
     let signingUp=false,myUsername='',inviteCode;
     const isAdmin=()=>role==='admin';
-    const canWrite=()=>role==='admin'||role==='editor';
+    let planInfo=null; // ficha del taller en /talleres (plan y vencimiento); 3dproject no tiene
+    const planVencido=()=>!!(planInfo&&Number(planInfo.vence)>0&&Number(planInfo.vence)<Date.now());
+    const canWrite=()=>(role==='admin'||role==='editor')&&!planVencido();
+    const roMsg=()=>planVencido()?'Tu plan venció: renuévalo para guardar cambios':'Tu usuario es de solo lectura';
     // ── Pedidos, bobinas y cotización en edición ──
     // ═════════ DATOS DEL TALLER: la marca de quien usa la app (nada de esto está fijo en el código) ═════════
     const TALLER_DEF={nombre:'3dproject.ve',lema:'Impresión 3D profesional · Manufactura aditiva',whatsapp:'0422-375-8016',
@@ -79,6 +82,81 @@
         if(ws!==OWNER_WS&&!snap.exists()&&isAdmin())setTimeout(()=>openOnboarding(),400);
       }catch(_){}
     }
+    // ── Plan del taller: prueba de 14 días al crearse; 3dproject lo extiende desde su panel ──
+    const VENDEDOR_WA='584223758016'; // a quién se le compra el plan
+    const DIA=864e5;
+    async function loadPlan(){
+      planInfo=null;
+      if(!ws||ws===OWNER_WS)return;
+      const w=ws;
+      try{
+        const ref=doc(db,'talleres',ws),s=await getDoc(ref);
+        if(w!==ws)return;
+        if(s.exists())planInfo=s.data();
+        else if(currentUser?.uid===ws){
+          const ahora=Date.now(),d={nombre:String(taller.nombre||'Mi taller').slice(0,60),correo:String(currentUser.email||'').slice(0,120),plan:'prueba',vence:ahora+14*DIA,creado:ahora};
+          await setDoc(ref,d);if(w===ws)planInfo=d;
+        }
+      }catch(_){}
+      if(w===ws)render();
+    }
+    const planNombre=p=>({prueba:'Prueba gratis',basico:'Básico',pro:'Pro',pausado:'Pausado'}[p]||p||'Prueba');
+    function planWa(){
+      return 'https://wa.me/'+VENDEDOR_WA+'?text='+encodeURIComponent('Hola, quiero activar el plan del cotizador para mi taller '+(taller.nombre||'')+(currentUser?.email?' ('+currentUser.email+')':'')+'.');
+    }
+    function planBannerHTML(){
+      if(!planInfo)return '';
+      const dias=Math.ceil((Number(planInfo.vence)-Date.now())/DIA),fecha=new Date(Number(planInfo.vence)).toLocaleDateString('es-VE',{day:'numeric',month:'long'});
+      const btn=lbl=>isAdmin()?`<a class="plan-btn" href="${planWa()}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> ${lbl}</a>`:'';
+      if(planVencido())return `<div class="plan-ban plan-ban--off"><div><b>Tu plan venció el ${esc(fecha)}</b><span>Puedes ver tus datos, pero no guardar cambios hasta renovarlo.</span></div>${btn('Renovar')}</div>`;
+      if(planInfo.plan==='prueba')return `<div class="plan-ban"><div><b>Prueba gratis: te ${dias===1?'queda 1 día':'quedan '+dias+' días'}</b><span>Hasta el ${esc(fecha)}. Todo funciona completo.</span></div>${btn('Activar mi plan')}</div>`;
+      if(dias<=5)return `<div class="plan-ban"><div><b>Tu plan ${esc(planNombre(planInfo.plan))} vence en ${dias} día${dias===1?'':'s'}</b><span>El ${esc(fecha)}.</span></div>${btn('Renovar')}</div>`;
+      return '';
+    }
+    function planNombreSync(){
+      if(planInfo&&ws!==OWNER_WS&&currentUser?.uid===ws&&planInfo.nombre!==taller.nombre){
+        planInfo={...planInfo,nombre:String(taller.nombre||'').slice(0,60)};
+        updateDoc(doc(db,'talleres',ws),{nombre:planInfo.nombre}).catch(()=>{});
+      }
+    }
+
+    // ── Panel de talleres: solo para 3dproject ──
+    const esVendedor=()=>currentUser?.uid===OWNER_WS;
+    let talleresLista=[];
+    window.openTalleres=async()=>{
+      if(!esVendedor())return;
+      openModal('Talleres que usan el cotizador','<div class="empty">Cargando…</div>',closeModal,'Cerrar');
+      try{
+        const s=await getDocs(collection(db,'talleres'));
+        talleresLista=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.creado||0)-(a.creado||0));
+      }catch(e){openModal('Talleres que usan el cotizador','<div class="login-msg err" style="margin:0 0 12px">No se pudieron leer los talleres. Revisa que publicaste las reglas nuevas de Firebase.</div>',closeModal,'Cerrar');return;}
+      drawTalleres();
+    };
+    function drawTalleres(){
+      const ahora=Date.now(),act=talleresLista.filter(x=>Number(x.vence)>ahora),pago=act.filter(x=>x.plan==='basico'||x.plan==='pro');
+      const row=x=>{const d=Math.ceil((Number(x.vence)-ahora)/DIA),off=d<=0;
+        return `<div class="tl-row ${off?'tl-row--off':''}">
+          <div class="tl-info"><b>${esc(x.nombre||'Sin nombre')}</b><span>${esc(x.correo||'')} · desde ${new Date(Number(x.creado)||0).toLocaleDateString('es-VE')}</span>
+          <span class="tl-plan">${esc(planNombre(x.plan))} · ${off?'venció hace '+Math.abs(d)+' día'+(Math.abs(d)===1?'':'s'):'quedan '+d+' día'+(d===1?'':'s')}</span></div>
+          <div class="tl-acts">
+            <button type="button" class="ord-btn" onclick="setPlanTaller('${esc(x.id)}','basico',30)">Básico +30</button>
+            <button type="button" class="ord-btn" onclick="setPlanTaller('${esc(x.id)}','pro',30)">Pro +30</button>
+            <button type="button" class="ord-btn" onclick="setPlanTaller('${esc(x.id)}','prueba',7)">Prueba +7</button>
+            ${off?'':`<button type="button" class="ord-btn todo-del" onclick="setPlanTaller('${esc(x.id)}','pausado',0)">Pausar</button>`}
+          </div></div>`;};
+      openModal('Talleres que usan el cotizador',`
+        <div class="kpi-grid" style="margin-bottom:12px"><div class="kpi"><span>Registrados</span><strong>${talleresLista.length}</strong></div><div class="kpi"><span>Activos</span><strong>${act.length}</strong></div><div class="kpi"><span>Pagando</span><strong>${pago.length}</strong></div></div>
+        <div class="settings-desc">Cuando un taller te pague, toca su plan: suma 30 días desde hoy o desde su vencimiento, lo que sea más tarde.</div>
+        ${talleresLista.length?talleresLista.map(row).join(''):'<div class="empty">Todavía no se ha registrado ningún taller.</div>'}`,closeModal,'Cerrar');
+    }
+    window.setPlanTaller=async(id,plan,dias)=>{
+      if(!esVendedor())return;
+      const x=talleresLista.find(t=>t.id===id);if(!x)return;
+      const base=Math.max(Date.now(),Number(x.vence)||0),vence=plan==='pausado'?Date.now()-1000:base+dias*DIA;
+      try{await updateDoc(doc(db,'talleres',id),{plan,vence});x.plan=plan;x.vence=vence;showToast(plan==='pausado'?'Taller pausado':'Plan '+planNombre(plan)+' hasta el '+new Date(vence).toLocaleDateString('es-VE')+' ✓');drawTalleres();}
+      catch(_){showToast('No se pudo cambiar el plan','err');}
+    };
+
     // Lo que ve el cliente en su enlace (sin datos internos)
     const tallerPub=()=>({n:String(taller.nombre||'').slice(0,60),lema:String(taller.lema||'').slice(0,80),wa:waPhone(taller.whatsapp)||'',
       t:/^https:\/\//.test(taller.tienda||'')?String(taller.tienda).slice(0,200):'',d:String(taller.descripcion||'').slice(0,200),c:okColor(taller.color),l:okLogo(taller.logoMini),b:es3dp()&&!okLogo(taller.logoMini)?1:0});
@@ -427,7 +505,7 @@
       ws=newWs;setRole(newRole);
       if(wsChanged){
         if(unsubTxs){unsubTxs();unsubTxs=null;}
-        allTxs=[];subscribeData();subscribeOrders();subscribeClient();loadCobroCfg();loadCotizCfg();loadTaller();
+        allTxs=[];subscribeData();subscribeOrders();subscribeClient();loadCobroCfg();loadCotizCfg();loadTaller();loadPlan();
       }
       syncMembersSub();
       if(wsChanged||roleChanged)render();
@@ -831,7 +909,7 @@
     };
 
     window.saveTx=async()=>{
-      if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
+      if(!canWrite()){showToast(roMsg(),'err');return;}
       const concept=document.getElementById('f-concept').value.trim();
       const amount=pn(document.getElementById('f-amount').value);
       const type=document.getElementById('f-type').value;
@@ -1052,7 +1130,7 @@
       document.querySelector('#f-method option[value=""]')?.remove();
       const fd=document.getElementById('f-del');if(fd)fd.style.display='none';
       pendingPay=null;editingTx=null;
-      if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
+      if(!canWrite()){showToast(roMsg(),'err');return;}
       pendingPay=null;
       document.getElementById('tx-form').reset();
       document.getElementById('fil-gramos').value='1000';document.getElementById('fil-cant').value='1';
@@ -1333,6 +1411,7 @@
       const nTx=allTxs.length;
       document.getElementById('main-content').innerHTML=`
         <div class="home-hello">${saludo} · <b>${esc(hoyTxt)}</b></div>
+        ${planBannerHTML()}
         ${vistaSeg()}
         <div class="hero">
           <div class="hero-top">
@@ -2418,6 +2497,16 @@
           <div class="install-row"><strong>iPhone / Safari</strong> — Compartir → Agregar a inicio</div>
           <div class="install-row"><strong>Chrome / Edge</strong> — Ícono ⊕ en la barra de URL</div>
         </div>
+        ${esVendedor()?`<div class="settings-section">
+          <div class="settings-label"><i class="fa-solid fa-store"></i> Talleres que usan el cotizador</div>
+          <div class="settings-desc">Solo tú ves esto: quién se registró, su plan y cuándo vence. Aquí activas los planes cuando te pagan.</div>
+          <button class="btn-action" onclick="openTalleres()"><i class="fa-solid fa-list-ul"></i> Ver talleres</button>
+        </div>`:''}
+        ${planInfo?`<div class="settings-section">
+          <div class="settings-label"><i class="fa-solid fa-id-card"></i> Tu plan</div>
+          <div class="settings-desc">${esc(planNombre(planInfo.plan))} · ${planVencido()?'venció':'vence'} el ${new Date(Number(planInfo.vence)).toLocaleDateString('es-VE',{day:'numeric',month:'long',year:'numeric'})}</div>
+          ${isAdmin()?`<a class="btn-action" style="display:flex;justify-content:center;text-decoration:none" href="${planWa()}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> ${planInfo.plan==='prueba'?'Activar mi plan':'Renovar'}</a>`:''}
+        </div>`:''}
         ${isAdmin()?tallerSettingsHTML():''}
         ${isAdmin()?cajasSettingsHTML():''}
         ${isAdmin()?fidSettingsHTML():''}
@@ -2845,6 +2934,7 @@
       tallerLogoNuevo=null;
       try{localStorage.setItem('3dp-taller',JSON.stringify(taller));}catch(_){}
       applyTaller();
+      planNombreSync();
       setDoc(doc(db,'users',ws,'settings','taller'),{...taller,ws:null}).then(()=>showToast('Datos del taller guardados ✓')).catch(()=>showToast('Guardado solo en este dispositivo','err'));
       renderSettings();
     };
@@ -2904,7 +2994,7 @@
       // la cotización en curso deja de pisar los costos nuevos
       if(quoteDraft){['q-costoMat','q-amort','q-mano','q-emp-costo','q-ganancia','q-error'].forEach(k=>delete quoteDraft[k]);try{localStorage.setItem('3dp-draft',JSON.stringify(quoteDraft));}catch(_){}}
       try{localStorage.setItem('3dp-taller',JSON.stringify(taller));localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}
-      applyTaller();
+      applyTaller();planNombreSync();
       Promise.all([setDoc(doc(db,'users',ws,'settings','taller'),{...taller,ws:null}),setDoc(doc(db,'users',ws,'settings','cotizador'),cotizCfg)])
         .then(()=>showToast('¡Listo! Tu taller está configurado ✓')).catch(()=>showToast('Guardado en este dispositivo; se subirá al tener conexión','err'));
       const m=document.getElementById('g-modal');if(m)m.classList.remove('ob-modal');
@@ -3187,7 +3277,7 @@
     }
     window.saveQuote=async auto=>{
       auto=auto===true;
-      if(!canWrite()){if(!auto)showToast('Tu usuario es de solo lectura','err');return;}
+      if(!canWrite()){if(!auto)showToast(roMsg(),'err');return;}
       calcQuote();
       const L=window.lastQuote,P=allPieces();
       if(!L||!P.length||!(L.precioUSD>0)){if(!auto)showToast('Completa la cotización antes de guardarla','err');return;}
@@ -3283,13 +3373,13 @@
       goTab('cotizador');
     };
     async function qUpdate(id,patch,okMsg){
-      if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return false;}
+      if(!canWrite()){showToast(roMsg(),'err');return false;}
       try{await updateDoc(qDoc(id),{...patch,updatedAt:serverTimestamp()});if(okMsg)showToast(okMsg);return true;}
       catch(_){showToast('No se pudo actualizar el pedido','err');return false;}
     }
     window.setQuoteStatus=async(id,st,extra)=>{
       const q=findQ(id);if(!q)return;
-      if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
+      if(!canWrite()){showToast(roMsg(),'err');return;}
       const patch={status:st,...(extra||{})};
       if(st==='rechazada'){
         const m=prompt('¿Por qué se perdió '+q.num+'?\n1 · Precio alto\n2 · No respondió\n3 · Tiempo de entrega\n4 · Compró en otro lado\n5 · Otro\n\nEscribe el número o el motivo:','2');
@@ -3413,7 +3503,7 @@
     // Registrar un pago: abre el formulario de transacción ya lleno (70 % si es el primero; si no, el saldo)
     window.payQuote=(id,proofId)=>{
       const q=findQ(id);if(!q)return;
-      if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
+      if(!canWrite()){showToast(roMsg(),'err');return;}
       openForm();
       pendingPay={id};
       const first=(q.paidFrac||0)<0.001;
@@ -4023,7 +4113,7 @@
       showToast('Plantilla cargada: '+(t.nombre||''));
     };
     window.saveTemplate=async()=>{
-      if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return;}
+      if(!canWrite()){showToast(roMsg(),'err');return;}
       calcQuote();
       const c=currentItem();
       if(!c){showToast('Completa la pieza antes de guardarla como plantilla','err');return;}
@@ -4617,7 +4707,7 @@ ${JSON.stringify(asstPending())}`;
     }
     // Una nota larga se convierte en tareas cortas. Si la IA no está disponible, se separa con reglas sencillas.
     async function smartTasks(texto){
-      if(!canWrite()){showToast('Tu usuario es de solo lectura','err');return false;}
+      if(!canWrite()){showToast(roMsg(),'err');return false;}
       showToast('Organizando tus tareas…');
       let l=null;
       if(!aiOff&&texto.split(/\s+/).length>3){

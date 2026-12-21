@@ -1,24 +1,23 @@
 rules_version = '2';
 
-// Reglas de Firestore del proyecto dprojectve.
-// OJO: este proyecto lo comparten DOS apps (la tienda/catálogo y la app de finanzas),
-// y Firestore tiene un solo juego de reglas para todo el proyecto.
-// Por eso aquí van juntas: la parte de la tienda queda igual que antes y solo cambia la de finanzas.
-//
-// Forma más segura de aplicarlo: en Firebase Console → Firestore → Reglas, deja todo lo de la tienda
-// como está, borra solo el bloque "App de finanzas" (match /users/{uid}/{documento=**} ...) y pega en su
-// lugar lo que está entre las marcas  >>> PEGAR DESDE AQUÍ  y  <<< HASTA AQUÍ.
+// REGLAS ÚNICAS de Firestore del proyecto dprojectve (2026-12-13).
+// La TIENDA y el COTIZADOR comparten esta base de datos, y Firebase admite un solo juego de reglas:
+// este archivo se pega COMPLETO en Firebase Console → Firestore → Reglas, reemplazando todo.
+// La misma copia está en las dos carpetas (finanzas-2i y 3dproject-web): si cambias una, cambia la otra.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ───────────── TIENDA (sin cambios) ─────────────
-    // IMPORTANTE: revisa que este identificador sea idéntico, letra por letra, al que ya tienes.
+    // ═════════════ TIENDA ═════════════
     function esAdmin() {
       return request.auth != null && request.auth.uid in ["Rsj0XrkxkQRpabCqmHlRCYjC6QJ2"];
     }
 
-    // Catálogo: cualquiera lo ve, solo el dueño lo modifica.
+    function texto(campo, maximo) {
+      return campo is string && campo.size() <= maximo;
+    }
+
+    // ---- Catálogo: cualquiera lo ve, solo el dueño lo modifica ----
     match /productos/{id} {
       allow read: if true;
       allow write: if esAdmin();
@@ -28,28 +27,82 @@ service cloud.firestore {
       allow write: if esAdmin();
     }
 
-    // Pedidos: los clientes solo pueden crear un pedido nuevo y bien formado.
+    // ---- Pedidos ----
+    // Los clientes solo pueden CREAR un pedido nuevo y bien formado.
     // Solo el dueño puede leerlos (tienen nombre, cédula y teléfono).
     match /pedidos/{id} {
       allow create: if request.resource.data.keys().hasOnly(
-                          ["items", "total", "cliente", "metodoPago", "referencia",
-                           "comprobanteUrl", "estado", "creadoEn"])
+                         ["items", "total", "cliente", "metodoPago", "referencia",
+                          "comprobanteUrl", "estado", "creadoEn"])
                     && request.resource.data.estado == "pendiente"
                     && request.resource.data.items is list
                     && request.resource.data.items.size() > 0
                     && request.resource.data.items.size() <= 50
-                    && request.resource.data.total is number;
+                    && request.resource.data.total is number
+                    && request.resource.data.total >= 0
+                    && request.resource.data.total < 100000
+                    && (!("cliente" in request.resource.data)
+                        || (request.resource.data.cliente is map
+                            && request.resource.data.cliente.size() <= 15))
+                    && (!("referencia" in request.resource.data) || texto(request.resource.data.referencia, 100))
+                    && (!("metodoPago" in request.resource.data) || texto(request.resource.data.metodoPago, 40))
+                    && (!("comprobanteUrl" in request.resource.data)
+                        || request.resource.data.comprobanteUrl == null
+                        || (texto(request.resource.data.comprobanteUrl, 500)
+                            && request.resource.data.comprobanteUrl.matches('https://res[.]cloudinary[.]com/.*')));
       allow read, update, delete: if esAdmin();
     }
 
-    // >>> PEGAR DESDE AQUÍ ─────────────────────────────────────────────────────────────
-    // ───────────── APP DE FINANZAS: usuarios con roles sobre los mismos datos ─────────────
-    //  - Los datos del negocio viven en /users/{propietario}/...  (igual que antes).
-    //  - /members/{uid} dice a qué espacio pertenece cada usuario y con qué rol:
-    //      { workspace: <uid del propietario>, role: 'admin' | 'editor' | 'viewer', active: true|false }
-    //  - admin  : todo (registrar, borrar, ajustes, usuarios)
-    //    editor : registrar movimientos y pedidos; no borra ni cambia ajustes
-    //    viewer : solo lectura
+    // ---- Formularios públicos ----
+    match /mensajes/{id} {
+      allow create: if request.resource.data.keys().hasOnly(["nombre", "correo", "mensaje", "leido", "creadoEn"])
+                    && request.resource.data.leido == false
+                    && texto(request.resource.data.nombre, 100)
+                    && texto(request.resource.data.correo, 150)
+                    && texto(request.resource.data.mensaje, 2000)
+                    && request.resource.data.mensaje.size() > 0;
+      allow read, update, delete: if esAdmin();
+    }
+
+    match /cotizaciones/{codigo} {
+      allow create: if request.resource.data.keys().hasOnly(
+                         ["nombre", "telefono", "descripcion", "medidas", "material", "color",
+                          "cantidad", "imagenes", "enlaceArchivo", "estado", "creadoEn"])
+                    && request.resource.data.estado == "nueva"
+                    && texto(request.resource.data.nombre, 100)
+                    && texto(request.resource.data.telefono, 30)
+                    && texto(request.resource.data.descripcion, 1500)
+                    && request.resource.data.imagenes is list
+                    && request.resource.data.imagenes.size() <= 4
+                    && (!("medidas" in request.resource.data) || texto(request.resource.data.medidas, 200))
+                    && (!("material" in request.resource.data) || texto(request.resource.data.material, 60))
+                    && (!("color" in request.resource.data) || texto(request.resource.data.color, 60))
+                    && (!("enlaceArchivo" in request.resource.data) || texto(request.resource.data.enlaceArchivo, 500));
+      allow read, update, delete: if esAdmin();
+    }
+
+    // ---- Contenido que administra el dueño (el público solo ve lo publicado) ----
+    match /testimonios/{id} {
+      allow read: if resource.data.publicado == true || esAdmin();
+      allow write: if esAdmin();
+    }
+    match /trabajos/{id} {
+      allow read: if resource.data.publicado == true || esAdmin();
+      allow write: if esAdmin();
+    }
+
+    // Contador de visitas: cualquiera puede sumar 1, solo el dueño lo ve.
+    match /estadisticas/general {
+      allow read: if esAdmin();
+      allow create: if request.resource.data.keys().hasOnly(["visitas"])
+                    && request.resource.data.visitas == 1;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(["visitas"])
+                    && request.resource.data.visitas == resource.data.visitas + 1;
+    }
+
+    // ═════════════ COTIZADOR Y FINANZAS ═════════════
+    //  - Los datos del negocio viven en /users/{propietario}/...
+    //  - /members/{uid} dice a qué espacio pertenece cada usuario y con qué rol (admin, editor o viewer).
 
     function signedIn() { return request.auth != null; }
     function hasDoc()   { return exists(/databases/$(database)/documents/members/$(request.auth.uid)); }
@@ -65,28 +118,36 @@ service cloud.firestore {
     function segExists(clave) { return exists(/databases/$(database)/documents/seguimiento/$(clave)); }
     function seg(clave)       { return get(/databases/$(database)/documents/seguimiento/$(clave)).data; }
     function shortText(v, n)  { return v is string && v.size() <= n; }
+    // Plan del taller: 3dproject nunca vence; los demás necesitan su ficha en /talleres con "vence" en el futuro
+    function OWNER_WS() { return 'Rsj0XrkxkQRpabCqmHlRCYjC6QJ2'; }
+    function activo(ws) {
+      return ws == OWNER_WS()
+        || (exists(/databases/$(database)/documents/talleres/$(ws))
+            && get(/databases/$(database)/documents/talleres/$(ws)).data.vence > request.time.toMillis());
+    }
 
     // El propietario conserva acceso total a todo lo suyo (igual que la regla anterior).
     match /users/{ws}/{document=**} {
-      allow read, write: if isOwner(ws);
+      allow read: if isOwner(ws);
+      allow write: if isOwner(ws) && activo(ws);
     }
 
     // Movimientos (ingresos y egresos)
     match /users/{ws}/transactions/{id} {
       allow read: if canRead(ws);
-      allow create: if canWrite(ws);
-      allow update, delete: if isAdmin(ws);
+      allow create: if canWrite(ws) && activo(ws);
+      allow update, delete: if isAdmin(ws) && activo(ws);
     }
 
     // Cotizaciones / pedidos de impresión y bobinas de filamento
     match /users/{ws}/quotes/{id} {
       allow read: if canRead(ws);
-      allow create, update: if canWrite(ws);
+      allow create, update: if canWrite(ws) && activo(ws);
       allow delete: if isAdmin(ws);
     }
     match /users/{ws}/spools/{id} {
       allow read: if canRead(ws);
-      allow create, update: if canWrite(ws);
+      allow create, update: if canWrite(ws) && activo(ws);
       allow delete: if isAdmin(ws);
     }
 
@@ -94,6 +155,26 @@ service cloud.firestore {
     match /users/{ws}/settings/{id} {
       allow read: if canRead(ws);
       allow write: if isAdmin(ws);
+    }
+
+    // Talleres que usan el cotizador: plan y vencimiento.
+    // El dueño de un taller crea su ficha una sola vez, como prueba de máximo 15 días; solo 3dproject la extiende.
+    match /talleres/{tws} {
+      allow get: if signedIn() && (request.auth.uid == tws || isMember(tws) || esAdmin());
+      allow list: if esAdmin();
+      allow create: if signedIn() && request.auth.uid == tws
+                    && request.resource.data.keys().hasOnly(['nombre', 'correo', 'plan', 'vence', 'creado'])
+                    && request.resource.data.plan == 'prueba'
+                    && request.resource.data.vence is int
+                    && request.resource.data.vence <= request.time.toMillis() + 1296000000   // 15 días
+                    && request.resource.data.creado is int
+                    && shortText(request.resource.data.nombre, 60)
+                    && shortText(request.resource.data.correo, 120);
+      allow update: if esAdmin()
+                    || (signedIn() && request.auth.uid == tws
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre', 'correo'])
+                        && shortText(request.resource.data.nombre, 60));
+      allow delete: if esAdmin();
     }
 
     // Usuarios y roles
@@ -166,20 +247,30 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
-    // Seguimiento público de pedidos: el cliente abre un enlace y ve en qué etapa va su pedido.
-    // Cada ficha solo tiene número, nombre de pila, piezas y etapa (sin precios ni teléfono).
-    // Se lee únicamente conociendo la clave exacta del enlace; nadie puede listar las fichas.
+    // ───────────── SEGUIMIENTO: lo usan las DOS apps ─────────────
+    //  - Cotizador: fichas con "ws" (el espacio del negocio). Las crea y cambia solo el equipo.
+    //  - Tienda: fichas sin "ws". Las crea el cliente al comprar y las cambia solo el dueño.
+    // Se leen conociendo la clave exacta; el público no puede listarlas.
+    function deTienda() { return !('ws' in resource.data); }
     match /seguimiento/{clave} {
       allow get: if true;
-      // El equipo puede listar las fichas de su propio espacio (para ver qué cotizaciones aprobó el cliente).
-      allow list: if signedIn() && canRead(resource.data.ws);
+      allow list: if esAdmin() || (signedIn() && canRead(resource.data.ws));
+      // Cotizador
       allow create: if signedIn() && canWrite(request.resource.data.ws)
                     && clave.matches('^[A-Za-z0-9_-]{10,60}$');
-      // Solo el equipo cambia la ficha. El cliente la ve, pero no puede modificar nada en ella
-      // (su aprobación se guarda aparte, en /aprobaciones, y no confirma el pedido).
       allow update: if signedIn() && canWrite(resource.data.ws)
                     && request.resource.data.ws == resource.data.ws;
       allow delete: if signedIn() && isAdmin(resource.data.ws);
+      // Tienda
+      allow create: if request.resource.data.keys().hasOnly(
+                         ["estado", "items", "tipoEntrega", "agencia", "creadoEn", "actualizadoEn"])
+                    && request.resource.data.estado == "pendiente"
+                    && request.resource.data.items is list
+                    && request.resource.data.items.size() <= 50
+                    && clave.size() >= 6 && clave.size() <= 40;
+      allow create: if esAdmin() && !('ws' in request.resource.data);
+      allow update: if esAdmin() && deTienda() && !('ws' in request.resource.data);
+      allow delete: if esAdmin() && deTienda();
     }
 
     // Aprobación de la cotización desde el enlace del cliente (botón "Aprobar cotización").
@@ -282,6 +373,10 @@ service cloud.firestore {
                     && request.resource.data.estado in ['nuevo', 'registrado', 'descartado'];
       allow delete: if signedIn() && isAdmin(resource.data.ws);
     }
-    // <<< HASTA AQUÍ ───────────────────────────────────────────────────────────────────
+
+    // Todo lo que no esté listado arriba queda cerrado.
+    match /{cualquier=**} {
+      allow read, write: if false;
+    }
   }
 }
