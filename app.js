@@ -30,6 +30,40 @@
     const isAdmin=()=>role==='admin';
     const canWrite=()=>role==='admin'||role==='editor';
     // ── Pedidos, bobinas y cotización en edición ──
+    // ═════════ DATOS DEL TALLER: la marca de quien usa la app (nada de esto está fijo en el código) ═════════
+    const TALLER_DEF={nombre:'3dproject.ve',lema:'Impresión 3D profesional · Manufactura aditiva',whatsapp:'0422-375-8016',
+      correo:'3dproject.ve@gmail.com',instagram:'@3dproject.ve',tienda:'https://tienda.3dprojectve.workers.dev/catalogo',
+      descripcion:'hacemos llaveros, letreros, figuras, repuestos y piezas a tu medida en impresión 3D',color:'#2F5145',logo:'',logoMini:''};
+    let taller={...TALLER_DEF};
+    try{taller={...TALLER_DEF,...JSON.parse(localStorage.getItem('3dp-taller')||'{}')};}catch(_){}
+    const okColor=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:TALLER_DEF.color;
+    const okLogo=s=>/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s||'')?s:'';
+    const brandHTML=n=>{const s=esc(n||'');const m=s.match(/^(.+?)(\.[a-z]{2,4})$/i);return m?`${m[1]}<span>${m[2]}</span>`:s;};
+    const slugTaller=()=>String(taller.nombre||'taller').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,30)||'taller';
+    const LOGO_BASE={full:window.LOGO_3DP,icon:window.LOGO_3DP_ICON};
+    function applyTaller(){
+      const lg=okLogo(taller.logo);
+      window.LOGO_3DP=lg||LOGO_BASE.full;window.LOGO_3DP_ICON=lg||LOGO_BASE.icon;
+      document.querySelectorAll('img[data-logo]').forEach(img=>{img.src=img.dataset.logo==='icon'?window.LOGO_3DP_ICON:window.LOGO_3DP;img.alt=taller.nombre;});
+      const fav=document.getElementById('app-favicon');if(fav)fav.href=window.LOGO_3DP_ICON;
+      document.querySelectorAll('.brand-text,.login-brand-name').forEach(e=>e.innerHTML=brandHTML(taller.nombre));
+      const ls=document.getElementById('login-team');if(ls)ls.textContent='Acceso para el equipo de '+taller.nombre;
+      document.title=taller.nombre+' — Finanzas';
+      document.documentElement.style.setProperty('--brand',okColor(taller.color));
+    }
+    async function loadTaller(){
+      try{
+        const snap=await getDoc(doc(db,'users',ws,'settings','taller'));
+        taller={...TALLER_DEF,...(snap.exists()?snap.data():{})};
+        try{localStorage.setItem('3dp-taller',JSON.stringify(taller));}catch(_){}
+        applyTaller();
+        if(activeTab==='settings')renderSettings();
+      }catch(_){}
+    }
+    // Lo que ve el cliente en su enlace (sin datos internos)
+    const tallerPub=()=>({n:String(taller.nombre||'').slice(0,60),lema:String(taller.lema||'').slice(0,80),wa:waPhone(taller.whatsapp)||'',
+      t:/^https:\/\//.test(taller.tienda||'')?String(taller.tienda).slice(0,200):'',d:String(taller.descripcion||'').slice(0,200),c:okColor(taller.color),l:okLogo(taller.logoMini)});
+
     let quotes=[],spools=[],unsubQuotes=null,unsubSpools=null,editingQuote=null,pendingPay=null,ordersView='pedidos',ordersFilter='activos';
     try{editingQuote=JSON.parse(localStorage.getItem('3dp-editing')||'null');}catch(_){}
     // Piezas ya agregadas a la cotización en curso (la que está en el formulario se suma aparte)
@@ -71,6 +105,7 @@
     const CATS_CAMBIO=['Compra de dólares','Venta de dólares'];
     const txDate=tx=>tx.date?.seconds?new Date(tx.date.seconds*1000):new Date(tx.date);
     const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    applyTaller(); // marca del taller guardada en este teléfono
     // Lee un monto escrito con puntos y comas, como se escribe en Venezuela o en formato americano:
     //   1.250,50 → 1250.5 · 1,250.50 → 1250.5 · 12,5 → 12.5 · 12.5 → 12.5 · 1.250 → 1250 · 1.250.000 → 1250000
     function pn(v){
@@ -373,7 +408,7 @@
       ws=newWs;setRole(newRole);
       if(wsChanged){
         if(unsubTxs){unsubTxs();unsubTxs=null;}
-        allTxs=[];subscribeData();subscribeOrders();subscribeClient();loadCobroCfg();loadCotizCfg();
+        allTxs=[];subscribeData();subscribeOrders();subscribeClient();loadCobroCfg();loadCotizCfg();loadTaller();
       }
       syncMembersSub();
       if(wsChanged||roleChanged)render();
@@ -892,7 +927,7 @@
         if(res.status===404){showToast('Todavía no hay respaldos: el primero se hace el domingo','err');return;}
         if(!res.ok){showToast(res.status===403?'Solo el dueño o un administrador puede descargarlo':'No se pudo descargar el respaldo','err');return;}
         const t=await res.text(),f=JSON.parse(t).fecha||today();
-        downloadBlob('respaldo-automatico-3dproject-'+f+'.json',new Blob([t],{type:'application/json'}));
+        downloadBlob('respaldo-automatico-'+slugTaller()+'-'+f+'.json',new Blob([t],{type:'application/json'}));
         showToast('Respaldo del '+f.split('-').reverse().join('/')+' descargado ✓');
       }catch(_){showToast('No se pudo descargar el respaldo','err');}
     };
@@ -905,7 +940,7 @@
     // CSV con punto y coma y marca UTF-8: Excel en español lo abre directo con acentos y columnas
     function downloadCSV(name,rows){
       const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
-      downloadBlob(name+'_3dproject_'+today()+'.csv',new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));
+      downloadBlob(name+'_'+slugTaller()+'_'+today()+'.csv',new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));
       showToast(name+': archivo descargado');
     }
     const n2=v=>(Number(v)||0).toFixed(2).replace('.',',');
@@ -931,7 +966,7 @@
     window.exportBackup=()=>{
       const data={app:'3dproject.ve Finanzas',version:APP_VERSION,fecha:new Date().toISOString(),
         movimientos:allTxs,pedidos:quotes,bobinas:spools,ajustes:{cobro:cobroCfg,cotizador:cotizCfg}};
-      downloadBlob('Respaldo_3dproject_'+today()+'.json',new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
+      downloadBlob('Respaldo_'+slugTaller()+'_'+today()+'.json',new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
       try{localStorage.setItem('3dp-backup-at',new Date().toISOString());}catch(_){}
       showToast('Respaldo descargado ✓');
       if(activeTab==='settings')renderSettings();
@@ -1923,13 +1958,7 @@
     // ── PDF de cotización (plantilla profesional) ──────────────────────────
     // Solo presenta datos: lee los valores ya calculados por calcQuote() sin modificar la lógica.
     // Muestra el precio en USD referencial BCV y su equivalente en Bs. a tasa BCV (sin tasa paralela ni precio en divisas).
-    const BIZ={
-      name:'3dproject.ve',
-      tagline:'Impresión 3D profesional · Manufactura aditiva',
-      phone:'0422-375-8016',
-      email:'3dproject.ve@gmail.com',
-      ig:'@3dproject.ve'
-    };
+    const BIZ={get name(){return taller.nombre},get tagline(){return taller.lema},get phone(){return taller.whatsapp},get email(){return taller.correo},get ig(){return taller.instagram}};
     const PDF_FONT_BASE='https://cdn.jsdelivr.net/npm/@expo-google-fonts/plus-jakarta-sans@0.4.2/';
     const PDF_FONT_FILES={normal:'400Regular/PlusJakartaSans_400Regular.ttf',medium:'500Medium/PlusJakartaSans_500Medium.ttf',bold:'700Bold/PlusJakartaSans_700Bold.ttf'};
     let pdfFontCache=null;
@@ -1957,8 +1986,9 @@
     }
 
     // Logo para el PDF: se convierte a datos una sola vez, cuando hace falta
-    let logoP=null;
+    let logoP=null,logoK='';
     function logoData(){
+      if(logoK!==window.LOGO_3DP){logoP=null;logoK=window.LOGO_3DP;}
       if(!logoP)logoP=fetch(window.LOGO_3DP).then(r=>r.ok?r.blob():Promise.reject()).then(b=>new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(b);})).catch(()=>{logoP=null;return '';});
       return logoP;
     }
@@ -2011,8 +2041,9 @@
       const usd=v=>'$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
       const ves=v=>'Bs. '+v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
 
-      // ── Paleta 3dproject.ve ──
-      const GREEN=[31,77,58],GREEN2=[46,107,80],CREAM=[246,241,231],CREAM2=[251,248,242],INK=[33,37,34],MUTED=[110,113,106],LINE=[226,218,202];
+      // ── Paleta: color del taller ──
+      const hexRGB=h=>{const n=parseInt(okColor(h).slice(1),16);return [n>>16&255,n>>8&255,n&255];};
+      const GREEN=hexRGB(taller.color),GREEN2=GREEN.map(v=>Math.min(255,Math.round(v+(255-v)*.18))),CREAM=[246,241,231],CREAM2=[251,248,242],INK=[33,37,34],MUTED=[110,113,106],LINE=[226,218,202];
       const W=210,H=297,M=18,CW=W-M*2;
       const setF=(style,size,color)=>{doc.setFont(F,style==='medium'?FM:style);doc.setFontSize(size);doc.setTextColor(...(color||INK));};
 
@@ -2030,7 +2061,7 @@
           logoOk=true;
         }catch(_){}
       }
-      if(!logoOk){setF('bold',20,GREEN);doc.text('3dproject.ve',M,24);}
+      if(!logoOk){setF('bold',20,GREEN);doc.text(BIZ.name,M,24);}
       setF('normal',8.5,MUTED);doc.text(BIZ.tagline,M,44);
 
       setF('bold',22,GREEN);doc.text('COTIZACIÓN',W-M,22,{align:'right'});
@@ -2051,7 +2082,7 @@
         lines.slice(1).forEach((l,i)=>doc.text(doc.splitTextToSize(l,colW-12)[0],x+6,y+20.5+i*5));
       };
       card(M,'Cotización para',[cliente,'Proyecto: '+pieza]);
-      card(M+colW+8,'Emitida por',['3dproject.ve','WhatsApp: '+BIZ.phone,BIZ.email+'  ·  '+BIZ.ig]);
+      card(M+colW+8,'Emitida por',[BIZ.name,'WhatsApp: '+BIZ.phone,[BIZ.email,BIZ.ig].filter(Boolean).join('  ·  ')]);
       y+=40;
 
       // ── Detalle ──
@@ -2111,7 +2142,7 @@
       const BOTTOM=H-20;
       const header2=()=>{
         doc.setFillColor(...CREAM);doc.rect(0,0,W,16,'F');doc.setFillColor(...GREEN);doc.rect(0,16,W,0.8,'F');
-        setF('bold',10,GREEN);doc.text('3dproject.ve',M,10.5);
+        setF('bold',10,GREEN);doc.text(BIZ.name,M,10.5);
         setF('normal',8.5,MUTED);doc.text('Cotización '+numCot,W-M,10.5,{align:'right'});
         return 28;
       };
@@ -2154,11 +2185,11 @@
         doc.setPage(p);
         doc.setDrawColor(...LINE);doc.setLineWidth(0.3);doc.line(M,H-15,W-M,H-15);
         setF('normal',7.8,MUTED);
-        doc.text('3dproject.ve  ·  WhatsApp '+BIZ.phone+'  ·  '+BIZ.email+'  ·  '+BIZ.ig,M,H-9.5);
+        doc.text([BIZ.name,'WhatsApp '+BIZ.phone,BIZ.email,BIZ.ig].filter(Boolean).join('  ·  '),M,H-9.5);
         doc.text('Página '+p+' de '+pages,W-M,H-9.5,{align:'right'});
       }
 
-      const fname='Cotizacion_3dproject_'+cliente.replace(/\s+/g,'_')+'_'+fecha.replace(/\//g,'-')+'.pdf';
+      const fname='Cotizacion_'+slugTaller()+'_'+cliente.replace(/\s+/g,'_')+'_'+fecha.replace(/\//g,'-')+'.pdf';
       // Compartir directo (WhatsApp, correo…) cuando el teléfono lo permite; si no, se descarga
       if(share&&navigator.canShare){
         let file=null,ok=false;
@@ -2297,7 +2328,7 @@
           <div class="settings-label"><i class="fa-solid fa-user"></i> Cuenta</div>
           <div class="user-row">
             <div class="user-initial">${(currentUser?.email?.[0]||'').toUpperCase()}</div>
-            <div><div class="user-email">${esc(currentUser?.email||'')}</div><div class="user-role">${ROLES[role]||''} · 3dproject.ve</div>
+            <div><div class="user-email">${esc(currentUser?.email||'')}</div><div class="user-role">${ROLES[role]||''} · ${esc(BIZ.name)}</div>
               ${currentUser?.metadata?.lastSignInTime?`<div class="user-role">Último ingreso: ${new Date(currentUser.metadata.lastSignInTime).toLocaleString('es-VE',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:''}</div>
           </div>
           <details class="pw-box">
@@ -2342,6 +2373,7 @@
           <div class="install-row"><strong>iPhone / Safari</strong> — Compartir → Agregar a inicio</div>
           <div class="install-row"><strong>Chrome / Edge</strong> — Ícono ⊕ en la barra de URL</div>
         </div>
+        ${isAdmin()?tallerSettingsHTML():''}
         ${isAdmin()?cajasSettingsHTML():''}
         ${isAdmin()?fidSettingsHTML():''}
         ${isAdmin()?`<div class="settings-section">
@@ -2709,6 +2741,66 @@
       if(!canWrite()||!confirm('¿Descartar este comprobante? Úsalo si está repetido o no corresponde.'))return;
       try{await updateDoc(doc(db,'comprobantes',id),{estado:'descartado',revisadoPor:currentUser.email||''});showToast('Comprobante descartado');}
       catch(_){showToast('No se pudo descartar','err');}
+    };
+    function tallerSettingsHTML(){
+      const f=(id,lbl,v,ph,type='text',max=80)=>`<div class="form-group"><label for="${id}">${lbl}</label><input type="${type}" id="${id}" maxlength="${max}" value="${esc(v||'')}" placeholder="${esc(ph)}" autocomplete="off"/></div>`;
+      const lg=okLogo(taller.logo);
+      return `<div class="settings-section" id="taller-sec">
+        <div class="settings-label"><i class="fa-solid fa-store"></i> Datos del taller</div>
+        <div class="settings-desc">Tu marca: sale en la app, en el PDF, en los mensajes de WhatsApp y en el enlace que ve tu cliente.</div>
+        <div class="taller-logo">
+          <img id="tl-prev" src="${lg||window.LOGO_3DP_ICON}" alt="Logo"/>
+          <div><button type="button" class="btn-ghost" onclick="document.getElementById('tl-file').click()"><i class="fa-solid fa-image"></i> Cambiar logo</button>
+          ${lg?`<button type="button" class="btn-ghost" onclick="tallerLogoQuitar()">Quitar</button>`:''}
+          <div class="settings-desc" style="margin:6px 0 0">PNG o JPG, de preferencia cuadrado.</div></div>
+          <input type="file" id="tl-file" accept="image/png,image/jpeg,image/webp" hidden onchange="tallerLogo(this.files[0]);this.value=''"/>
+        </div>
+        ${f('tl-nombre','Nombre',taller.nombre,'Ej: Mi Taller 3D',  'text',40)}
+        ${f('tl-lema','Lema (sale en el PDF)',taller.lema,'Ej: Impresión 3D a tu medida','text',80)}
+        <div class="two-col">${f('tl-wa','WhatsApp del negocio',taller.whatsapp,'0412-1234567','tel',20)}${f('tl-ig','Instagram',taller.instagram,'@mitaller','text',40)}</div>
+        ${f('tl-correo','Correo',taller.correo,'mitaller@gmail.com','email',80)}
+        ${f('tl-tienda','Catálogo o tienda en línea (opcional)',taller.tienda,'https://…','url',200)}
+        <div class="form-group"><label for="tl-desc">Qué hacen (para la página de invitados)</label><input type="text" id="tl-desc" maxlength="200" value="${esc(taller.descripcion||'')}" placeholder="hacemos llaveros, figuras y repuestos a tu medida"/></div>
+        <div class="form-group"><label for="tl-color">Color de la marca</label><div class="taller-color"><input type="color" id="tl-color" value="${okColor(taller.color)}"/><span>Botones, tarjetas y PDF</span></div></div>
+        <button class="btn-action" onclick="saveTaller()"><i class="fa-solid fa-floppy-disk"></i> Guardar datos del taller</button>
+      </div>`;
+    }
+    // Logo: se reduce en el teléfono (256 px para la app y el PDF, 96 px para el enlace del cliente)
+    function shrinkLogo(file,size){
+      return new Promise((ok,no)=>{
+        const fr=new FileReader();fr.onerror=no;fr.onload=()=>{const im=new Image();im.onerror=no;im.onload=()=>{
+          const s=Math.min(1,size/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*s)),h=Math.max(1,Math.round(im.height*s));
+          const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);ok(c.toDataURL('image/png'));
+        };im.src=fr.result;};fr.readAsDataURL(file);
+      });
+    }
+    let tallerLogoNuevo=null;
+    window.tallerLogo=async file=>{
+      if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type)){showToast('Usa una imagen PNG o JPG','err');return;}
+      try{
+        const logo=await shrinkLogo(file,256),logoMini=await shrinkLogo(file,96);
+        if(logo.length>300000){showToast('El logo es muy pesado aun reducido','err');return;}
+        tallerLogoNuevo={logo,logoMini};
+        const p=document.getElementById('tl-prev');if(p)p.src=logo;
+        showToast('Logo listo: toca Guardar datos del taller');
+      }catch(_){showToast('No se pudo leer la imagen','err');}
+    };
+    window.tallerLogoQuitar=()=>{tallerLogoNuevo={logo:'',logoMini:''};const p=document.getElementById('tl-prev');if(p)p.src=LOGO_BASE.icon;showToast('Toca Guardar para quitar el logo');};
+    window.saveTaller=()=>{
+      if(!isAdmin())return;
+      const v=id=>String(document.getElementById(id)?.value||'').trim();
+      const nombre=v('tl-nombre');
+      if(nombre.length<2){showToast('Escribe el nombre del taller','err');return;}
+      const tienda=v('tl-tienda');
+      if(tienda&&!/^https:\/\/[^\s"'<>]+$/.test(tienda)){showToast('El catálogo debe empezar con https://','err');return;}
+      if(v('tl-wa')&&!waPhone(v('tl-wa'))){showToast('Revisa el WhatsApp del negocio','err');return;}
+      taller={...taller,nombre:nombre.slice(0,40),lema:v('tl-lema').slice(0,80),whatsapp:v('tl-wa').slice(0,20),instagram:v('tl-ig').slice(0,40),
+        correo:v('tl-correo').slice(0,80),tienda:tienda.slice(0,200),descripcion:v('tl-desc').slice(0,200),color:okColor(v('tl-color')),...(tallerLogoNuevo||{})};
+      tallerLogoNuevo=null;
+      try{localStorage.setItem('3dp-taller',JSON.stringify(taller));}catch(_){}
+      applyTaller();
+      setDoc(doc(db,'users',ws,'settings','taller'),taller).then(()=>showToast('Datos del taller guardados ✓')).catch(()=>showToast('Guardado solo en este dispositivo','err'));
+      renderSettings();
     };
     window.savePagoInfo=()=>{
       if(!isAdmin())return;
@@ -3151,7 +3243,7 @@
         // Para que el cliente pueda aprobar y pagar desde su enlace: total, lo ya cobrado, tasa del día y datos de pago
         qid:q.id||'',url:trackUrl(q),total:r2(qTotRef(q)),paid:Math.min(1,q.paidFrac||0),bcv:bcvRate||0,
         entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||ships[q.track]),agencia:String(ships[q.track]?.agencia||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,fid:fidOf(q),div:!!q.div,
-        validUntil:q.validUntil||0,pago:q.div?'':String(cotizCfg.pagoInfo||'').slice(0,800)} // en divisas los datos los envía el dueño por WhatsApp;
+        validUntil:q.validUntil||0,taller:tallerPub(),pago:q.div?'':String(cotizCfg.pagoInfo||'').slice(0,800)} // en divisas los datos los envía el dueño por WhatsApp;
       try{
         // Si no hay conexión no se espera eternamente: el dato queda en cola y sube solo
         const r=await Promise.race([setDoc(doc(db,'seguimiento',q.track),data,{merge:true}).then(()=>'ok'),new Promise(res=>setTimeout(()=>res('cola'),6000))]);
@@ -3326,8 +3418,8 @@
       const nombre=/^cliente/i.test(q.cliente||'')?'':' '+String(q.cliente||'').split(' ')[0];
       const item=qLabel(q);
       const link=q.track?`\n\nSigue tu pedido aquí (se actualiza solo):\n${trackUrl(q)}`:'';
-      if(kind==='seguimiento')return `¡Hola${nombre}! Confirmamos tu pedido ${q.num} de 3dproject.ve ✅\n\n• ${item}\n\nPuedes ver en qué etapa va en este enlace, se actualiza solo:\n${trackUrl(q)}\n\nTe avisamos apenas esté listo 🙌`;
-      if(kind==='enviar')return `Hola${nombre} 👋, te comparto la cotización ${q.num} de 3dproject.ve:\n\n• ${item}\n• Total: $${fmt(tot)} ${mon}${bs(tot)}\n\nPara iniciar la producción se requiere el 70 %.${q.div?' Precio para pago en dólares (efectivo, Zelle o USDT).':' Si el pago en Bs. se hace después de 24 h, el monto se recalcula a la tasa BCV del día.'}${q.validUntil?` Válida hasta el ${fmtD(q.validUntil)}.`:''}${q.track?`\n\nPuedes verla y aprobarla con un toque aquí:\n${trackUrl(q)}`:'\n\n¿Te la confirmo?'}`;
+      if(kind==='seguimiento')return `¡Hola${nombre}! Confirmamos tu pedido ${q.num} de ${BIZ.name} ✅\n\n• ${item}\n\nPuedes ver en qué etapa va en este enlace, se actualiza solo:\n${trackUrl(q)}\n\nTe avisamos apenas esté listo 🙌`;
+      if(kind==='enviar')return `Hola${nombre} 👋, te comparto la cotización ${q.num} de ${BIZ.name}:\n\n• ${item}\n• Total: $${fmt(tot)} ${mon}${bs(tot)}\n\nPara iniciar la producción se requiere el 70 %.${q.div?' Precio para pago en dólares (efectivo, Zelle o USDT).':' Si el pago en Bs. se hace después de 24 h, el monto se recalcula a la tasa BCV del día.'}${q.validUntil?` Válida hasta el ${fmtD(q.validUntil)}.`:''}${q.track?`\n\nPuedes verla y aprobarla con un toque aquí:\n${trackUrl(q)}`:'\n\n¿Te la confirmo?'}`;
       if(kind==='recordar')return `Hola${nombre}, ¿pudiste revisar la cotización ${q.num} (${item})? Sigue disponible por $${fmt(tot)} ${mon}${bs(tot)}.${q.track?`\n\nPuedes verla y aprobarla aquí:\n${trackUrl(q)}`:''}\n\nCualquier duda me avisas 🙌`;
       if(kind==='listo')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya está listo 🎉.`+(pend>0.009?`\n\nSaldo pendiente: $${fmt(pend)} ${mon}${bs(pend)}.`:'')+`\n\n¿Cuándo te lo entregamos?`+link;
       if(kind==='imprimiendo')return `¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya entró a impresión 🖨️.`+(q.fechaEntrega?` Entrega estimada: ${fmtFecha(q.fechaEntrega).replace(/\.$/,'')}.`:'')+link;
@@ -3344,7 +3436,7 @@
       const sello=!fd||!fd.s?'':fd.listo?`\n\n🎁 ¡Completaste tu tarjeta! Tu próximo pedido tiene ${fd.pct} % de descuento.`:`\n\n🎁 Llevas ${fd.s} de ${fd.n} sellos para ganar ${fd.pct} % de descuento.`;
       if(kind==='entregado')return (q.envio
         ?`¡Hola${nombre}! Tu pedido ${q.num} (${item}) ya va en camino${q.envioAgencia?' por '+q.envioAgencia:''} 🚚.`+(q.guia?`\n\nNúmero de guía: ${q.guia}`:'')+link
-        :`¡Hola${nombre}! Gracias por tu compra en 3dproject.ve 🙌. Tu pedido ${q.num} quedó entregado.`+(q.track?`\n\n¿Nos cuentas qué te pareció? Puedes calificarlo aquí:\n${trackUrl(q)}`:''))+sello;
+        :`¡Hola${nombre}! Gracias por tu compra en ${BIZ.name} 🙌. Tu pedido ${q.num} quedó entregado.`+(q.track?`\n\n¿Nos cuentas qué te pareció? Puedes calificarlo aquí:\n${trackUrl(q)}`:''))+sello;
       return `Hola${nombre}, te escribo por el saldo del pedido ${q.num} (${item}): $${fmt(pend)} ${mon}${bs(pend)}. ¿Me confirmas cuando lo envíes? Gracias 🙏`;
     }
     const waLink=(q,kind)=>'https://wa.me/'+waPhone(q.telefono)+'?text='+encodeURIComponent(waText(q,kind));
@@ -3749,7 +3841,7 @@
       const gTot=prods.reduce((s,x)=>s+x.gan,0),hTot=prods.reduce((s,x)=>s+x.min,0)/60,prom=hTot>0?gTot/hTot:0;
       // 2) Clientes que no vuelven (compraron y llevan 30 días o más sin pedir)
       const idos=Object.values(clientsMap()).filter(c=>c.total>0&&daysSince(c.last)>=30).sort((a,b)=>b.total-a.total);
-      const waVolver=c=>`https://wa.me/${waPhone(c.telefono)}?text=${encodeURIComponent('¡Hola '+String(c.nombre).split(' ')[0]+'! Te saluda 3dproject.ve 😊 Hace tiempo que no te vemos. ¿Tienes algún proyecto en mente? Te lo cotizamos sin compromiso.')}`;
+      const waVolver=c=>`https://wa.me/${waPhone(c.telefono)}?text=${encodeURIComponent('¡Hola '+String(c.nombre).split(' ')[0]+'! Te saluda '+BIZ.name+' 😊 Hace tiempo que no te vemos. ¿Tienes algún proyecto en mente? Te lo cotizamos sin compromiso.')}`;
       // 3) Cotizaciones perdidas
       const cerr=won.length+lost.length,cierre=cerr?Math.round(won.length/cerr*100):0;
       const vencidas=quotes.filter(isExpired);
@@ -4293,7 +4385,7 @@
     const movRules=()=>`Movimientos de dinero: "tipo" es Ingreso si entró dinero (vendí, cobré, me pagaron) y Egreso si salió (compré, pagué, gasté). "concepto": corto, qué se vendió o compró y a quién. "monto": solo el número que dijo, sin convertir. "moneda": USD salvo que diga bolívares o Bs. "categoria": para Ingreso una de ${CATS_IN.join(', ')}; para Egreso una de ${CATS_OUT.join(', ')}. "metodo": uno de ${METHODS.join(', ')}, solo si lo dijo; si no, "". "fecha": AAAA-MM-DD; hoy es ${today()}. Solo incluye movimientos que ya ocurrieron y con monto dicho. Nunca inventes montos.`;
     const TASK_RULES='Tareas: separa cada cosa por hacer en una tarea distinta. Cada una es un título corto que empieza con un verbo en infinitivo (máximo 15 palabras), sin muletillas, saludos ni repeticiones. Conserva SIEMPRE nombres, cantidades, gramos, horas, fechas y montos: "cotizar una pieza que dura 5 horas y pesa 90 gramos para Luis" queda "Cotizar pieza de 5 horas y 90 gramos para Luis". No agregues tareas que no dijo.';
     async function asstAI(){
-      const system=`Eres el asistente de 3dproject.ve, un negocio de impresión 3D en Venezuela. Hablas con el dueño dentro de su app. Responde en español, corto y directo, sin Markdown. Contesta solo en JSON.
+      const system=`Eres el asistente de ${BIZ.name}, un negocio de impresión 3D en Venezuela. Hablas con el dueño dentro de su app. Responde en español, corto y directo, sin Markdown. Contesta solo en JSON.
 
 Elige una "accion":
 - "cotizar": quiere una cotización y dio al menos el peso en gramos y el tiempo de impresión. Rellena "cotizacion"; la app calcula el precio, no lo inventes. Si falta el peso o el tiempo, usa "ninguna" y pregúntale lo que falta.
