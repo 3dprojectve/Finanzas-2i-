@@ -253,8 +253,13 @@
   }
 
   // ── Envío nacional: el cliente deja la agencia y sus datos, y confirma la agencia en el mapa ──
+  function finishedSt(o){return o.status==='entregada'||o.status==='cancelado';}
+  var RETIRO_BTN='<button class="btn ghost" id="s-retiro" style="margin-top:12px">Prefiero pasarlo buscando</button><div class="err" id="r-err"></div>';
   function shipHTML(o){
-    if(!o.envio)return '';
+    if(o.retiro||(o.envio&&store.get('3dp-retiro-'+token)&&!editShip)){
+      return '<div class="card" id="ship"><h2>Retiro en persona</h2><div class="sub">Lo pasas buscando en Maracay. Te escribimos por WhatsApp para acordar el lugar y la hora.</div>'+(finishedSt(o)?'':'<button class="btn ghost" id="s-edit" style="margin-top:12px">Mejor envíenmelo por agencia</button>')+'</div>';
+    }
+    if(!o.envio)return finishedSt(o)?'':'<div class="card" id="ship"><h2>Entrega en persona</h2><div class="sub">Lo recibes en Maracay. Coordinamos el lugar y la hora por WhatsApp.</div><button class="btn ghost" id="s-pide" style="margin-top:12px">Prefiero que me lo envíen por agencia</button></div>';
     var sentAt=store.get('3dp-envio-'+token),done=o.envioOk||sentAt;
     if(o.status==='entregada'){
       return '<div class="card"><h2>Envío nacional</h2><div class="ok" style="margin-top:0"><span>🚚</span><span><b>Tu pedido fue enviado'+(o.agencia?' por '+esc(o.agencia):'')+'.</b>'+
@@ -262,7 +267,7 @@
     }
     if(done&&!editShip){
       return '<div class="card" id="ship"><h2>Envío nacional</h2><div class="ok" style="margin-top:0"><span>✅</span><span><b>Recibimos tus datos de envío'+(o.agencia?' ('+esc(o.agencia)+')':'')+'.</b> Cuando tu pedido esté listo lo enviamos a esa agencia y aquí verás el número de guía.</span></div>'+
-        '<button class="btn ghost" id="s-edit" style="margin-top:12px">Cambiar mis datos de envío</button></div>';
+        '<button class="btn ghost" id="s-edit" style="margin-top:12px">Cambiar mis datos de envío</button>'+RETIRO_BTN+'</div>';
     }
     return '<div class="card" id="ship"><h2>Envío nacional</h2>'+
       '<div class="sub">Tu pedido se envía por agencia. Déjanos los datos de la persona que lo va a retirar y la agencia donde lo quieres recibir.</div>'+
@@ -279,7 +284,17 @@
       '<div><label for="s-tel">Teléfono</label><input id="s-tel" type="tel" maxlength="20" placeholder="0412-1234567" autocomplete="tel"/></div></div>'+
       '<div class="err" id="s-err"></div>'+
       '<button class="btn" id="s-btn" style="margin-top:14px" disabled>Enviar datos de envío</button>'+
-      '<div class="small" id="s-hint" style="text-align:center">Elige la empresa y la agencia donde quieres recibir tu pedido.</div></div>';
+      '<div class="small" id="s-hint" style="text-align:center">Elige la empresa y la agencia donde quieres recibir tu pedido.</div>'+RETIRO_BTN+'</div>';
+  }
+
+  // El cliente cambia de opinión: ya no quiere envío, lo pasa buscando. Si no se puede guardar, lo dice por WhatsApp.
+  function pideRetiro(){
+    var b=g('s-retiro');b.disabled=true;b.textContent='Guardando…';
+    var v={ws:cur.ws,num:String(cur.num||''),agencia:'Retiro',nombre:String(cur.cliente||''),cedula:'',telefono:'',ciudad:'',direccion:'Lo pasa buscando'},f={confirmado:{booleanValue:true},creadoEn:{integerValue:String(Date.now())}};
+    for(var k in v)f[k]={stringValue:v[k]};
+    fetch(BASE+'envios/'+token+'?key='+KEY,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:f})})
+      .then(function(r){if(!r.ok)throw new Error('http');store.set('3dp-retiro-'+token,'1');editShip=false;draw(cur);var s=g('ship');if(s)s.scrollIntoView({behavior:'smooth',block:'start'});})
+      .catch(function(){b.disabled=false;b.textContent='Prefiero pasarlo buscando';g('r-err').innerHTML='No se pudo guardar desde aquí. <a class="lnk" style="margin:0" target="_blank" rel="noopener" href="'+waT('Hola, prefiero pasar buscando el pedido '+cur.num+' en vez del envío.')+'">Avísanos por WhatsApp</a>';});
   }
 
   // ── Agencias registradas (archivo agencias.json, en la misma carpeta) ──
@@ -641,7 +656,9 @@
     var pb=g('p-btn');if(pb)pb.onclick=sendPay;
     var mb=g('s-map-btn');if(mb)mb.onclick=showMap;
     var sb=g('s-btn');if(sb)sb.onclick=sendShip;
-    var se=g('s-edit');if(se)se.onclick=function(){editShip=true;draw(cur);var s=g('ship');if(s)s.scrollIntoView({behavior:'smooth',block:'start'});};
+    var pi=g('s-pide');if(pi)pi.onclick=function(){window.open(waT('Hola, prefiero que me envíen el pedido '+cur.num+' por agencia.'),'_blank','noopener');};
+    var rt=g('s-retiro');if(rt)rt.onclick=pideRetiro;
+    var se=g('s-edit');if(se)se.onclick=function(){if(cur.retiro&&!cur.envio){window.open(waT('Hola, prefiero que me envíen el pedido '+cur.num+' por agencia.'),'_blank','noopener');return;}store.set('3dp-retiro-'+token,'');editShip=true;draw(cur);var s=g('ship');if(s)s.scrollIntoView({behavior:'smooth',block:'start'});};
     // Si cambia la dirección después de confirmar, hay que volver a revisar el mapa
     ['s-dir','s-ciudad'].forEach(function(id){var el=g(id);if(el)el.oninput=el.onchange=function(){if(shipSel)return;if(g('s-map').innerHTML){g('s-map').innerHTML='';g('s-btn').disabled=true;}};});
     var ag=g('s-agencia');

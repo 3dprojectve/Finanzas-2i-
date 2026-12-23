@@ -32,4 +32,9 @@ export default async function({ev,sl,ok}){
   const temas=await ev("return [...document.querySelectorAll('.aj-it')].map(b=>b.dataset.t)");ok('Ajustes es un menú completo',temas.length>=14,temas);
   for(const t of temas){await ev(`abrirAjuste(${JSON.stringify(t)})`);ok('ajuste '+t,await ev("return [...document.querySelectorAll('.settings-section')].filter(e=>e.offsetParent).length===1"));await ev("abrirAjuste('')")}
   await ev("irAjuste('Cajas del dinero')");ok('Cajas abre su ajuste directo',await ev("return document.querySelector('.settings-section[style=\"\"]')?.innerText.includes('Cajas del dinero')||[...document.querySelectorAll('.settings-section')].find(e=>e.offsetParent)?.innerText.includes('Cajas del dinero')"));
+  // El cliente pidió pasar buscando un pedido que iba por envío
+  await ev("__envio({['trkq6abcdefghij']:{ws:'Rsj0XrkxkQRpabCqmHlRCYjC6QJ2',num:'COT-0013',agencia:'Retiro',nombre:'Heither',creadoEn:1}});goTab('orders');setOrdersView('pedidos')");await sl(200);
+  ok('ofrece cambiar a retiro',await ev("return [...document.querySelectorAll('.ped')].some(p=>p.innerText.includes('Prefiere pasarlo buscando')&&p.innerText.includes('Cambiar a retiro'))"));
+  await ev("[...document.querySelectorAll('.ped-btn')].find(b=>b.textContent==='Cambiar a retiro').click()");await sl(300);
+  ok('queda como retiro y sigue con Entregar',await ev("return __db.quotes.q6.envio===false&&[...document.querySelectorAll('.ped')].some(p=>p.innerText.includes('Heither')&&p.innerText.includes('Entregar'))"));
 }

@@ -207,7 +207,7 @@
         status:q.status==='rechazada'?'cancelado':isWon(q)?q.status:'enviada',noPack:!!q.noPack,steps:q.steps||{},updatedAt:Date.now(),
         // Para que el cliente pueda aprobar y pagar desde su enlace: total, lo ya cobrado, tasa del día y datos de pago
         qid:q.id||'',url:trackUrl(q),total:r2(qTotRef(q)),paid:Math.min(1,q.paidFrac||0),bcv:bcvRate||0,
-        entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||ships[q.track]),agencia:String(ships[q.track]?.agencia||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,fid:fidOf(q),div:!!q.div,
+        entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||(ships[q.track]&&ships[q.track].agencia!=='Retiro')),retiro:ships[q.track]?.agencia==='Retiro',agencia:String((ships[q.track]?.agencia==='Retiro'?'':ships[q.track]?.agencia)||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,fid:fidOf(q),div:!!q.div,
         validUntil:q.validUntil||0,taller:tallerPub(),pago:q.div?'':String(cotizCfg.pagoInfo||'').slice(0,800)} // en divisas los datos los envía el dueño por WhatsApp;
       try{
         // Si no hay conexión no se espera eternamente: el dato queda en cola y sube solo

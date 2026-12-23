@@ -265,6 +265,7 @@
     }
     function shipHTML(q){
       const s=(q.track&&ships[q.track])||webShip(q);
+      if(s?.agencia==='Retiro')return `<div class="ord-note ord-note--warn"><i class="fa-solid fa-person-walking"></i> <strong>El cliente prefiere pasarlo buscando.</strong> Lo pidió desde su enlace.${canWrite()&&q.status!=='entregada'?`<div class="order-actions"><button class="ord-btn ord-btn--main" onclick="toggleEnvio('${q.id}',null,true)"><i class="fa-solid fa-check"></i> Cambiar a retiro en persona</button></div>`:''}</div>`;
       if(!s)return `<div class="ord-note"><i class="fa-solid fa-truck-fast"></i> <strong>Envío nacional.</strong> ${isWon(q)?'El cliente todavía no llena sus datos de envío en el enlace.':'Cuando confirmes el pedido, el cliente llena sus datos de envío en el enlace.'}</div>`;
       const dir=[s.agencia,s.direccion,s.ciudad,'Venezuela'].filter(Boolean).join(', ');
       return `<div class="ord-note ord-note--ok"><i class="fa-solid fa-truck-fast"></i> <strong>Envío por ${esc(s.agencia||'')}</strong>${q.guia?' · guía '+esc(q.guia):''}
@@ -277,10 +278,11 @@
       try{await navigator.clipboard.writeText(t);showToast('Datos de envío copiados ✓');}
       catch(_){showToast('No se pudo copiar','err');}
     };
-    window.toggleEnvio=async(id,el)=>{
+    const quiereRetiro=q=>!!(q.envio&&q.track&&ships[q.track]?.agencia==='Retiro'&&q.status!=='entregada'&&q.status!=='rechazada');
+    window.toggleEnvio=async(id,el,directo)=>{
       const q=findQ(id);if(!q)return;
       const back=()=>{if(el)el.checked=!!q.envio;};
-      if(q.envio&&!confirm('¿Quitar el envío nacional de '+q.num+'? Pasa a entrega personal.')){back();return;}
+      if(q.envio&&!directo&&!confirm('¿Quitar el envío nacional de '+q.num+'? Pasa a entrega personal.')){back();return;}
       const patch={envio:!q.envio};
       // también en el borrador guardado, para que al Editar no vuelva al valor anterior
       if(q.draft&&Object.keys(q.draft).length)patch.draft={...q.draft,'q-entrega':!q.envio};

@@ -2348,7 +2348,7 @@
             if(e?.name==='AbortError')return;
             // El teléfono a veces exige un toque nuevo para abrir Compartir: se le pide con un botón
             if(e?.name==='NotAllowedError'){
-              openModal('PDF listo','<p style="margin:0 0 14px;color:var(--muted);font-size:.92rem">El PDF de '+esc(numCot)+' ya está preparado. Toca el botón y elige WhatsApp.</p>',async()=>{
+              openModal('PDF listo','<p style="margin:0 0 14px;color:var(--text2);font-size:.92rem">El PDF de '+esc(numCot)+' ya está preparado. Toca el botón y elige WhatsApp.</p>',async()=>{
                 closeModal();
                 try{await go();}catch(e2){if(e2?.name!=='AbortError'){doc.save(fname);showToast('PDF descargado');}}
               },'Compartir PDF');
@@ -2882,6 +2882,7 @@
     }
     function shipHTML(q){
       const s=(q.track&&ships[q.track])||webShip(q);
+      if(s?.agencia==='Retiro')return `<div class="ord-note ord-note--warn"><i class="fa-solid fa-person-walking"></i> <strong>El cliente prefiere pasarlo buscando.</strong> Lo pidió desde su enlace.${canWrite()&&q.status!=='entregada'?`<div class="order-actions"><button class="ord-btn ord-btn--main" onclick="toggleEnvio('${q.id}',null,true)"><i class="fa-solid fa-check"></i> Cambiar a retiro en persona</button></div>`:''}</div>`;
       if(!s)return `<div class="ord-note"><i class="fa-solid fa-truck-fast"></i> <strong>Envío nacional.</strong> ${isWon(q)?'El cliente todavía no llena sus datos de envío en el enlace.':'Cuando confirmes el pedido, el cliente llena sus datos de envío en el enlace.'}</div>`;
       const dir=[s.agencia,s.direccion,s.ciudad,'Venezuela'].filter(Boolean).join(', ');
       return `<div class="ord-note ord-note--ok"><i class="fa-solid fa-truck-fast"></i> <strong>Envío por ${esc(s.agencia||'')}</strong>${q.guia?' · guía '+esc(q.guia):''}
@@ -2894,10 +2895,11 @@
       try{await navigator.clipboard.writeText(t);showToast('Datos de envío copiados ✓');}
       catch(_){showToast('No se pudo copiar','err');}
     };
-    window.toggleEnvio=async(id,el)=>{
+    const quiereRetiro=q=>!!(q.envio&&q.track&&ships[q.track]?.agencia==='Retiro'&&q.status!=='entregada'&&q.status!=='rechazada');
+    window.toggleEnvio=async(id,el,directo)=>{
       const q=findQ(id);if(!q)return;
       const back=()=>{if(el)el.checked=!!q.envio;};
-      if(q.envio&&!confirm('¿Quitar el envío nacional de '+q.num+'? Pasa a entrega personal.')){back();return;}
+      if(q.envio&&!directo&&!confirm('¿Quitar el envío nacional de '+q.num+'? Pasa a entrega personal.')){back();return;}
       const patch={envio:!q.envio};
       // también en el borrador guardado, para que al Editar no vuelva al valor anterior
       if(q.draft&&Object.keys(q.draft).length)patch.draft={...q.draft,'q-entrega':!q.envio};
@@ -3493,7 +3495,7 @@
         status:q.status==='rechazada'?'cancelado':isWon(q)?q.status:'enviada',noPack:!!q.noPack,steps:q.steps||{},updatedAt:Date.now(),
         // Para que el cliente pueda aprobar y pagar desde su enlace: total, lo ya cobrado, tasa del día y datos de pago
         qid:q.id||'',url:trackUrl(q),total:r2(qTotRef(q)),paid:Math.min(1,q.paidFrac||0),bcv:bcvRate||0,
-        entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||ships[q.track]),agencia:String(ships[q.track]?.agencia||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,fid:fidOf(q),div:!!q.div,
+        entrega:q.fechaEntrega||'',foto:!!q.foto,nfotos:Math.min(3,q.nfotos||(q.foto?1:0)),fotoAt:q.fotoAt||0,opinion:q.opinion||0,envio:!!q.envio,envioOk:!!(q.envioOk||(ships[q.track]&&ships[q.track].agencia!=='Retiro')),retiro:ships[q.track]?.agencia==='Retiro',agencia:String((ships[q.track]?.agencia==='Retiro'?'':ships[q.track]?.agencia)||q.envioAgencia||'').slice(0,20),guia:String(q.guia||'').slice(0,40),guiaFoto:!!q.guiaFoto,fid:fidOf(q),div:!!q.div,
         validUntil:q.validUntil||0,taller:tallerPub(),pago:q.div?'':String(cotizCfg.pagoInfo||'').slice(0,800)} // en divisas los datos los envía el dueño por WhatsApp;
       try{
         // Si no hay conexión no se espera eternamente: el dato queda en cola y sube solo
@@ -3817,6 +3819,7 @@
       const st=q.status||'borrador',id=q.id,pend=qPend(q)*qTotRef(q);
       if(!canWrite())return null;
       if(hayPago(q))return [`openPedido('${id}')`,'Revisar pago'];
+      if(quiereRetiro(q))return [`toggleEnvio('${id}',null,true)`,'Cambiar a retiro'];
       if(q.autoPend?.texto&&st!=='rechazada')return [`sendPend('${id}',this)`,'Enviar aviso',1];
       if(!isWon(q)&&clientApproved(q))return [`setQuoteStatus('${id}','aprobada')`,'Aprobar'];
       if(st==='borrador')return q.origen==='web'?[`setQuoteStatus('${id}','aprobada')`,'Confirmar']:[`waQuote('${id}','enviar')`,'Enviar',1];
@@ -3834,6 +3837,7 @@
     function pedEstado(q){
       const st=q.status||'borrador',pend=qPend(q)*qTotRef(q),hoy=today(),d=daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime());
       if(hayPago(q))return ['Reportó un pago, revísalo'];
+      if(quiereRetiro(q))return ['Prefiere pasarlo buscando'];
       if(isLate(q))return ['Atrasado, era para el '+diaCorto(q.fechaEntrega),1];
       if(!isWon(q)&&clientApproved(q))return ['El cliente la aprobó'];
       if(isExpired(q))return ['Venció, revisa el precio',1];
@@ -3853,7 +3857,7 @@
       const list=quotes.filter(q=>ordersFilter==='todos'?true:ordersFilter==='cerrados'?done(q):ordersFilter==='cobrar'?(isWon(q)&&qPend(q)*qTotRef(q)>0.009):!done(q)).filter(matchSearch);
       const grupo=q=>{
         const st=q.status||'borrador',pend=qPend(q)*qTotRef(q);
-        if(hayPago(q)||clientApproved(q)&&!isWon(q)||st==='borrador'||q.autoPend?.texto||isLate(q)||isExpired(q)||(st==='aprobada'&&(q.paidFrac||0)<0.001)||(st==='entregada'&&pend>0.009))return 0;
+        if(hayPago(q)||quiereRetiro(q)||clientApproved(q)&&!isWon(q)||st==='borrador'||q.autoPend?.texto||isLate(q)||isExpired(q)||(st==='aprobada'&&(q.paidFrac||0)<0.001)||(st==='entregada'&&pend>0.009))return 0;
         if(st==='enviada')return daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime())>=2?0:3;
         return st==='lista'?2:1;
       };

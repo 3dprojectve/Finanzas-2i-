@@ -244,7 +244,7 @@
             if(e?.name==='AbortError')return;
             // El teléfono a veces exige un toque nuevo para abrir Compartir: se le pide con un botón
             if(e?.name==='NotAllowedError'){
-              openModal('PDF listo','<p style="margin:0 0 14px;color:var(--muted);font-size:.92rem">El PDF de '+esc(numCot)+' ya está preparado. Toca el botón y elige WhatsApp.</p>',async()=>{
+              openModal('PDF listo','<p style="margin:0 0 14px;color:var(--text2);font-size:.92rem">El PDF de '+esc(numCot)+' ya está preparado. Toca el botón y elige WhatsApp.</p>',async()=>{
                 closeModal();
                 try{await go();}catch(e2){if(e2?.name!=='AbortError'){doc.save(fname);showToast('PDF descargado');}}
               },'Compartir PDF');

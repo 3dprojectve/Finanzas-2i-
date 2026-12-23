@@ -40,6 +40,7 @@
       const st=q.status||'borrador',id=q.id,pend=qPend(q)*qTotRef(q);
       if(!canWrite())return null;
       if(hayPago(q))return [`openPedido('${id}')`,'Revisar pago'];
+      if(quiereRetiro(q))return [`toggleEnvio('${id}',null,true)`,'Cambiar a retiro'];
       if(q.autoPend?.texto&&st!=='rechazada')return [`sendPend('${id}',this)`,'Enviar aviso',1];
       if(!isWon(q)&&clientApproved(q))return [`setQuoteStatus('${id}','aprobada')`,'Aprobar'];
       if(st==='borrador')return q.origen==='web'?[`setQuoteStatus('${id}','aprobada')`,'Confirmar']:[`waQuote('${id}','enviar')`,'Enviar',1];
@@ -57,6 +58,7 @@
     function pedEstado(q){
       const st=q.status||'borrador',pend=qPend(q)*qTotRef(q),hoy=today(),d=daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime());
       if(hayPago(q))return ['Reportó un pago, revísalo'];
+      if(quiereRetiro(q))return ['Prefiere pasarlo buscando'];
       if(isLate(q))return ['Atrasado, era para el '+diaCorto(q.fechaEntrega),1];
       if(!isWon(q)&&clientApproved(q))return ['El cliente la aprobó'];
       if(isExpired(q))return ['Venció, revisa el precio',1];
@@ -76,7 +78,7 @@
       const list=quotes.filter(q=>ordersFilter==='todos'?true:ordersFilter==='cerrados'?done(q):ordersFilter==='cobrar'?(isWon(q)&&qPend(q)*qTotRef(q)>0.009):!done(q)).filter(matchSearch);
       const grupo=q=>{
         const st=q.status||'borrador',pend=qPend(q)*qTotRef(q);
-        if(hayPago(q)||clientApproved(q)&&!isWon(q)||st==='borrador'||q.autoPend?.texto||isLate(q)||isExpired(q)||(st==='aprobada'&&(q.paidFrac||0)<0.001)||(st==='entregada'&&pend>0.009))return 0;
+        if(hayPago(q)||quiereRetiro(q)||clientApproved(q)&&!isWon(q)||st==='borrador'||q.autoPend?.texto||isLate(q)||isExpired(q)||(st==='aprobada'&&(q.paidFrac||0)<0.001)||(st==='entregada'&&pend>0.009))return 0;
         if(st==='enviada')return daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime())>=2?0:3;
         return st==='lista'?2:1;
       };

@@ -25,6 +25,7 @@ const __extra={comprobantes:{abcdefghijkl:{ws:'U1',num:'COT-0001',monto:500,mone
 const __emit=path=>{const f=__subs[path];if(typeof f!=='function')return;const o=path.endsWith('transactions')?__db.transactions:path.endsWith('quotes')?__db.quotes:__extra[path]||{};
  const docs=Object.entries(o).map(([id,v])=>({id,data:()=>v}));f({docs,forEach:g=>docs.forEach(g),docChanges:()=>[],exists:()=>false,data:()=>null,metadata:{}});};
 const onSnapshot=(r,f)=>{__subs[r.path]=f;setTimeout(()=>__emit(r.path),50);return()=>{}};
+window.__envio=o=>{__extra.envios=o;__emit('envios');};
 const __cont={cot:0};const runTransaction=async(d,f)=>{if(window.__offline)throw new Error('offline');return f({get:async()=>({exists:()=>__cont.cot>0,data:()=>({cot:__cont.cot})}),set:(r,v)=>{__cont.cot=v.cot}})};window.__cont=__cont;
 const getDoc=async()=>({exists:()=>false,data:()=>({})}),getDocs=async()=>({docs:[],empty:true,forEach(){}});
 const __at=r=>{const p=r.path.split('/'),id=p.pop(),col=p[p.length-1];return col==='transactions'||col==='quotes'?[__db[col],id,p.join('/')]:null};
