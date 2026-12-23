@@ -295,7 +295,7 @@ service cloud.firestore {
     match /envios/{clave} {
       allow create, update: if request.resource.data.keys().hasOnly(
                           ['ws', 'num', 'agencia', 'nombre', 'cedula', 'telefono', 'ciudad', 'direccion', 'confirmado', 'creadoEn'])
-                    && request.resource.data.agencia in ['MRW', 'Zoom', 'Tealca']
+                    && request.resource.data.agencia in ['MRW', 'Zoom', 'Tealca', 'Retiro']
                     && shortText(request.resource.data.num, 30)
                     && shortText(request.resource.data.nombre, 80)
                     && shortText(request.resource.data.cedula, 14)
