@@ -439,7 +439,7 @@
     };
     window.sendPago=id=>{
       const q=findQ(id);if(!q)return;
-      if(!String(cotizCfg.pagoInfo||'').trim()){showToast('Primero escribe tus datos de pago en Ajustes','err');goTab('settings');return;}
+      if(!String(cotizCfg.pagoInfo||'').trim()){showToast('Primero escribe tus datos de pago','err');irAjuste('Datos de pago para el cliente');return;}
       if(!waPhone(q.telefono)){showToast(q.num+' no tiene teléfono del cliente','err');return;}
       window.open(waLink(q,'pago'),'_blank','noopener');
     };

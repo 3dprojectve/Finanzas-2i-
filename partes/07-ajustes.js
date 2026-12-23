@@ -1,4 +1,24 @@
     // ── Settings ──────────────────────────────
+    // Ajustes es un menú: cada tema se abre solo. ajAbierto = título de la sección a la vista ('' = menú)
+    let ajAbierto='',ajPedido='';
+    window.irAjuste=t=>{ajPedido=t;goTab('settings');};
+    window.abrirAjuste=t=>{ajAbierto=t;ajustesMenu();document.getElementById('main-content').scrollTop=0;};
+    const AJ_GRUPOS=[['Mi negocio',['Datos del taller','Tasa de cobro (para no perder)','Tasas del día','Datos de pago para el cliente']],['Dinero y clientes',['Cajas del dinero','Tarjeta de fidelidad','Seguimiento automático por WhatsApp','Tu plan','Talleres que usan el cotizador']],['Aplicación',['Apariencia','Avisos en este dispositivo','Asistente con IA','Usuarios y permisos','Cuenta','Respaldo y exportación','Instalar como app','Versión','Firebase']]];
+    const AJ_SUB={'Datos del taller':()=>taller.nombre,'Tasa de cobro (para no perder)':()=>cobroRate()>0?'Bs. '+fmt(cobroRate())+' por dólar':'','Tasas del día':()=>bcvRate>0?'BCV Bs. '+fmt(bcvRate):'Sin conexión','Datos de pago para el cliente':()=>cotizCfg.pagoInfo?'Es lo que ve el cliente en su enlace':'Falta escribirlos',
+      'Cajas del dinero':()=>cajasOn()?'$'+fmt(fijosTotal(cajasCfg()))+' de gastos fijos al mes':'Apagadas','Tarjeta de fidelidad':()=>fidCfg().on?fidCfg().n+' sellos, '+fidCfg().pct+' % de descuento':'Apagada','Seguimiento automático por WhatsApp':()=>autoWAOn()?'Encendido':'Apagado',
+      'Apariencia':()=>document.documentElement.getAttribute('data-theme')==='light'?'Claro':'Oscuro','Asistente con IA':()=>'Cotiza, anota y registra por voz','Usuarios y permisos':()=>'Quién entra y qué puede hacer','Cuenta':()=>currentUser?.email||'','Respaldo y exportación':()=>'Se guarda solo cada domingo','Versión':()=>APP_VERSION,'Avisos en este dispositivo':()=>'Pagos, pedidos y tareas','Talleres que usan el cotizador':()=>'Planes y vencimientos','Instalar como app':()=>'Para abrirla desde tu pantalla de inicio','Firebase':()=>'Conexión con tus datos'};
+    function ajustesMenu(){
+      const mc=document.getElementById('main-content'),S=[...mc.querySelectorAll('.settings-section')].map(e=>({e,l:e.querySelector('.settings-label'),t:(e.querySelector('.settings-label')?.textContent||'').trim()}));
+      const cual=S.find(s=>s.t===ajAbierto);if(!cual)ajAbierto='';
+      S.forEach(s=>s.e.style.display=s===cual?'':'none');
+      let m=document.getElementById('aj-menu');if(!m){m=document.createElement('div');m.id='aj-menu';mc.querySelector('.page-title').after(m);}
+      mc.querySelector('.page-title').style.display=cual?'none':'';
+      if(cual){m.innerHTML='<button type="button" class="aj-volver" onclick="abrirAjuste(\'\')"><i class="fa-solid fa-arrow-left"></i> Ajustes</button>';return;}
+      const usado=new Set(),fila=s=>{usado.add(s);const ic=s.l.querySelector('i,svg')?.outerHTML||'',sub=AJ_SUB[s.t]?.()||'';return `<button type="button" class="hoy-it aj-it" data-t="${esc(s.t)}" onclick="abrirAjuste(this.dataset.t)"><span class="hoy-av">${ic}</span><span class="hoy-tx"><b>${esc(s.t.replace(' (para no perder)','').replace('Seguimiento automático por WhatsApp','WhatsApp automático').replace(' para el cliente',''))}</b><small>${esc(sub)}</small></span><i class="fa-solid fa-chevron-right hoy-go"></i></button>`;};
+      const G=AJ_GRUPOS.map(([n,ts])=>[n,ts.map(t=>S.find(s=>s.t===t)).filter(Boolean).map(fila).join('')]);
+      const otros=S.filter(s=>!usado.has(s)).map(fila).join('');if(otros)G[2][1]+=otros;
+      m.innerHTML=G.filter(g=>g[1]).map(([n,h])=>`<div class="ped-h"><span>${n}</span></div><div class="hoy-list">${h}</div>`).join('');
+    }
     function renderSettings(){
       setTimeout(()=>drawPush(),0);
       document.getElementById('main-content').innerHTML=`
@@ -159,6 +179,7 @@
           <div class="settings-label"><i class="fa-solid fa-database"></i> Firebase</div>
           <div class="settings-desc">Proyecto <strong>dprojectve</strong> · ${allTxs.length} transaccion${allTxs.length!==1?'es':''} sincronizada${allTxs.length!==1?'s':''}.</div>
         </div>`;
+      ajustesMenu();
       renderMembersList();
       if(isAdmin()&&inviteCode===undefined)loadInvite();
     }

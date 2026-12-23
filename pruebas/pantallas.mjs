@@ -25,4 +25,11 @@ export default async function({ev,sl,ok}){
   await ev("document.getElementById('qb-btn').click()");await sl(500);
   ok('guarda la cotización',await ev("return Object.values(__db.quotes).some(q=>q.cliente==='Prueba Pasos'&&q.gramos===40&&q.precioUSD>0)"));
   ok('todos los campos tienen nombre',await ev("goTab('cotizador');return [...document.querySelectorAll('#main-content input:not([type=hidden]):not([type=file]),#main-content select')].filter(e=>!e.labels?.length&&!e.getAttribute('aria-label')).map(e=>e.id).join(',')")==='');
+  // Inicio y Ajustes
+  await ev("goTab('dashboard');setDashVista('resumen')");await sl(150);
+  ok('la meta y el taller salen en Inicio',await ev("return !!document.querySelector('.hero-meta b')&&document.querySelectorAll('.rail button').length>=2"));
+  await ev("goTab('settings')");await sl(150);
+  const temas=await ev("return [...document.querySelectorAll('.aj-it')].map(b=>b.dataset.t)");ok('Ajustes es un menú completo',temas.length>=14,temas);
+  for(const t of temas){await ev(`abrirAjuste(${JSON.stringify(t)})`);ok('ajuste '+t,await ev("return [...document.querySelectorAll('.settings-section')].filter(e=>e.offsetParent).length===1"));await ev("abrirAjuste('')")}
+  await ev("irAjuste('Cajas del dinero')");ok('Cajas abre su ajuste directo',await ev("return document.querySelector('.settings-section[style=\"\"]')?.innerText.includes('Cajas del dinero')||[...document.querySelectorAll('.settings-section')].find(e=>e.offsetParent)?.innerText.includes('Cajas del dinero')"));
 }

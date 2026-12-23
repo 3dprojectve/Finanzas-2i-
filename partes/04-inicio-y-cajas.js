@@ -29,7 +29,7 @@
 
     // ── Dashboard ─────────────────────────────
     const PERIODS={todo:'Todo el historial',mes:'Este mes',anterior:'Mes pasado',ano:'Este año'};
-    let dashPeriod='todo';
+    let dashPeriod='mes';
     try{const v=localStorage.getItem('3dp-periodo');if(PERIODS[v])dashPeriod=v;}catch(_){}
     window.setPeriod=v=>{dashPeriod=v;try{localStorage.setItem('3dp-periodo',v);}catch(_){}render();};
     function inPeriod(t){
@@ -161,10 +161,11 @@
       if(key!==cajasSnapKey&&isAdmin()&&ws){cajasSnapKey=key;setDoc(doc(db,'users',ws,'settings','cajas'),snap).catch(()=>{});}
       const barra=(v,m)=>`<div class="caja-bar"><i style="width:${m>0?Math.min(100,Math.round(v/m*100)):0}%"></i></div>`;
       const orden=['rep','op','deuda','reg','res','sueldo','crec'].filter(k=>!(k==='deuda'&&cf.deuda<=0&&!c.saldo.deuda));
-      return `<div class="panel cajas">
-        <div class="section-label">Tus cajas del dinero <span class="cajas-tot">Deberías tener ${c.total<0?'−':''}$${fmt(Math.abs(c.total))} en total</span></div>
-        <div class="cajas-grid">${orden.map(k=>`<div class="caja ${c.saldo[k]<-0.005?'neg-caja':''}">
-          <span>${CAJA_NOM[k]}</span><strong>${c.saldo[k]<-0.005?'−':''}$${fmt(Math.abs(c.saldo[k]))}</strong><small>${CAJA_USO[k]}</small></div>`).join('')}</div>
+      const pos=orden.filter(k=>c.saldo[k]>0.005),nota={deuda:cf.deuda>0?`Faltan $${fmt(Math.max(0,cf.deuda-c.ent.deuda))} por apartar`:'',reg:cf.meta>0?`${Math.round(c.ent.reg/cf.meta*100)} % de $${fmt(cf.meta)}`:'',op:`Cubre $${fmt(c.opMes)} de $${fmt(c.fij)} este mes`};
+      return `<div class="hero"><div class="hero-top"><span>Deberías tener</span></div><div class="hero-big">${c.total<0?'−':''}$${fmt(Math.abs(c.total))}</div>
+          ${pos.length&&c.total>0?`<div class="caja-pila" aria-hidden="true">${pos.map(k=>`<i class="ck-${k}" style="flex:${c.saldo[k]}"></i>`).join('')}</div>`:''}</div>
+        <div class="hoy-list" style="margin-bottom:14px">${orden.map(k=>`<div class="hoy-it"><i class="caja-pto ck-${k}"></i><div class="hoy-tx"><b>${CAJA_NOM[k]}</b><small>${nota[k]||CAJA_USO[k]}</small></div><strong class="caja-num ${c.saldo[k]<-0.005?'neg':''}">${c.saldo[k]<-0.005?'−':''}$${fmt(Math.abs(c.saldo[k]))}</strong></div>`).join('')}</div>
+        <div class="panel cajas">
         ${cf.deuda>0?`<div class="caja-meta"><span>Deuda: apartado $${fmt(c.ent.deuda)} de $${fmt(cf.deuda)}${c.sal.deuda?` · pagado $${fmt(c.sal.deuda)}`:''}</span>${barra(c.ent.deuda,cf.deuda)}</div>`:''}
         <div class="caja-meta"><span>Registro de la empresa: $${fmt(c.ent.reg)} de $${fmt(cf.meta)}</span>${barra(c.ent.reg,cf.meta)}</div>
         <div class="caja-meta"><span>Gastos fijos de este mes: $${fmt(c.opMes)} de $${fmt(c.fij)}</span>${barra(c.opMes,c.fij)}</div>
@@ -189,7 +190,42 @@
         </div>
         ${vistaSeg()}
         ${cajasHTML()}
-        <div class="btn-wrap"><button class="btn-ghost" onclick="goTab('settings')"><i class="fa-solid fa-sliders"></i> Ajustar porcentajes y gastos fijos</button></div>`;
+        <div class="btn-wrap"><button class="btn-ghost" onclick="irAjuste('Cajas del dinero')"><i class="fa-solid fa-sliders"></i> Ajustar porcentajes y gastos fijos</button></div>`;
+    }
+
+    // Meta de ventas del mes: lo confirmado en Pedidos contra lo que quieres vender
+    const metaVentas=()=>Number(cotizCfg.metaVentas??(es3dp()?900:0))||0;
+    function metaHTML(){
+      const n=new Date(),en=d=>d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();
+      const v=r2(quotes.filter(q=>isWon(q)&&en(q.approvedAt?new Date(q.approvedAt):qDate(q))).reduce((s,q)=>s+qTotRef(q),0)),m=metaVentas(),p=m>0?Math.round(v/m*100):0;
+      if(!m)return isAdmin()?'<button type="button" class="hero-meta" onclick="editMeta()">Pon una meta de ventas para el mes</button>':'';
+      return `<button type="button" class="hero-meta" onclick="editMeta()" aria-label="Meta de ventas del mes: ${p} %. Tocar para cambiarla"><span class="hero-bar"><i style="width:${Math.min(100,p)}%"></i></span><span class="hero-ml"><span>Ventas del mes: $${fmt(v)} de $${fmt(m)}</span><b>${p} %</b></span></button>`;
+    }
+    window.editMeta=()=>{
+      if(!isAdmin())return;
+      openModal('Meta de ventas del mes',`<div class="settings-desc">Se compara con el total de los pedidos confirmados este mes. Déjala en 0 para no mostrarla.</div><div class="form-group"><label for="meta-v">Meta en dólares (ref. BCV)</label><input type="text" inputmode="decimal" id="meta-v" value="${metaVentas()||''}" placeholder="900"/></div>`,()=>{
+        const v=pn(document.getElementById('meta-v').value);
+        cotizCfg={...cotizCfg,metaVentas:isNaN(v)?0:Math.max(0,Math.min(1e6,v))};
+        try{localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}
+        setDoc(doc(db,'users',ws,'settings','cotizador'),cotizCfg).catch(()=>showToast('Guardada solo en este dispositivo','err'));
+        closeModal();render();
+      },'Guardar meta');
+    };
+    // Ganancia de los últimos seis meses, en barras
+    function barrasMesHTML(){
+      const n=new Date(),ms=[];
+      for(let i=5;i>=0;i--){const d=new Date(n.getFullYear(),n.getMonth()-i,1);ms.push({k:d.getFullYear()+'-'+d.getMonth(),l:d.toLocaleDateString('es-VE',{month:'short'}).replace('.',''),g:0});}
+      const ix=Object.fromEntries(ms.map(m=>[m.k,m]));
+      allTxs.forEach(t=>{const d=txDate(t),m=ix[d.getFullYear()+'-'+d.getMonth()];if(!m)return;if(t.type==='Ingreso')m.g+=t.amount||0;else if(t.type==='Egreso'&&!NON_OPEX.includes(t.category))m.g-=t.amount||0;});
+      if(ms.filter(m=>m.g).length<2)return '';
+      const max=Math.max(1,...ms.map(m=>Math.abs(m.g)));
+      return `<div class="hero-barras" role="img" aria-label="Ganancia por mes: ${ms.map(m=>m.l+' $'+fmt(m.g)).join(', ')}">${ms.map(m=>`<span class="${m.g<0?'neg':''}"><i style="height:${Math.max(4,Math.round(Math.abs(m.g)/max*34))}px"></i>${m.l}</span>`).join('')}</div>`;
+    }
+    function enTallerHTML(){
+      const l=quotes.filter(q=>IN_PROD.includes(q.status)).sort((a,b)=>(a.fechaEntrega||'9999').localeCompare(b.fechaEntrega||'9999'));
+      if(!l.length)return '';
+      return `<div class="home-sec"><h3>En el taller</h3><button type="button" onclick="setOrdersView('estados')">Ver todo</button></div>
+        <div class="rail">${l.slice(0,6).map(q=>`<button type="button" onclick="openPedido('${q.id}')">${capasHTML(q)}<b>${esc(qLabel(q))}</b><small>${stName(q.status,q.envio)}${q.fechaEntrega?', '+(isLate(q)?'atrasado':'para el '+diaCorto(q.fechaEntrega)):''}</small></button>`).join('')}</div>`;
     }
 
     function renderDashboard(){
@@ -237,20 +273,23 @@
             </select><i class="fa-solid fa-chevron-down"></i></label>
           </div>
           <div class="hero-big">${utilidad<0?'−':''}$${fmt(Math.abs(utilidad))}</div>
-          <div class="hero-bs">≈ Bs. ${fmt(utilidad*bcvRate)} a tasa BCV · sin inversión ni pago a socios</div>
-          <div class="hero-split">
-            <div>Entró<strong>$${fmt(income)}</strong></div>
-            <div>Salió<strong>$${fmt(expense)}</strong></div>
-            <button type="button" onclick="goTab('orders')">Te deben<strong>$${fmt(a.porCobrar)}</strong></button>
-          </div>
+          <div class="hero-bs">Bs. ${fmt(utilidad*bcvRate)} a tasa BCV, sin inversión ni pago a socios</div>
+          ${metaHTML()}
+          ${barrasMesHTML()}
         </div>
-        <div class="quick">
-          <button type="button" onclick="goTab('cotizador')"><i class="fa-solid fa-file-invoice-dollar"></i>Cotizar</button>
-          <button type="button" onclick="goTab('converter')"><i class="fa-solid fa-arrow-right-arrow-left"></i>Convertir</button>
-          ${cajasOn()?`<button type="button" onclick="setDashVista('cajas')"><i class="fa-solid fa-piggy-bank"></i>Cajas</button>`:`<button type="button" onclick="goTab('history')"><i class="fa-solid fa-list-ul"></i>Historial</button>`}
-          <button type="button" onclick="setOrdersView('reportes')"><i class="fa-solid fa-chart-column"></i>Reportes</button>
+        <div class="tres">
+          <div><small>Entró</small><b>$${fmt(income)}</b></div>
+          <div><small>Salió</small><b>$${fmt(expense)}</b></div>
+          <button type="button" onclick="setOrdersFilter('cobrar');setOrdersView('pedidos')"><small>Te deben</small><b>$${fmt(a.porCobrar)}</b></button>
+        </div>
+        <div class="rap">
+          <button type="button" onclick="goTab('cotizador')">Cotizar</button>
+          <button type="button" onclick="goTab('converter')">Convertir</button>
+          <button type="button" onclick="goTab('history')">Historial</button>
+          <button type="button" onclick="setOrdersView('reportes')">Reportes</button>
         </div>
         ${paraHoyHTML()}
+        ${enTallerHTML()}
         <div class="home-sec"><h3>Últimos movimientos</h3>${nTx?`<button type="button" onclick="goTab('history')">Historial</button>`:''}</div>
         <div class="tx-list">
           ${nTx===0
@@ -307,7 +346,7 @@
       if(isAdmin()&&allTxs.length+quotes.length>=10){
         let at='';try{at=localStorage.getItem('3dp-backup-at')||'';}catch(_){}
         const dias=at?Math.floor((Date.now()-new Date(at).getTime())/864e5):-1;
-        if(dias<0||dias>=30)rows.push(row('fa-solid fa-box-archive','r','Guarda un respaldo',dias<0?'Aún no lo has hecho en este dispositivo':'El último tiene '+dias+' días',null,`goTab('settings')`));
+        if(dias<0||dias>=30)rows.push(row('fa-solid fa-box-archive','r','Guarda un respaldo',dias<0?'Aún no lo has hecho en este dispositivo':'El último tiene '+dias+' días',null,`irAjuste('Respaldo y exportación')`));
       }
       const more=rl.length>3?`<button type="button" onclick="openReminders()">Ver ${rl.length}</button>`:'';
       return `<div class="home-sec"><h3>Para hoy</h3>${more}</div>

@@ -1106,3 +1106,37 @@ h1,.page-title,#modal-title,.brand-text,.login-logo-text h1{font-weight:800;lett
   .cotiz-save-btn{display:none;}
 }
 @media(min-width:760px){.paso-nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px;}}
+
+/* Inicio: meta del mes, seis meses en barras y lo que está en el taller */
+.hero-meta{display:block;width:100%;border:0;background:none;color:inherit;font:inherit;font-size:14px;font-weight:600;text-align:left;padding:12px 0 0;cursor:pointer;min-height:44px;position:relative;z-index:1;}
+.hero-bar{display:block;height:8px;border-radius:99px;background:rgba(246,241,231,.2);overflow:hidden;}
+.hero-bar i{display:block;height:100%;border-radius:99px;background:#b9dfc8;}
+.hero-ml{display:flex;justify-content:space-between;font-size:12px;margin-top:6px;}
+.hero-barras{display:flex;gap:8px;align-items:flex-end;margin-top:12px;}
+.hero-barras span{flex:1;text-align:center;font-size:12px;line-height:1.5;}
+.hero-barras i{display:block;border-radius:4px 4px 2px 2px;background:rgba(246,241,231,.32);}
+.hero-barras span:last-child i{background:#b9dfc8;}
+.hero-barras .neg i{background:#e79a92;}
+.tres{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:-6px 0 8px;}
+.tres>*{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;font:inherit;color:var(--text);text-align:left;min-width:0;}
+.tres button{cursor:pointer;}
+.tres small{display:block;font-size:12px;color:var(--text2);}
+.tres b{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;}
+.rap{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.rap button{border:0;background:var(--green-lt);color:var(--green);font:inherit;font-size:14px;font-weight:700;border-radius:var(--r-sm);min-height:44px;padding:0 2px;cursor:pointer;}
+.rail{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;}
+.rail button{display:flex;flex-direction:column;align-items:flex-start;flex:0 0 46%;min-width:0;max-width:240px;scroll-snap-align:start;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px;font:inherit;color:var(--text);text-align:left;cursor:pointer;}
+.rail b{display:block;max-width:100%;font-size:14px;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.rail small{display:block;font-size:12px;color:var(--text2);line-height:1.35;}
+/* Cajas */
+.caja-pila{display:flex;gap:3px;height:16px;margin-top:12px;position:relative;z-index:1;}
+.caja-pila i{border-radius:4px;min-width:5px;}
+.caja-pto{width:12px;height:12px;border-radius:4px;border:1px solid var(--text2);flex:none;}
+.ck-rep{background:#f6f1e7;}.ck-op{background:#b9dfc8;}.ck-deuda{background:#e79a92;}.ck-reg{background:#7db696;}.ck-res{background:#5c8f79;}.ck-sueldo{background:#d8cbb0;}.ck-crec{background:#93a89c;}
+.caja-num{font-size:14px;font-variant-numeric:tabular-nums;}
+.caja-num.neg{color:var(--neg);}
+/* Ajustes como menú */
+.aj-it{width:100%;border:0;border-top:1px solid var(--border);background:none;font:inherit;color:var(--text);text-align:left;cursor:pointer;min-height:60px;}
+.aj-it .asst-ico{width:18px;height:18px;}
+.aj-volver{border:0;background:none;color:var(--green);font:inherit;font-size:16px;font-weight:700;min-height:44px;padding:0;margin-bottom:8px;cursor:pointer;}
+@media(min-width:900px){#aj-menu{max-width:640px;}}
