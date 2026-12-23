@@ -3,8 +3,13 @@
 # Actualiza: la etiqueta app-version, version.json, los ?v= de app.css, app.js y logos, y la versión del service worker.
 import re, sys, json
 
+from unir import unir
+
 ver = sys.argv[1]
 assert re.fullmatch(r'\d{4}\.\d{2}\.\d{2}[a-z0-9.]*', ver), 'Formato: 2027.01.18'
+
+# une las secciones de partes/ antes de publicar
+open('app.js', 'w', encoding='utf-8', newline='\n').write(unir())
 
 def cambiar(ruta, fn):
     t = open(ruta, encoding='utf-8').read()

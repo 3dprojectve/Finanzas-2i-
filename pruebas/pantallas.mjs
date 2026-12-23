@@ -1,0 +1,19 @@
+// Recorre cada pantalla y prueba el siguiente paso de cada pedido
+export default async function({ev,sl,ok}){
+  const ancho=()=>ev(`const m=document.getElementById('main-content');return Math.max(document.documentElement.scrollWidth-innerWidth,m.scrollWidth-m.clientWidth)`);
+  for(const [n,js] of [['inicio',"goTab('dashboard')"],['cajas',"setDashVista('cajas')"],['resumen',"setDashVista('resumen')"],['convertir',"goTab('converter')"],['cotizador',"goTab('cotizador')"],['pedidos',"goTab('orders');setOrdersView('pedidos')"],...['estados','produccion','filamento','clientes','reportes','aprendizaje'].map(v=>[v,`setOrdersView('${v}')`]),['historial',"goTab('history')"],['tareas',"goTab('tasks')"],['ajustes',"goTab('settings')"]]){
+    await ev(js);await sl(150);const l=await ev(`return document.getElementById('main-content').innerText.length`);
+    ok(n+' muestra algo',l>40,l);const d=await ancho();ok(n+' cabe en el teléfono',d<=1,d+' px de más');
+  }
+  await ev("goTab('orders');setOrdersView('pedidos');setOrdersFilter('activos')");await sl(150);
+  const cat=await ev(`return [...document.querySelectorAll('.ped')].map(p=>p.querySelector('b').textContent+'|'+(p.querySelector('.ped-btn')?.textContent||''))`);
+  const debe={'Cliente Uno':'Enviar','Luis Ejemplo':'Cobrar 70 %','Alexa Ejemplo':'Recordar','Angel Ejemplo':'Empacar','Valeria Ejemplo':'Ya está lista','Heither Ejemplo':'Subir guía'};
+  for(const [c,b] of Object.entries(debe))ok('siguiente paso de '+c,cat.includes(c+'|'+b),JSON.stringify(cat));
+  for(const q of ['q1','q2','q3','q4','q5','q6','q7']){await ev(`openPedido('${q}')`);await sl(80);ok('detalle '+q,await ev(`const h=document.querySelector('.hoja');return !!h&&h.scrollWidth<=h.clientWidth+1&&h.querySelectorAll('button').length>3`))}
+  await ev("closePedido()");ok('el detalle se cierra',await ev("return !document.getElementById('hoja')"));
+  await ev("openPedido('q2');document.querySelector('.hoja-main').click()");await sl(300);
+  ok('empacar cambia la etapa y sigue abierto',await ev("return __db.quotes.q2.status==='empacando'&&!!document.getElementById('hoja')"),await ev("return __db.quotes.q2.status"));
+  await ev("closePedido();[...document.querySelectorAll('.ped')].find(p=>p.innerText.includes('Alexa')).querySelector('.ped-btn').click()");await sl(200);
+  ok('recordar abre WhatsApp',await ev("return __abiertos.some(u=>u.includes('wa.me/58412'))"));
+  await ev("openPedido('q2');goTab('tasks')");await sl(100);ok('al cambiar de pestaña se cierra el detalle',await ev("return !document.getElementById('hoja')"));
+}

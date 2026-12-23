@@ -1197,6 +1197,7 @@
     // ── Render ────────────────────────────────
     function render(){
       document.body.dataset.tab=activeTab;
+      if(activeTab!=='orders')closePedido(); // el detalle solo vive en Pedidos
       if(activeTab==='dashboard')renderDashboard();
       else if(activeTab==='converter')renderConverter();
       else if(activeTab==='cotizador')renderCotizador();
@@ -1352,7 +1353,7 @@
       const barra=(v,m)=>`<div class="caja-bar"><i style="width:${m>0?Math.min(100,Math.round(v/m*100)):0}%"></i></div>`;
       const orden=['rep','op','deuda','reg','res','sueldo','crec'].filter(k=>!(k==='deuda'&&cf.deuda<=0&&!c.saldo.deuda));
       return `<div class="panel cajas">
-        <div class="section-label">Tus cajas del dinero <span class="cajas-tot">Deberías tener $${fmt(c.total)} en total</span></div>
+        <div class="section-label">Tus cajas del dinero <span class="cajas-tot">Deberías tener ${c.total<0?'−':''}$${fmt(Math.abs(c.total))} en total</span></div>
         <div class="cajas-grid">${orden.map(k=>`<div class="caja ${c.saldo[k]<-0.005?'neg-caja':''}">
           <span>${CAJA_NOM[k]}</span><strong>${c.saldo[k]<-0.005?'−':''}$${fmt(Math.abs(c.saldo[k]))}</strong><small>${CAJA_USO[k]}</small></div>`).join('')}</div>
         ${cf.deuda>0?`<div class="caja-meta"><span>Deuda: apartado $${fmt(c.ent.deuda)} de $${fmt(cf.deuda)}${c.sal.deuda?` · pagado $${fmt(c.sal.deuda)}`:''}</span>${barra(c.ent.deuda,cf.deuda)}</div>`:''}
@@ -1488,7 +1489,7 @@
         else rows.push(row('fa-solid fa-file-invoice-dollar','r','Enviar cotización a '+c,n+' · '+esc(txt),wa('Enviar',`remindOne('${q.id}','enviar',this)`)));
       });
       const pl=(n,u,v)=>n+' '+(n!==1?v:u);
-      if(todos.length)rows.push(row('fa-solid fa-microphone-lines','r',pl(todos.length,'cotización por hacer','cotizaciones por hacer'),'Las dictaste o llegaron de la web',null,`goTab('tasks')`));
+      if(todos.length)rows.push(row('fa-solid fa-microphone-lines','r',pl(todos.length,'tarea pendiente','tareas pendientes'),'Dictadas, de la web o de WhatsApp',null,`goTab('tasks')`));
       if(a.pagos)rows.push(row('fa-solid fa-receipt','c',pl(a.pagos,'pago reportado','pagos reportados'),'Revísalo y regístralo',null,`goTab('orders')`));
       if(a.aprobadas)rows.push(row('fa-solid fa-circle-check','r',pl(a.aprobadas,'cotización aprobada','cotizaciones aprobadas'),'Falta que la confirmes',null,`goTab('orders')`));
       if(a.atrasados)rows.push(row('fa-solid fa-calendar-xmark','n',pl(a.atrasados,'pedido atrasado','pedidos atrasados'),'Pasó la fecha prometida',null,`goTab('orders')`));
@@ -1572,7 +1573,7 @@
     function renderCotizador(){
       document.getElementById('main-content').innerHTML=`
         <div class="page-head page-head--row">
-          <div class="page-title">Generador de Cotizaciones</div>
+          <div class="page-title">Nueva cotización</div>
           <button class="btn-ghost" onclick="resetQuote()"><i class="fa-solid fa-rotate-left"></i> Nueva cotización</button>
         </div>
         <div class="cotiz-nota-top">
@@ -1605,7 +1606,7 @@
             <div class="cotiz-row-2">
               <div class="form-group"><label>Cantidad de piezas</label><input type="number" id="q-cant" value="1" min="1" oninput="calcQuote()"/></div>
               <div class="form-group">
-                <label>Precio en cotizacion</label>
+                <label>Precio en la cotización</label>
                 <select id="q-modo" onchange="calcQuote()" style="-webkit-appearance:none">
                   <option value="unit">Por pieza individual</option>
                   <option value="total">Total del lote completo</option>
@@ -1637,7 +1638,7 @@
               <div class="rate-info" id="q-fecha-sug"></div>
             </div>
 
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-cube" style="color:var(--green)"></i> Parametros de impresion</div>
+            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-cube" style="color:var(--green)"></i> Parámetros de impresión</div>
             <div class="cotiz-row-4">
               <div class="form-group"><label>Horas</label><input type="number" id="q-horas" value="1" min="0" oninput="calcQuote()"/></div>
               <div class="form-group"><label>Minutos</label><input type="number" id="q-minutos" value="30" min="0" max="59" oninput="calcQuote()"/></div>
@@ -1663,7 +1664,7 @@
             <div class="cotiz-row-2">
               <div class="form-group"><label>Costo material ($/kg)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-costoMat" value="25.00" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/></div>
               <div class="form-group">
-                <label>Amortizacion impresora ($/hr) <span class="cotiz-tip" title="Precio impresora / vida util en horas + electricidad + desgaste. Ej: $300 / 3000h = $0.10 + $0.02 elec + $0.02 desgaste = $0.14/hr">?</span></label>
+                <label>Amortización impresora ($/hr) <span class="cotiz-tip" title="Precio impresora / vida util en horas + electricidad + desgaste. Ej: $300 / 3000h = $0.10 + $0.02 elec + $0.02 desgaste = $0.14/hr">?</span></label>
                 <input type="text" inputmode="decimal" autocomplete="off" id="q-amort" value="0.15" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/>
               </div>
             </div>
@@ -1705,7 +1706,7 @@
               </div>
             </div>
 
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-box" style="color:var(--green)"></i> Packaging</div>
+            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-box" style="color:var(--green)"></i> Empaque</div>
             <div class="cotiz-row-2">
               <div class="form-group"><label>Costo real del empaque ($)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-emp-costo" value="0.50" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/></div>
               <div class="form-group">
@@ -1763,7 +1764,7 @@
             <div class="cotiz-section-title"><i class="fa-solid fa-receipt" style="color:var(--neg)"></i> Tu costo real (lo que pagas tú)</div>
             <div class="cotiz-breakdown">
               <div class="cotiz-row-item"><span>Material (+ error)</span><span id="q-res-material">$0.00</span></div>
-              <div class="cotiz-row-item"><span>Maquina (+ error)</span><span id="q-res-maquina">$0.00</span></div>
+              <div class="cotiz-row-item"><span>Máquina (+ error)</span><span id="q-res-maquina">$0.00</span></div>
               <div class="cotiz-row-item"><span>Post-proceso (mano de obra)</span><span id="q-res-postproc">$0.00</span></div>
               <div class="cotiz-row-item"><span>Empaque (costo real)</span><span id="q-res-emp-raw">$0.00</span></div>
               <div class="cotiz-row-item" id="q-row-arg-raw" style="display:none"><span>Argolla (costo real)</span><span id="q-res-arg-raw">$0.00</span></div>
@@ -3746,40 +3747,103 @@
       if(activeTab==='orders')render();else goTab('orders');
     };
     window.setOrdersFilter=f=>{ordersFilter=f;render();};
+    // Cuatro pestañas; las vistas que van juntas se eligen debajo
+    const ORD_TABS=[['pedidos','En curso',['pedidos']],['taller','Taller',['estados','produccion','filamento']],['clientes','Clientes',['clientes']],['reportes','Reportes',['reportes','historial','aprendizaje']]];
+    const ORD_SUB={estados:'Estados',produccion:'Cola de impresión',filamento:'Filamento',reportes:'Ventas',historial:'Movimientos',aprendizaje:'Aprendizaje'};
     function ordersSeg(on){
-      const views=[['pedidos','Pedidos','fa-clipboard-list'],['historial','Historial','fa-list-ul'],['estados','Estados','fa-list-check'],['produccion','Producción','fa-industry'],['clientes','Clientes','fa-address-book'],['reportes','Reportes','fa-chart-column'],['filamento','Filamento','fa-circle-notch'],['aprendizaje','Aprendizaje','fa-brain']];
-      return `<div class="seg">${views.map(([k,l,i])=>`<button class="seg-btn ${on===k?'on':''}" onclick="setOrdersView('${k}')"><i class="fa-solid ${i}"></i> ${l}</button>`).join('')}</div>`;
+      const tab=ORD_TABS.find(t=>t[2].includes(on))||ORD_TABS[0];
+      return `<div class="tabs" role="tablist">${ORD_TABS.map(t=>`<button type="button" role="tab" aria-selected="${t===tab}" class="${t===tab?'on':''}" onclick="setOrdersView('${t[2][0]}')">${t[1]}</button>`).join('')}</div>
+        ${tab[2].length>1?`<div class="subtabs">${tab[2].map(v=>`<button type="button" class="${v===on?'on':''}" onclick="setOrdersView('${v}')">${ORD_SUB[v]}</button>`).join('')}</div>`:''}`;
     }
     function renderOrders(){
       document.getElementById('main-content').innerHTML=`
-        <div class="page-head">
-          <div class="page-title">Pedidos</div>
-          <div class="page-sub">De la cotización al cobro, sin volver a escribir</div>
-        </div>
-        ${ordersView==='pedidos'?remindersBtnHTML():''}
+        <div class="page-title" style="margin-bottom:6px">Pedidos</div>
         ${ordersSeg(ordersView)}
-        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
+        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
+      drawPedido();
     }
-    function ordersListHTML(){
+    function ordersKpis(){
       const now=new Date();
       const inMonth=q=>{const d=qDate(q);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();};
       const cotizado=quotes.filter(inMonth).reduce((s,q)=>s+qTotRef(q),0);
       const won=quotes.filter(isWon),lost=quotes.filter(q=>q.status==='rechazada');
       const cierre=won.length+lost.length>0?Math.round(won.length/(won.length+lost.length)*100)+'%':'—';
       const a=orderAlerts();
-      const filters=[['activos','Activos'],['cobrar','Por cobrar'],['cerrados','Cerrados'],['todos','Todos']];
-      const done=q=>q.status==='rechazada'||(q.status==='entregada'&&qPend(q)*qTotRef(q)<=0.009);
-      const list=quotes.filter(q=>ordersFilter==='todos'?true:ordersFilter==='cerrados'?done(q):ordersFilter==='cobrar'?(isWon(q)&&qPend(q)*qTotRef(q)>0.009):!done(q)).filter(matchSearch);
-      return `
-        <div class="kpi-grid">
+      return `<div class="kpi-grid">
           <div class="kpi"><span>Cotizado este mes</span><strong>$${fmt(cotizado)}</strong></div>
           <div class="kpi"><span>Tasa de cierre</span><strong>${cierre}</strong></div>
           <div class="kpi"><span>Por cobrar</span><strong class="${a.porCobrar>0.009?'neg':''}">$${fmt(a.porCobrar)}</strong></div>
           <div class="kpi"><span>En producción</span><strong>${quotes.filter(q=>IN_PROD.includes(q.status)).length}</strong></div>
-        </div>
-        <div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="ord-search" placeholder="Buscar por cliente, número o pieza" value="${esc(ordersSearch)}" oninput="setOrdersSearch(this.value)" autocomplete="off"/></div>
-        <div class="chips">${filters.map(([k,l])=>`<button class="chip ${ordersFilter===k?'on':''}" onclick="setOrdersFilter('${k}')">${l}</button>`).join('')}</div>
-        ${list.length===0?`<div class="empty"><i class="fa-regular fa-clipboard" style="font-size:28px;margin-bottom:10px;display:block"></i>${quotes.length?'Nada en este filtro.':'Aún no hay cotizaciones guardadas.<br>Ve a <strong>Cotizar</strong> y toca <strong>Guardar cotización</strong>.'}</div>`:list.map(orderCard).join('')}`;
+        </div>`;
+    }
+    const hayPago=q=>!!q.track&&proofs.some(p=>p.track===q.track);
+    // El siguiente paso de cada pedido: es el único botón de su tarjeta. [función, texto, es WhatsApp]
+    function nextAct(q){
+      const st=q.status||'borrador',id=q.id,pend=qPend(q)*qTotRef(q);
+      if(!canWrite())return null;
+      if(hayPago(q))return [`openPedido('${id}')`,'Revisar pago'];
+      if(q.autoPend?.texto&&st!=='rechazada')return [`sendPend('${id}',this)`,'Enviar aviso',1];
+      if(!isWon(q)&&clientApproved(q))return [`setQuoteStatus('${id}','aprobada')`,'Aprobar'];
+      if(st==='borrador')return q.origen==='web'?[`setQuoteStatus('${id}','aprobada')`,'Confirmar']:[`waQuote('${id}','enviar')`,'Enviar',1];
+      if(st==='enviada')return isExpired(q)?[`renewQuote('${id}')`,'Renovar']:[`waQuote('${id}','recordar')`,'Recordar',1];
+      if(st==='aprobada')return pend>0.009&&(q.paidFrac||0)<0.001?[`payQuote('${id}')`,'Cobrar 70 %']:[`setQuoteStatus('${id}','imprimiendo')`,'Imprimir'];
+      if(st==='imprimiendo')return q.noPack?[`setQuoteStatus('${id}','lista')`,'Ya está lista']:[`setQuoteStatus('${id}','empacando')`,'Empacar'];
+      if(st==='empacando')return [`setQuoteStatus('${id}','lista')`,'Ya está lista'];
+      if(st==='lista')return pend>0.009?[`payQuote('${id}')`,'Cobrar']:q.envio?(q.guia?[`deliverQuote('${id}')`,'Marcar enviado']:[`guideDialog('${id}')`,'Subir guía']):[`deliverQuote('${id}')`,'Entregar'];
+      if(st==='entregada'&&pend>0.009)return [`waQuote('${id}','cobrar')`,'Cobrar',1];
+      return null;
+    }
+    const capasHTML=q=>{const n=isWon(q)?WON.indexOf(q.status)+1:0;return `<span class="capas" role="img" aria-label="${stName(q.status||'borrador',q.envio)}">${[5,4,3,2,1].map(k=>`<i class="${k<=n?'on':''}"></i>`).join('')}</span>`;};
+    const diaCorto=s=>new Date(s+'T12:00:00').toLocaleDateString('es-VE',{weekday:'short',day:'numeric'}).replace(/[.,]/g,'');
+    // Una frase con lo que importa del pedido ahora mismo
+    function pedEstado(q){
+      const st=q.status||'borrador',pend=qPend(q)*qTotRef(q),hoy=today(),d=daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime());
+      if(hayPago(q))return ['Reportó un pago, revísalo'];
+      if(isLate(q))return ['Atrasado, era para el '+diaCorto(q.fechaEntrega),1];
+      if(!isWon(q)&&clientApproved(q))return ['El cliente la aprobó'];
+      if(isExpired(q))return ['Venció, revisa el precio',1];
+      if(st==='borrador')return [q.origen==='web'?'Pedido de la tienda por confirmar':'Borrador sin enviar'];
+      if(st==='enviada')return [d>=2?'Sin respuesta hace '+d+' días':'Enviada, esperando respuesta'];
+      const paga=pend>0.009?(q.paidFrac>0.001?'faltan $'+fmt(pend):'falta cobrar todo'):'pagado';
+      if(st==='rechazada')return ['Rechazada'];
+      return [stName(st,q.envio)+(q.fechaEntrega&&st!=='entregada'?(q.fechaEntrega===hoy?', se entrega hoy':', para el '+diaCorto(q.fechaEntrega)):'')+', '+paga,q.fechaEntrega===hoy&&pend>0.009];
+    }
+    function pedRow(q){
+      const a=nextAct(q),[txt,mal]=pedEstado(q);
+      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small><small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
+    }
+    function ordersListHTML(){
+      const filters=[['activos','En curso'],['cobrar','Por cobrar'],['cerrados','Cerrados'],['todos','Todos']];
+      const done=q=>q.status==='rechazada'||(q.status==='entregada'&&qPend(q)*qTotRef(q)<=0.009);
+      const list=quotes.filter(q=>ordersFilter==='todos'?true:ordersFilter==='cerrados'?done(q):ordersFilter==='cobrar'?(isWon(q)&&qPend(q)*qTotRef(q)>0.009):!done(q)).filter(matchSearch);
+      const grupo=q=>{
+        const st=q.status||'borrador',pend=qPend(q)*qTotRef(q);
+        if(hayPago(q)||clientApproved(q)&&!isWon(q)||st==='borrador'||q.autoPend?.texto||isLate(q)||isExpired(q)||(st==='aprobada'&&(q.paidFrac||0)<0.001)||(st==='entregada'&&pend>0.009))return 0;
+        if(st==='enviada')return daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime())>=2?0:3;
+        return st==='lista'?2:1;
+      };
+      const rec=canWrite()?reminderList().length:0;
+      const G=['Te toca a ti','En el taller','Listos','Esperando al cliente'].map((n,i)=>[n,list.filter(q=>grupo(q)===i)]).filter(g=>g[1].length);
+      const cuerpo=ordersFilter==='activos'?G.map(([n,l],i)=>`<div class="ped-h"><span>${n}<em>${l.length}</em></span>${i===0&&rec?`<button type="button" onclick="openReminders()">Recordatorios (${rec})</button>`:''}</div><div class="ped-lista">${l.map(pedRow).join('')}</div>`).join(''):`<div class="ped-h"><span>${filters.find(f=>f[0]===ordersFilter)[1]}<em>${list.length}</em></span></div><div class="ped-lista">${list.map(pedRow).join('')}</div>`;
+      return `
+        <div class="ord-busca"><div class="search-box"><i class="fa-solid fa-magnifying-glass"></i><input type="search" id="ord-search" aria-label="Buscar pedidos" placeholder="Cliente, número o pieza" value="${esc(ordersSearch)}" oninput="setOrdersSearch(this.value)" autocomplete="off"/></div>
+        <select aria-label="Qué pedidos ver" onchange="setOrdersFilter(this.value)">${filters.map(([k,l])=>`<option value="${k}" ${ordersFilter===k?'selected':''}>${l}</option>`).join('')}</select></div>
+        ${list.length===0?`<div class="empty"><i class="fa-regular fa-clipboard" style="font-size:28px;margin-bottom:10px;display:block"></i>${quotes.length?'Nada por aquí.':'Aún no hay cotizaciones guardadas.<br>Toca <strong>+</strong> y elige <strong>Cotización</strong>.'}</div>`:cuerpo}`;
+    }
+    // ── Detalle del pedido ──
+    let pedidoAbierto=null;
+    window.openPedido=id=>{pedidoAbierto=id;if(activeTab!=='orders')goTab('orders');else drawPedido(true);document.querySelector('.hoja')?.classList.add('entra');document.querySelector('.hoja-x')?.focus({preventScroll:true});};
+    window.closePedido=()=>{pedidoAbierto=null;document.getElementById('hoja')?.remove();};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pedidoAbierto&&document.getElementById('g-modal')?.style.display!=='flex')closePedido();});
+    function drawPedido(){
+      const q=pedidoAbierto&&findQ(pedidoAbierto);let h=document.getElementById('hoja');
+      if(!q||activeTab!=='orders'){pedidoAbierto=null;h?.remove();return;}
+      const y=h?.firstElementChild?.scrollTop||0,mas=h?.dataset.id===pedidoAbierto&&!!h.querySelector('.hoja-mas')?.open;
+      if(!h){h=document.createElement('div');h.id='hoja';h.className='hoja-fondo';h.addEventListener('click',e=>{if(e.target===h)closePedido();});document.body.appendChild(h);}
+      h.innerHTML=`<div class="hoja" role="dialog" aria-modal="true" aria-label="Pedido ${esc(q.num||'')}">${orderCard(q)}</div>`;
+      h.dataset.id=pedidoAbierto;
+      if(mas)h.querySelector('.hoja-mas')?.setAttribute('open','');
+      h.firstElementChild.scrollTop=y;
     }
     function orderCard(q){
       const tot=qTotRef(q),pend=qPend(q)*tot,paidPct=Math.min(100,Math.round((q.paidFrac||0)*100));
@@ -3834,17 +3898,27 @@
         if(st==='rechazada')acts.push(btn(`setQuoteStatus('${q.id}','enviada')`,'rotate-left','Reabrir'));
         if(isAdmin())acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));
       }
-      return `<div class="order-card">
-        <div class="order-top"><span class="order-num">${esc(q.num||'')}</span><span class="st st-${st} now">${stIcon(st,q.envio)} ${stName(st,q.envio)}</span></div>
-        ${isWon(q)?stTrack(q):''}
-        <div class="order-title">${esc(q.cliente||'')} — ${esc(qLabel(q))}</div>
-        <div class="order-meta">${q.div?`<strong>Paga en divisas</strong> · $${fmt(tot)}`:`$${fmt(tot)} ref. BCV · $${fmt(qTotDiv(q))} en divisas`} · ${fmtD(qDate(q))}${q.by?' · por '+esc(String(q.by).split('@')[0]):''}${s?' · '+esc(s.name):''}${q.dims?' · '+esc(q.dims):''}</div>
+      // El siguiente paso arriba, cuatro accesos y el resto guardado en "Más opciones"
+      const nx=nextAct(q),ver=nx&&nx[0].startsWith('openPedido');
+      const parts=qPieces(q),gan=parts.reduce((t,i)=>{const x=isMulti(q)?i:q;return t+((x.precioUSD||0)-(x.costoUnit||0))*(x.cant||1);},0),conCosto=isMulti(q)?q.items.every(i=>i.costoUnit>0):q.costoUnit>0;
+      const rapidos=[
+        !isWon(q)&&st!=='rechazada'?[`setQuoteStatus('${q.id}','aprobada')`,'solid fa-check','Aprobar']:pend>0.009&&isWon(q)?[`payQuote('${q.id}')`,'solid fa-dollar-sign','Registrar pago']:null,
+        waPhone(q.telefono)?[`window.open('https://wa.me/${waPhone(q.telefono)}','_blank','noopener')`,'brands fa-whatsapp','Escribirle']:null,
+        [`pdfQuote('${q.id}')`,'solid fa-file-pdf','PDF'],[`editQuote('${q.id}')`,'solid fa-pen','Editar']
+      ].filter(Boolean);
+      const usados=[nx?.[0],...rapidos.map(r=>r[0])].filter(Boolean);
+      const resto=acts.filter(h=>!usados.some(f=>h.includes(`onclick="${f}"`)));
+      return `
+        <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span><button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+        ${isWon(q)?stTrack(q):`<div style="margin-bottom:10px"><span class="st st-${st}">${stIcon(st,q.envio)} ${stName(st,q.envio)}</span></div>`}
         ${isWon(q)?`<div class="pay-bar"><div class="pay-bar-fill" style="width:${paidPct}%"></div></div><div class="pay-info">${paidPct>0&&pend>0.009?'Anticipo recibido: ':'Cobrado '}${paidPct}%${paidPct>0?` ($${fmt(tot-pend)})`:''}${pend>0.009?'':' · pagado completo'}</div>${pend>0.009?`<div class="pay-rest"><span>Resta por pagar</span><strong>$${fmt(pend)}</strong>${bcvRate>0?`<em>Bs. ${fmt(pend*bcvRate)}</em><small>a tasa BCV de hoy (${fmt(bcvRate)})</small>`:'<small>sin tasa BCV del día</small>'}</div>`:''}`:''}
+        <div class="hoja-dos"><div><small>Precio</small><b>$${fmt(tot)}</b><small>${q.div?'Paga en divisas':'$'+fmt(qTotDiv(q))+' si paga en divisas'}</small></div><div><small>Tu ganancia estimada</small><b>${conCosto?'$'+fmt(gan):'—'}</b><small>${conCosto?'sobre tu costo':'Edita y pon los gramos'}</small></div></div>
+        ${nx&&!ver&&w?`<button type="button" class="ped-btn hoja-main ${nx[2]?'wa':''}" onclick="${nx[0]}">${nx[1]}</button>`:''}
+        ${w?`<div class="hoja-acc" style="grid-template-columns:repeat(${rapidos.length},1fr)">${rapidos.map(r=>`<button type="button" onclick="${r[0]}"><i class="fa-${r[1]}"></i>${r[2]}</button>`).join('')}</div>`:''}
         ${notes.join('')}
-        ${w&&st!=='entregada'&&st!=='rechazada'?`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`:''}
-        ${acts.length?`<div class="order-actions">${acts.join('')}</div>`:''}
-        ${isWon(q)&&w?`<input type="file" accept="image/*" hidden id="ph-${q.id}" onchange="uploadPhoto('${q.id}',this.files[0]);this.value=''"/>`:''}
-      </div>`;
+        <div class="order-meta" style="margin-top:12px">Creada el ${fmtD(qDate(q))}${q.by?' por '+esc(String(q.by).split('@')[0]):''}${s?' · '+esc(s.name):''}${q.dims?' · '+esc(q.dims):''}</div>
+        ${resto.length?`<details class="hoja-mas"><summary>Más opciones</summary><div class="order-actions">${resto.join('')}</div>${st!=='entregada'&&st!=='rechazada'?`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`:''}</details>`:''}
+        ${isWon(q)&&w?`<input type="file" accept="image/*" hidden id="ph-${q.id}" onchange="uploadPhoto('${q.id}',this.files[0]);this.value=''"/>`:''}`;
     }
 
     // ── 4) Inventario de filamento ──
