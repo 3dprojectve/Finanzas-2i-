@@ -148,6 +148,7 @@
     // ── Navigation ────────────────────────────
     window.goTab=tab=>{
       if(activeTab==='cotizador'&&tab!=='cotizador')autoSaveQuote(); // salir del cotizador no pierde nada
+      if(tab==='cotizador'&&activeTab!=='cotizador')qPaso=1;
       activeTab=tab;
       document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='history'?'orders':tab==='converter'?'dashboard':tab)));
       render();

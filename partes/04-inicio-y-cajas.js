@@ -9,7 +9,12 @@
       else if(activeTab==='history')renderHistory();
       else if(activeTab==='orders')renderOrders();
       else if(activeTab==='settings')renderSettings();
+      linkLabels(document.getElementById('main-content'));
     }
+    // Une cada nombre con su campo: al tocar el nombre se enfoca el campo, y los lectores de pantalla lo leen
+    function linkLabels(r){r?.querySelectorAll('.form-group>label:not([for]),.extra-qty-wrap>label:not([for])').forEach(l=>{const c=l.parentElement.querySelector('input:not([type=checkbox]):not([type=hidden]),select,textarea');if(c&&!l.contains(c)&&!l.querySelector('input')){c.id=c.id||'c'+Math.random().toString(36).slice(2,8);l.htmlFor=c.id;}});}
+    // Los "?" de ayuda también funcionan al tocar (antes solo con el ratón)
+    document.addEventListener('click',e=>{const t=e.target.closest?.('.cotiz-tip');if(!t)return;e.preventDefault();openModal('¿Qué es esto?','<div class="settings-desc" style="font-size:14px;margin-bottom:14px">'+esc(t.title||t.dataset.t||'')+'</div>',closeModal,'Entendido');});
 
     function filteredTxs(){
       return allTxs.filter(tx=>{

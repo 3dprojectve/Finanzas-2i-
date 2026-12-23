@@ -16,4 +16,13 @@ export default async function({ev,sl,ok}){
   await ev("closePedido();[...document.querySelectorAll('.ped')].find(p=>p.innerText.includes('Alexa')).querySelector('.ped-btn').click()");await sl(200);
   ok('recordar abre WhatsApp',await ev("return __abiertos.some(u=>u.includes('wa.me/58412'))"));
   await ev("openPedido('q2');goTab('tasks')");await sl(100);ok('al cambiar de pestaña se cierra el detalle',await ev("return !document.getElementById('hoja')"));
+  // Cotizador en tres pasos
+  await ev("resetQuote();goTab('dashboard');goTab('cotizador')");await sl(200);
+  ok('empieza en Pieza',await ev("return qPasoActual()===1&&document.getElementById('q-gramos').offsetParent!==null&&document.getElementById('q-cliente').offsetParent===null"));
+  await ev("document.getElementById('q-gramos').value='';calcQuote();irPaso(2)");ok('sin gramos no avanza',await ev("return qPasoActual()===1"));
+  await ev("document.getElementById('q-gramos').value=40;calcQuote();document.getElementById('qb-btn').click()");ok('Siguiente lleva a Cliente',await ev("return qPasoActual()===2&&document.getElementById('q-cliente').offsetParent!==null"));
+  await ev("document.getElementById('q-cliente').value='Prueba Pasos';calcQuote();document.getElementById('qb-btn').click()");ok('después a Precio',await ev("return qPasoActual()===3&&document.getElementById('q-res-bcvusd').offsetParent!==null&&document.getElementById('qb-btn').textContent==='Guardar'"));
+  await ev("document.getElementById('qb-btn').click()");await sl(500);
+  ok('guarda la cotización',await ev("return Object.values(__db.quotes).some(q=>q.cliente==='Prueba Pasos'&&q.gramos===40&&q.precioUSD>0)"));
+  ok('todos los campos tienen nombre',await ev("goTab('cotizador');return [...document.querySelectorAll('#main-content input:not([type=hidden]):not([type=file]),#main-content select')].filter(e=>!e.labels?.length&&!e.getAttribute('aria-label')).map(e=>e.id).join(',')")==='');
 }

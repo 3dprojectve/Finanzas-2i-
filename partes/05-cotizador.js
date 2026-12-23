@@ -1,151 +1,69 @@
     // ── Cotizador ─────────────────────────────
+    // Tres pasos: pieza, cliente y precio. Todos los campos están siempre en la página; solo se muestra el paso actual.
+    let qPaso=1;
+    window.qPasoActual=()=>qPaso;
+    window.irPaso=(n,quieto)=>{
+      if(n>1&&!quieto&&!(pn(document.getElementById('q-gramos')?.value)>0)&&!quoteItems.length){showToast('Escribe los gramos de la pieza','err');n=1;}
+      qPaso=Math.min(3,Math.max(1,n));
+      const g=document.getElementById('cotiz-grid');if(!g)return;
+      g.dataset.paso=qPaso;
+      document.querySelectorAll('.pasos3 button').forEach(b=>{const k=+b.dataset.ir;b.className=k===qPaso?'on':k<qPaso?'ya':'';b.setAttribute('aria-selected',k===qPaso);});
+      document.getElementById('q-atras').style.visibility=qPaso>1?'':'hidden';
+      document.getElementById('q-sig').style.visibility=qPaso<3?'':'hidden';
+      document.getElementById('qb-btn').textContent=qPaso<3?'Siguiente':'Guardar';
+      if(!quieto)document.getElementById('main-content').scrollTop=0;
+    };
     function renderCotizador(){
       document.getElementById('main-content').innerHTML=`
-        <div class="page-head page-head--row">
-          <div class="page-title">Nueva cotización</div>
-          <button class="btn-ghost" onclick="resetQuote()"><i class="fa-solid fa-rotate-left"></i> Nueva cotización</button>
+        <div class="page-head page-head--row" style="margin-bottom:12px">
+          <div class="page-title" style="margin:0">Cotizar</div>
+          <button class="btn-ghost" onclick="resetQuote()"><i class="fa-solid fa-rotate-left"></i> Empezar de cero</button>
         </div>
-        <div class="cotiz-nota-top">
-          <i class="fa-solid fa-circle-info"></i>
-          Costos calculados <strong>por unidad</strong>. Ajusta la amortización de tu impresora para que el precio sea exacto a tu negocio.
+        <div class="pasos3" role="tablist">
+          ${['Pieza','Cliente','Precio'].map((n,i)=>`<button type="button" role="tab" data-ir="${i+1}" onclick="irPaso(${i+1})">${i+1}. ${n}</button>`).join('')}
         </div>
-        <div class="cotiz-grid">
+        <div class="cotiz-grid" id="cotiz-grid" data-paso="1">
 
           <div class="cotiz-form-card">
             <div id="edit-banner-slot">${editingBanner()}</div>
-            ${piecesHTML()}
-            <div class="file-drop" id="file-drop" onclick="document.getElementById('gfile').click()"
+            <section class="paso" data-p="1" aria-label="Pieza">
+              ${piecesHTML()}
+              <div class="file-drop" id="file-drop" onclick="document.getElementById('gfile').click()"
               ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')"
               ondrop="event.preventDefault();this.classList.remove('over');loadPrintFile(event.dataTransfer.files[0])">
               <i class="fa-solid fa-file-arrow-up"></i>
-              <div><strong>Cargar archivo</strong><span id="file-drop-sub">Laminado (G-code o .3mf) o el modelo sin laminar (STL o .3mf): llena los gramos y el tiempo</span></div>
+              <div><strong>Sube el archivo 3D</strong><span id="file-drop-sub">STL, 3MF o G-code: llena los gramos y el tiempo</span></div>
               <input type="file" id="gfile" accept=".gcode,.gco,.g,.3mf,.stl" hidden onclick="event.stopPropagation()" onchange="loadPrintFile(this.files[0]);this.value=''"/>
             </div>
-            <div class="tpl-row">
+              <div class="tpl-row">
               <select id="tpl-select" onchange="useTemplate(this.value)" style="-webkit-appearance:none" aria-label="Plantillas"><option value="">Plantillas: elige un producto guardado…</option></select>
               <button class="btn-ghost" onclick="saveTemplate()" title="Guardar esta pieza como plantilla" aria-label="Guardar como plantilla"><i class="fa-solid fa-bookmark"></i></button>
               <button class="btn-ghost" onclick="manageTemplates()" title="Ver y eliminar plantillas" aria-label="Administrar plantillas"><i class="fa-solid fa-list-ul"></i></button>
             </div>
-
-            <div class="cotiz-section-title"><i class="fa-solid fa-user" style="color:var(--green)"></i> Datos del pedido</div>
-            <div class="cotiz-row-2">
-              <div class="form-group"><label>Cliente</label><input type="text" id="q-cliente" placeholder="Ej: Juan Perez" oninput="calcQuote()" onchange="pickClient()" list="clientes-dl" autocomplete="off"/><datalist id="clientes-dl"></datalist></div>
               <div class="form-group"><label>Nombre de la pieza</label><input type="text" id="q-pieza" placeholder="Ej: Engranaje" value="Pieza Personalizada" oninput="calcQuote()"/></div>
-            </div>
-            <div class="cotiz-row-2">
-              <div class="form-group"><label>Cantidad de piezas</label><input type="number" id="q-cant" value="1" min="1" oninput="calcQuote()"/></div>
-              <div class="form-group">
-                <label>Precio en la cotización</label>
-                <select id="q-modo" onchange="calcQuote()" style="-webkit-appearance:none">
-                  <option value="unit">Por pieza individual</option>
-                  <option value="total">Total del lote completo</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="cotiz-row-2">
-              <div class="form-group"><label>WhatsApp del cliente</label><input type="tel" id="q-telefono" placeholder="Ej: 0412-1234567" oninput="calcQuote()"/></div>
-              <div class="form-group"><label>Bobina a usar</label><select id="q-spool" onchange="changeSpool()" style="-webkit-appearance:none"><option value="">Sin bobina (precio manual)</option></select><div class="rate-info" id="q-spool-warn"></div></div>
-            </div>
-            <div class="cotiz-row-2">
-              <div class="form-group">
-                <label>Vigencia (días) <span class="cotiz-tip" title="Pasados estos días la cotización se marca como vencida para que revises costos y tasas antes de aprobarla.">?</span></label>
-                <input type="number" id="q-validez" value="3" min="1" max="60" oninput="saveCotizCfg();calcQuote()"/>
-              </div>
-              <div class="form-group">
-                <label>Empaque</label>
-                <label class="check-line"><input type="checkbox" id="q-noempaque" onchange="calcQuote()"/> Muy grande: va sin empaque</label>
-              </div>
-            </div>
-            <div class="form-group">
-              <label>Entrega <span class="cotiz-tip" title="Si es envío nacional, cuando confirmes el pedido el cliente llena en su enlace la agencia (MRW, Zoom o Tealca), su cédula, teléfono y la dirección exacta de la agencia.">?</span></label>
-              <label class="check-line"><input type="checkbox" id="q-entrega" onchange="calcQuote()"/> Es envío nacional (MRW, Zoom o Tealca)</label>
-            </div>
-            <div class="form-group">
-              <label>Fecha de entrega prometida (opcional) <span class="cotiz-tip" title="El cliente la ve en su enlace y la app ordena la producción por esta fecha.">?</span></label>
-              <input type="date" id="q-fecha" onchange="calcQuote()"/>
-              <div class="rate-info" id="q-fecha-sug"></div>
-            </div>
-
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-cube" style="color:var(--green)"></i> Parámetros de impresión</div>
-            <div class="cotiz-row-4">
-              <div class="form-group"><label>Horas</label><input type="number" id="q-horas" value="1" min="0" oninput="calcQuote()"/></div>
-              <div class="form-group"><label>Minutos</label><input type="number" id="q-minutos" value="30" min="0" max="59" oninput="calcQuote()"/></div>
-              <div class="form-group"><label>Gramos</label><input type="number" id="q-gramos" value="25" min="1" oninput="calcQuote()"/></div>
+              <div class="cotiz-num"><div class="form-group"><label>Gramos</label><input type="number" id="q-gramos" value="25" min="1" oninput="calcQuote()"/></div><div class="form-group"><label>Horas</label><input type="number" id="q-horas" value="1" min="0" oninput="calcQuote()"/></div><div class="form-group"><label>Min</label><input type="number" id="q-minutos" value="30" min="0" max="59" oninput="calcQuote()"/></div><div class="form-group"><label>Cantidad</label><input type="number" id="q-cant" value="1" min="1" oninput="calcQuote()"/></div></div>
               <div class="form-group"><label>Material</label>
                 <select id="q-material" class="mat-sel" onchange="changeMaterial()" style="-webkit-appearance:none">
                   <option>PLA</option><option>PETG</option><option>ABS</option><option>TPU</option>
                 </select>
                 <div class="mat-pills" id="mat-pills" role="radiogroup" aria-label="Material"></div>
               </div>
-            </div>
-            <div class="form-group dims-group">
-              <label>Dimensiones de la pieza (opcional) <span class="cotiz-tip" title="Largo, ancho y alto de la pieza. Solo es informativo: sale en el PDF y en el pedido, no cambia el precio. Puedes llenar una, dos o las tres medidas, o dejarlo vacío.">?</span></label>
-              <div class="dims-row">
-                <input type="number" id="q-dim-x" min="0" step="0.1" placeholder="Largo" inputmode="decimal" oninput="calcQuote()" aria-label="Largo"/>
-                <span>×</span>
-                <input type="number" id="q-dim-y" min="0" step="0.1" placeholder="Ancho" inputmode="decimal" oninput="calcQuote()" aria-label="Ancho"/>
-                <span>×</span>
-                <input type="number" id="q-dim-z" min="0" step="0.1" placeholder="Alto" inputmode="decimal" oninput="calcQuote()" aria-label="Alto"/>
-                <select id="q-dim-u" onchange="calcQuote()" style="-webkit-appearance:none" aria-label="Unidad"><option value="mm">mm</option><option value="cm">cm</option></select>
-              </div>
-            </div>
-            <div class="cotiz-row-2">
-              <div class="form-group"><label>Costo material ($/kg)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-costoMat" value="25.00" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/></div>
+              <div class="form-group"><label>Bobina a usar</label><select id="q-spool" onchange="changeSpool()" style="-webkit-appearance:none"><option value="">Sin bobina (precio manual)</option></select><div class="rate-info" id="q-spool-warn"></div></div>
               <div class="form-group">
-                <label>Amortización impresora ($/hr) <span class="cotiz-tip" title="Precio impresora / vida util en horas + electricidad + desgaste. Ej: $300 / 3000h = $0.10 + $0.02 elec + $0.02 desgaste = $0.14/hr">?</span></label>
-                <input type="text" inputmode="decimal" autocomplete="off" id="q-amort" value="0.15" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/>
-              </div>
-            </div>
-            <div class="cotiz-row-2">
-              <div class="form-group">
-                <label>% Error / desperdicio <span class="cotiz-tip" title="Colchon por fallos de impresion. Se aplica sobre el material y sobre las horas de maquina, porque una pieza fallida gasta las dos cosas. Recomendado 10-15%">?</span></label>
-                <input type="number" id="q-error" value="10" min="0" max="50" step="1" oninput="saveCotizCfg();calcQuote()"/>
-              </div>
-              <div class="form-group">
-                <label>Post-proceso (min) <span class="cotiz-tip" title="Minutos de trabajo manual: quitar soportes, lijar, limpiar. Se cobra a la tarifa de mano de obra definida abajo.">?</span></label>
-                <input type="number" id="q-postmin" value="10" min="0" oninput="saveCotizCfg();calcQuote()"/>
-              </div>
-            </div>
-            <div class="cotiz-row-2">
-              <div class="form-group"><label>Tarifa mano de obra ($/hr)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-mano" value="2.00" step="0.25" min="0" oninput="saveCotizCfg();calcQuote()"/></div>
-              <div class="form-group">
-                <label>Utilidad: <strong id="q-ganancia-val">100</strong>%</label>
+                <label>Tu ganancia: <strong id="q-ganancia-val">100</strong> %</label>
                 <input type="range" id="q-ganancia" min="10" max="400" value="100" style="width:100%;accent-color:var(--green);margin-top:8px" oninput="document.getElementById('q-ganancia-val').textContent=this.value;saveCotizCfg();calcQuote()"/>
               </div>
-            </div>
-
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-money-bill-wave" style="color:var(--green)"></i> Forma de pago</div>
-            <label class="check-line pay-div"><input type="checkbox" id="q-divisas" onchange="toggleDivisas()"/> <span><strong>El cliente paga en divisas</strong><br><small>Dólares en efectivo, Zelle o USDT. La cotización, el PDF y su enlace muestran el precio en divisas, sin bolívares.</small></span></label>
-
-            <label class="check-line pay-div"><input type="checkbox" id="q-ads" onchange="calcQuote()"/> <span><strong>Llegó por publicidad</strong><br><small>Para saber si los anuncios se pagan solos.</small></span></label>
-
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-hand-holding-dollar" style="color:var(--green)"></i> Precio a mano (opcional)</div>
-            <div class="cotiz-row-2">
-              <div class="form-group">
-                <label>Lo que quiero cobrar por pieza ($) <span class="cotiz-tip" title="Si escribes un precio aquí, la cotización usa ese precio en vez del calculado. Déjalo vacío para volver al precio automático.">?</span></label>
-                <input type="text" inputmode="decimal" autocomplete="off" id="q-manual" step="0.01" min="0" placeholder="Ej: 12,50 · vacío = calculado" oninput="calcQuote()"/>
-              </div>
-              <div class="form-group">
-                <label>Ese precio es</label>
-                <select id="q-manual-tipo" onchange="calcQuote()" style="-webkit-appearance:none">
-                  <option value="ref">El que ve el cliente (ref. BCV)</option>
-                  <option value="div">Lo que recibo en divisas</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-box" style="color:var(--green)"></i> Empaque</div>
-            <div class="cotiz-row-2">
-              <div class="form-group"><label>Costo real del empaque ($)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-emp-costo" value="0.50" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/></div>
-              <div class="form-group">
-                <label>Margen sobre empaque: <strong id="q-emp-margen-val">20</strong>%</label>
-                <input type="range" id="q-emp-margen" min="0" max="200" value="20" style="width:100%;accent-color:var(--green);margin-top:8px" oninput="document.getElementById('q-emp-margen-val').textContent=this.value;saveCotizCfg();calcQuote()"/>
-              </div>
-            </div>
-
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-star" style="color:var(--green)"></i> Accesorios y acabados</div>
-            <div class="extras-grid">
+              <details class="plega" id="pl-costos"><summary><span><b>Costos de mi taller</b><small id="pl-costos-sub">Se guardan para la próxima vez</small></span><i class="fa-solid fa-chevron-right"></i></summary><div class="plega-c"><div class="cotiz-row-2"><div class="form-group"><label>Costo material ($/kg)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-costoMat" value="25.00" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/></div><div class="form-group">
+                <label>Amortización impresora ($/hr) <span class="cotiz-tip" title="Precio impresora / vida util en horas + electricidad + desgaste. Ej: $300 / 3000h = $0.10 + $0.02 elec + $0.02 desgaste = $0.14/hr">?</span></label>
+                <input type="text" inputmode="decimal" autocomplete="off" id="q-amort" value="0.15" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/>
+              </div></div><div class="cotiz-row-2"><div class="form-group">
+                <label>% Error / desperdicio <span class="cotiz-tip" title="Colchon por fallos de impresion. Se aplica sobre el material y sobre las horas de maquina, porque una pieza fallida gasta las dos cosas. Recomendado 10-15%">?</span></label>
+                <input type="number" id="q-error" value="10" min="0" max="50" step="1" oninput="saveCotizCfg();calcQuote()"/>
+              </div><div class="form-group">
+                <label>Post-proceso (min) <span class="cotiz-tip" title="Minutos de trabajo manual: quitar soportes, lijar, limpiar. Se cobra a la tarifa de mano de obra definida abajo.">?</span></label>
+                <input type="number" id="q-postmin" value="10" min="0" oninput="saveCotizCfg();calcQuote()"/>
+              </div></div><div class="form-group"><label>Tarifa mano de obra ($/hr)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-mano" value="2.00" step="0.25" min="0" oninput="saveCotizCfg();calcQuote()"/></div></div></details>
+              <details class="plega" id="pl-extras"><summary><span><b>Extras y empaque</b><small id="pl-extras-sub">Argolla, NFC, pintura y empaque</small></span><i class="fa-solid fa-chevron-right"></i></summary><div class="plega-c"><div class="extras-grid">
               <div class="extra-item">
                 <div class="extra-check">
                   <input type="checkbox" id="x-argolla" onchange="toggleExtra('argolla');calcQuote()"/>
@@ -182,27 +100,67 @@
                   <span class="extra-subtotal" id="x-pintura-sub">$0.00</span>
                 </div>
               </div>
+            </div><div class="cotiz-row-2" style="margin-top:14px"><div class="form-group"><label>Costo real del empaque ($)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-emp-costo" value="0.50" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/></div><div class="form-group">
+                <label>Margen sobre empaque: <strong id="q-emp-margen-val">20</strong>%</label>
+                <input type="range" id="q-emp-margen" min="0" max="200" value="20" style="width:100%;accent-color:var(--green);margin-top:8px" oninput="document.getElementById('q-emp-margen-val').textContent=this.value;saveCotizCfg();calcQuote()"/>
+              </div></div><div class="form-group">
+                <label>Empaque</label>
+                <label class="check-line"><input type="checkbox" id="q-noempaque" onchange="calcQuote()"/> Muy grande: va sin empaque</label>
+              </div></div></details>
+              <details class="plega" id="pl-medidas"><summary><span><b>Medidas de la pieza</b><small id="pl-medidas-sub">Opcional, salen en el PDF</small></span><i class="fa-solid fa-chevron-right"></i></summary><div class="plega-c"><div class="form-group dims-group">
+              <label>Dimensiones de la pieza (opcional) <span class="cotiz-tip" title="Largo, ancho y alto de la pieza. Solo es informativo: sale en el PDF y en el pedido, no cambia el precio. Puedes llenar una, dos o las tres medidas, o dejarlo vacío.">?</span></label>
+              <div class="dims-row">
+                <input type="number" id="q-dim-x" min="0" step="0.1" placeholder="Largo" inputmode="decimal" oninput="calcQuote()" aria-label="Largo"/>
+                <span>×</span>
+                <input type="number" id="q-dim-y" min="0" step="0.1" placeholder="Ancho" inputmode="decimal" oninput="calcQuote()" aria-label="Ancho"/>
+                <span>×</span>
+                <input type="number" id="q-dim-z" min="0" step="0.1" placeholder="Alto" inputmode="decimal" oninput="calcQuote()" aria-label="Alto"/>
+                <select id="q-dim-u" onchange="calcQuote()" style="-webkit-appearance:none" aria-label="Unidad"><option value="mm">mm</option><option value="cm">cm</option></select>
+              </div>
+            </div></div></details>
+              <button class="btn-ghost add-piece-btn" onclick="addPiece()"><i class="fa-solid fa-plus"></i> Agregar otra pieza a esta cotización</button>
+            </section>
+            <section class="paso" data-p="2" aria-label="Cliente">
+              <div class="form-group"><label>Cliente</label><input type="text" id="q-cliente" placeholder="Ej: Juan Perez" oninput="calcQuote()" onchange="pickClient()" list="clientes-dl" autocomplete="off"/><datalist id="clientes-dl"></datalist></div>
+              <div class="form-group"><label>WhatsApp del cliente</label><input type="tel" id="q-telefono" placeholder="Ej: 0412-1234567" oninput="calcQuote()"/></div>
+              <div class="form-group">
+              <label>Fecha de entrega prometida (opcional) <span class="cotiz-tip" title="El cliente la ve en su enlace y la app ordena la producción por esta fecha.">?</span></label>
+              <input type="date" id="q-fecha" onchange="calcQuote()"/>
+              <div class="rate-info" id="q-fecha-sug"></div>
             </div>
-
-            <button class="btn-ghost add-piece-btn" onclick="addPiece()"><i class="fa-solid fa-plus"></i> Agregar otra pieza a esta cotización</button>
+              <div class="form-group">
+              <label>Entrega <span class="cotiz-tip" title="Si es envío nacional, cuando confirmes el pedido el cliente llena en su enlace la agencia (MRW, Zoom o Tealca), su cédula, teléfono y la dirección exacta de la agencia.">?</span></label>
+              <label class="check-line"><input type="checkbox" id="q-entrega" onchange="calcQuote()"/> Es envío nacional (MRW, Zoom o Tealca)</label>
+            </div>
+              <label class="check-line pay-div"><input type="checkbox" id="q-ads" onchange="calcQuote()"/> <span><strong>Llegó por publicidad</strong><br><small>Para saber si los anuncios se pagan solos.</small></span></label>
+            </section>
+            <section class="paso" data-p="3" aria-label="Precio">
+              <div class="cotiz-row-2"><div class="form-group">
+                <label>Lo que quiero cobrar por pieza ($) <span class="cotiz-tip" title="Si escribes un precio aquí, la cotización usa ese precio en vez del calculado. Déjalo vacío para volver al precio automático.">?</span></label>
+                <input type="text" inputmode="decimal" autocomplete="off" id="q-manual" step="0.01" min="0" placeholder="Ej: 12,50 · vacío = calculado" oninput="calcQuote()"/>
+              </div><div class="form-group">
+                <label>Ese precio es</label>
+                <select id="q-manual-tipo" onchange="calcQuote()" style="-webkit-appearance:none">
+                  <option value="ref">El que ve el cliente (ref. BCV)</option>
+                  <option value="div">Lo que recibo en divisas</option>
+                </select>
+              </div></div>
+              <label class="check-line pay-div"><input type="checkbox" id="q-divisas" onchange="toggleDivisas()"/> <span><strong>El cliente paga en divisas</strong><br><small>Dólares en efectivo, Zelle o USDT. La cotización, el PDF y su enlace muestran el precio en divisas, sin bolívares.</small></span></label>
+              <div class="cotiz-row-2" style="margin-top:14px"><div class="form-group">
+                <label>Precio en la cotización</label>
+                <select id="q-modo" onchange="calcQuote()" style="-webkit-appearance:none">
+                  <option value="unit">Por pieza individual</option>
+                  <option value="total">Total del lote completo</option>
+                </select>
+              </div><div class="form-group">
+                <label>Vigencia (días) <span class="cotiz-tip" title="Pasados estos días la cotización se marca como vencida para que revises costos y tasas antes de aprobarla.">?</span></label>
+                <input type="number" id="q-validez" value="3" min="1" max="60" oninput="saveCotizCfg();calcQuote()"/>
+              </div></div>
+            </section>
+            <div class="paso-nav"><button type="button" class="btn-ghost" id="q-atras" onclick="irPaso(qPasoActual()-1)">Atrás</button><button type="button" class="btn-action" id="q-sig" onclick="irPaso(qPasoActual()+1)">Siguiente</button></div>
           </div>
 
           <div class="cotiz-result-card">
-
-            <!-- COSTO REAL -->
-            <div class="cotiz-section-title"><i class="fa-solid fa-receipt" style="color:var(--neg)"></i> Tu costo real (lo que pagas tú)</div>
-            <div class="cotiz-breakdown">
-              <div class="cotiz-row-item"><span>Material (+ error)</span><span id="q-res-material">$0.00</span></div>
-              <div class="cotiz-row-item"><span>Máquina (+ error)</span><span id="q-res-maquina">$0.00</span></div>
-              <div class="cotiz-row-item"><span>Post-proceso (mano de obra)</span><span id="q-res-postproc">$0.00</span></div>
-              <div class="cotiz-row-item"><span>Empaque (costo real)</span><span id="q-res-emp-raw">$0.00</span></div>
-              <div class="cotiz-row-item" id="q-row-arg-raw" style="display:none"><span>Argolla (costo real)</span><span id="q-res-arg-raw">$0.00</span></div>
-              <div class="cotiz-row-item" id="q-row-nfc-raw" style="display:none"><span>Tag NFC (costo real)</span><span id="q-res-nfc-raw">$0.00</span></div>
-              <div class="cotiz-row-item" id="q-row-pin-raw" style="display:none"><span>Pintura (costo real)</span><span id="q-res-pin-raw">$0.00</span></div>
-              <div class="cotiz-row-item cotiz-subtotal"><span>COSTO TOTAL POR PIEZA</span><span id="q-res-costo-total">$0.00</span></div>
-              <div class="cotiz-row-item" style="font-size:12px;color:var(--text3)"><span>Equiv. en Bs. (tasa BCV)</span><span id="q-res-costo-ves">Bs. 0,00</span></div>
-            </div>
-
             <div class="cotiz-lote-info cotiz-manual" id="q-manual-info" style="display:none"></div>
             <!-- PRECIO PARA EL CLIENTE (referencial BCV) — es el que va en el PDF -->
             <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-file-invoice-dollar" style="color:var(--green)"></i> <span id="q-cli-title">Precio para el cliente · a tasa BCV</span> <span class="cotiz-badge">va en el PDF</span></div>
@@ -216,9 +174,10 @@
               <span id="q-lote-ves-txt">Lote <strong id="q-lote-cant-ves">1</strong> pcs = <strong id="q-lote-refbcv">$0.00</strong> ref. BCV · <strong id="q-lote-ves">Bs. 0,00</strong></span>
             </div>
 
-            <!-- PRECIO MÍNIMO EN DIVISAS — solo interno -->
-            <div class="cotiz-section-title" style="margin-top:14px"><i class="fa-solid fa-handshake" style="color:var(--amber)"></i> Si te paga en divisas <span class="cotiz-badge cotiz-badge--amber">solo para ti</span></div>
-            <div class="cotiz-price-box cotiz-price-box--amber" style="margin-bottom:8px">
+            <div class="cotiz-lote-info cotiz-multi" id="q-multi-box" style="display:none"></div>
+
+            
+            <details class="plega" id="pl-divisas"><summary><span><b>Si te paga en divisas</b><small id="pl-divisas-sub">Solo para ti</small></span><i class="fa-solid fa-chevron-right"></i></summary><div class="plega-c"><div class="cotiz-price-box cotiz-price-box--amber" style="margin-bottom:8px">
               <div class="cotiz-price-label">Mínimo en USD / USDT / Zelle / efectivo</div>
               <div class="cotiz-price-ves" id="q-res-usd">$0.00</div>
               <div class="cotiz-price-sub">Ganancia: <span id="q-gan-usd">$0.00</span> &nbsp;|&nbsp; <span id="q-pct-usd">0%</span></div>
@@ -232,28 +191,28 @@
               <span id="q-brecha-texto">Calculando tasas...</span>
             </div>
 
-            <div class="cotiz-lote-info cotiz-multi" id="q-multi-box" style="display:none"></div>
-
-            <button class="cotiz-pdf-btn cotiz-save-btn" onclick="saveQuote()">
-              <i class="fa-solid fa-floppy-disk"></i>
-              Guardar cotización en Pedidos
-            </button>
-            <div class="qbar" id="q-bar">
-              <div class="qbar-p"><small id="qb-lbl">Precio para el cliente</small><b id="qb-price">$0,00</b><small id="qb-sub"></small></div>
-              <button type="button" onclick="saveQuote()"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
-            </div>
+            </div></details>
+            <details class="plega" id="pl-desglose"><summary><span><b>Cómo sale el precio</b><small id="pl-desglose-sub">Lo que te cuesta a ti cada pieza</small></span><i class="fa-solid fa-chevron-right"></i></summary><div class="plega-c"><div class="cotiz-breakdown">
+              <div class="cotiz-row-item"><span>Material (+ error)</span><span id="q-res-material">$0.00</span></div>
+              <div class="cotiz-row-item"><span>Máquina (+ error)</span><span id="q-res-maquina">$0.00</span></div>
+              <div class="cotiz-row-item"><span>Post-proceso (mano de obra)</span><span id="q-res-postproc">$0.00</span></div>
+              <div class="cotiz-row-item"><span>Empaque (costo real)</span><span id="q-res-emp-raw">$0.00</span></div>
+              <div class="cotiz-row-item" id="q-row-arg-raw" style="display:none"><span>Argolla (costo real)</span><span id="q-res-arg-raw">$0.00</span></div>
+              <div class="cotiz-row-item" id="q-row-nfc-raw" style="display:none"><span>Tag NFC (costo real)</span><span id="q-res-nfc-raw">$0.00</span></div>
+              <div class="cotiz-row-item" id="q-row-pin-raw" style="display:none"><span>Pintura (costo real)</span><span id="q-res-pin-raw">$0.00</span></div>
+              <div class="cotiz-row-item cotiz-subtotal"><span>COSTO TOTAL POR PIEZA</span><span id="q-res-costo-total">$0.00</span></div>
+              <div class="cotiz-row-item" style="font-size:12px;color:var(--text3)"><span>Equiv. en Bs. (tasa BCV)</span><span id="q-res-costo-ves">Bs. 0,00</span></div>
+            </div></div></details>
+            <button class="cotiz-pdf-btn cotiz-save-btn" onclick="saveQuote()"><i class="fa-solid fa-floppy-disk"></i> Guardar en Pedidos</button>
             <div class="cotiz-btn-row">
-            <button class="cotiz-pdf-btn cotiz-pdf-btn--half" onclick="generatePDF(true)">
-              <i class="fa-solid fa-share-nodes"></i>
-              Compartir PDF
-            </button>
-            <button class="cotiz-pdf-btn cotiz-pdf-btn--half" onclick="generatePDF()">
-              <i class="fa-solid fa-file-pdf"></i>
-              Descargar PDF
-            </button>
+              <button class="cotiz-pdf-btn cotiz-pdf-btn--half" onclick="generatePDF(true)"><i class="fa-solid fa-share-nodes"></i> Compartir PDF</button>
+              <button class="cotiz-pdf-btn cotiz-pdf-btn--half" onclick="generatePDF()"><i class="fa-solid fa-file-pdf"></i> Descargar PDF</button>
             </div>
           </div>
-
+        </div>
+        <div class="qbar" id="q-bar">
+          <div class="qbar-p"><small id="qb-lbl">Precio para el cliente</small><b id="qb-price">$0,00</b><small id="qb-sub"></small></div>
+          <button type="button" id="qb-btn" onclick="qPasoActual()<3?irPaso(qPasoActual()+1):saveQuote()">Siguiente</button>
         </div>`;
 
       applyCotizCfg();
@@ -264,6 +223,7 @@
       syncCotizLabels();
       ['argolla','nfc','pintura'].forEach(toggleExtra);
       calcQuote();
+      irPaso(qPaso,true);
       ensurePdfLibs().catch(()=>{}); // deja listo el PDF en segundo plano
     }
 
@@ -514,6 +474,14 @@
       const usd=s=>{const n=parseFloat(String(s||'').replace(/[^\d.,-]/g,'').replace(/,/g,''));return isNaN(n)?String(s||''):'$'+fmt(n);};
       $('qb-price').textContent=usd(enLote?$('q-lote-refbcv')?.textContent:$('q-res-bcvusd')?.textContent);
       const bs=enLote?($('q-lote-ves')?.textContent||''):'Bs. '+($('q-res-ves')?.textContent||'');
-      $('qb-sub').textContent=bs+' · costo '+usd($('q-res-costo-total')?.textContent)+(enLote?' c/u':'');
+      const div=!!$('q-divisas')?.checked,num=s=>parseFloat(String(s||'').replace(/[^\d.-]/g,''))||0;
+      const gan=num($('q-gan-usd')?.textContent)*(enLote?Number(cant)||1:1);
+      $('qb-sub').textContent=(div?'En divisas':bs)+' · te quedan $'+fmt(gan);
+      const s=(i,x)=>{const e=$(i);if(e)e.textContent=x;};
+      s('pl-costos-sub','Filamento $'+fmt(pn($('q-costoMat').value)||0)+'/kg, máquina $'+fmt(pn($('q-amort').value)||0)+'/h, '+$('q-error').value+' % de fallas');
+      const ex=[['argolla','argolla'],['nfc','NFC'],['pintura','pintura']].filter(([k])=>$('x-'+k)?.checked).map(k=>k[1]);
+      s('pl-extras-sub',(ex.length?ex.join(', ')+' y ':'')+($('q-noempaque').checked?'sin empaque':(ex.length?'empaque':'Empaque')+' $'+fmt(pn($('q-emp-costo').value)||0)));
+      s('pl-divisas-sub','Mínimo '+usd($('q-res-usd')?.textContent)+', solo para ti');
+      s('pl-desglose-sub','Te cuesta '+usd($('q-res-costo-total')?.textContent)+' cada pieza');
     }
 

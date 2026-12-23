@@ -1079,3 +1079,30 @@ h1,.page-title,#modal-title,.brand-text,.login-logo-text h1{font-weight:800;lett
 .hoja .ord-check{margin:0;padding:0 14px 14px;}
 @media(prefers-reduced-motion:no-preference){.hoja.entra{animation:hoja-sube .22s ease-out;}}
 @keyframes hoja-sube{from{transform:translateY(40px);opacity:.4;}}
+
+/* Cotizador en tres pasos */
+.pasos3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px;}
+.pasos3 button{border:0;border-top:4px solid var(--border2);background:none;color:var(--text2);font:inherit;font-size:14px;font-weight:700;text-align:left;padding:8px 0;min-height:44px;cursor:pointer;}
+.pasos3 .ya{border-color:var(--green-ln);color:var(--green);}
+.pasos3 .on{border-color:var(--green);color:var(--green);}
+.paso{display:none;}
+#cotiz-grid[data-paso="1"] .paso[data-p="1"],#cotiz-grid[data-paso="2"] .paso[data-p="2"],#cotiz-grid[data-paso="3"] .paso[data-p="3"]{display:block;}
+.cotiz-num{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.cotiz-num input{padding-left:10px!important;padding-right:4px!important;}
+.plega{border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface);margin:0 0 10px;}
+.plega summary{display:flex;align-items:center;gap:10px;padding:11px 14px;min-height:52px;cursor:pointer;list-style:none;}
+.plega summary::-webkit-details-marker{display:none;}
+.plega summary span{flex:1;min-width:0;}
+.plega summary b{display:block;font-size:14px;}
+.plega summary small{display:block;font-size:12px;color:var(--text2);line-height:1.4;}
+.plega summary i{color:var(--text2);font-size:12px;transition:transform .15s;}
+.plega[open] summary i{transform:rotate(90deg);}
+.plega-c{padding:4px 14px 14px;}
+.paso-nav{display:none;}
+.cotiz-tip{min-width:24px;min-height:24px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
+@media(max-width:759px){
+  #cotiz-grid .cotiz-result-card{display:none;}
+  #cotiz-grid[data-paso="3"] .cotiz-result-card{display:block;order:-1;}
+  .cotiz-save-btn{display:none;}
+}
+@media(min-width:760px){.paso-nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px;}}
