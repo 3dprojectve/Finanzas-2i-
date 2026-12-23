@@ -10,7 +10,7 @@
       document.querySelectorAll('.pasos3 button').forEach(b=>{const k=+b.dataset.ir;b.className=k===qPaso?'on':k<qPaso?'ya':'';b.setAttribute('aria-selected',k===qPaso);});
       document.getElementById('q-atras').style.visibility=qPaso>1?'':'hidden';
       document.getElementById('q-sig').style.visibility=qPaso<3?'':'hidden';
-      document.getElementById('qb-btn').textContent=qPaso<3?'Siguiente':'Guardar';
+      document.getElementById('q-bar').hidden=qPaso<3; // el precio solo sale en el último paso
       if(!quieto)document.getElementById('main-content').scrollTop=0;
     };
     function renderCotizador(){
@@ -210,9 +210,9 @@
             </div>
           </div>
         </div>
-        <div class="qbar" id="q-bar">
+        <div class="qbar" id="q-bar" hidden>
           <div class="qbar-p"><small id="qb-lbl">Precio para el cliente</small><b id="qb-price">$0,00</b><small id="qb-sub"></small></div>
-          <button type="button" id="qb-btn" onclick="qPasoActual()<3?irPaso(qPasoActual()+1):saveQuote()">Siguiente</button>
+          <button type="button" id="qb-btn" onclick="saveQuote()">Guardar</button>
         </div>`;
 
       applyCotizCfg();

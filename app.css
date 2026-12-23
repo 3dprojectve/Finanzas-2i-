@@ -1098,14 +1098,16 @@ h1,.page-title,#modal-title,.brand-text,.login-logo-text h1{font-weight:800;lett
 .plega summary i{color:var(--text2);font-size:12px;transition:transform .15s;}
 .plega[open] summary i{transform:rotate(90deg);}
 .plega-c{padding:4px 14px 14px;}
-.paso-nav{display:none;}
+.paso-nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px;}
+.qbar[hidden]{display:none!important;}
+@media(max-width:759px){.paso-nav button{min-height:50px;}#q-sig{flex:1;justify-content:center;text-align:center;}#cotiz-grid[data-paso="1"] #q-atras,#cotiz-grid[data-paso="3"] #q-sig{display:none;}}
 .cotiz-tip{min-width:24px;min-height:24px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
 @media(max-width:759px){
   #cotiz-grid .cotiz-result-card{display:none;}
   #cotiz-grid[data-paso="3"] .cotiz-result-card{display:block;order:-1;}
   .cotiz-save-btn{display:none;}
 }
-@media(min-width:760px){.paso-nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px;}}
+
 
 /* Inicio: meta del mes, seis meses en barras y lo que está en el taller */
 .hero-meta{display:block;width:100%;border:0;background:none;color:inherit;font:inherit;font-size:14px;font-weight:600;text-align:left;padding:12px 0 0;cursor:pointer;min-height:44px;position:relative;z-index:1;}
