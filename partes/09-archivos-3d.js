@@ -1,7 +1,13 @@
     // ── Carga de librerías externas solo cuando hacen falta ──
     const scriptP={};
+    // Huella de cada librería externa: si alguien la altera en su servidor, el navegador se niega a ejecutarla
+    const SRI={
+      'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js':'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk',
+      'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js':'sha384-vxxMdt1K6XlME6zkLsgFrrHIeC7XIdAo1GW/uhhObjJXnymxiIi/eoMXsKJA13ZJ',
+      'https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js':'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT'
+    };
     const loadScriptOnce=src=>scriptP[src]||(scriptP[src]=new Promise((res,rej)=>{
-      const s=document.createElement('script');s.src=src;s.onload=res;
+      const s=document.createElement('script');s.src=src+(SRI[src]?'?i=1':'');if(SRI[src]){s.integrity=SRI[src];s.crossOrigin='anonymous';}s.onload=res;
       s.onerror=()=>{delete scriptP[src];rej(new Error('script'));};
       document.head.appendChild(s);
     }));

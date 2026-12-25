@@ -22,8 +22,7 @@
     function ensurePdfLibs(){
       if(window.jspdf?.jsPDF?.API?.autoTable)return Promise.resolve();
       if(!pdfLibsP){
-        const load=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});
-        pdfLibsP=load(PDF_LIBS[0]).then(()=>load(PDF_LIBS[1])).catch(e=>{pdfLibsP=null;throw e;});
+        pdfLibsP=loadScriptOnce(PDF_LIBS[0]).then(()=>loadScriptOnce(PDF_LIBS[1])).catch(e=>{pdfLibsP=null;throw e;});
       }
       return pdfLibsP;
     }

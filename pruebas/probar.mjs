@@ -18,6 +18,8 @@ const ev=async x=>{const r=await s('Runtime.evaluate',{expression:`(async()=>{${
 await s('Page.enable');await s('Runtime.enable');await s('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 // Tasas fijas: así el precio solo cambia si cambia la fórmula
 await s('Page.addScriptToEvaluateOnNewDocument',{source:`const _f=window.fetch;window.fetch=(u,o)=>String(u).includes('dolarapi')?Promise.resolve(new Response(JSON.stringify([{fuente:'oficial',promedio:940},{fuente:'paralelo',promedio:1097}]))):_f(u,o);window.__abiertos=[];window.open=u=>{window.__abiertos.push(String(u));return null};window.confirm=()=>true;`});
+// Todo lo que la política de seguridad bloquee queda anotado
+await s('Page.addScriptToEvaluateOnNewDocument',{source:`window.__bloqueos=[];addEventListener('securitypolicyviolation',e=>__bloqueos.push(e.effectiveDirective+' '+e.blockedURI),true)`});
 await s('Page.navigate',{url:base});await sl(2200);
 let bien=0,mal=0;const ok=(n,c,x='')=>{if(c)bien++;else{mal++;console.log('FALLA:',n,x)}};
 // ── 1) Precios ──
@@ -30,5 +32,12 @@ if(grabar){writeFileSync(ref,JSON.stringify(sal,null,1));console.log('Referencia
 else{const r=JSON.parse(readFileSync(ref,'utf8'));for(const n in r)ok('precio '+n,JSON.stringify(r[n])===JSON.stringify(sal[n]),`\n  antes ${JSON.stringify(r[n])}\n  ahora ${JSON.stringify(sal[n])}`);ok('los precios no son cero',Object.values(sal).every(x=>x&&x[3]>0&&x[4]>0))}
 // ── 2) Pantallas sin errores ni desborde ──
 if(!grabar&&existsSync(join(aqui,'pantallas.mjs'))){const m=await import('./pantallas.mjs');await m.default({ev,sl,ok,s})}
+// ── 3) Seguridad: la política existe, las librerías con huella cargan y nada propio queda bloqueado ──
+if(!grabar){
+  ok('la app trae política de seguridad',await ev(`return /default-src 'self'/.test(document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content||'')`));
+  ok('PDF y lector de archivos cargan con huella',await ev(`const u=['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js'];await goTab('cotizador');for(let i=0;i<60&&!(window.jspdf?.jsPDF?.API?.autoTable);i++)await new Promise(r=>setTimeout(r,100));return !!window.jspdf?.jsPDF?.API?.autoTable&&[...document.scripts].filter(s=>s.src.startsWith(u[0])).every(s=>s.integrity.length>60)`));
+  const b=await ev(`return __bloqueos`);ok('la política no bloquea nada de la app',b&&!b.length,JSON.stringify(b));
+  ok('la política frena un robo de datos',await ev(`try{await fetch('https://example.com/robo',{mode:'no-cors'});return false}catch{return true}`));
+}
 if(!grabar)ok('sin errores en la app',!errs.length,errs.slice(0,6).join('\n  '));else if(errs.length)console.log(errs);
 if(!grabar)console.log(`${bien} bien, ${mal} fallas`);ws.close();ch.kill();srv.close();await sl(300);try{rmSync(tmp,{recursive:true,force:true})}catch{}process.exit(mal?1:0);

@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Seguridad: la página solo puede cargar código y enviar datos a los servicios de esta lista -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://firestore.googleapis.com; frame-src https://www.google.com; manifest-src 'self'; base-uri 'none'; form-action 'none'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="robots" content="noindex,nofollow" />
   <meta name="theme-color" content="#111613" />
   <title>Tu pedido — 3dproject.ve</title>
@@ -737,7 +740,10 @@
       });
   }
   var invita=token?'':(new URLSearchParams(location.search).get('r')||'').replace(/\D/g,'').slice(0,8);
-  if(invita){var qs=new URLSearchParams(location.search);marca({n:qs.get('n')||'',wa:qs.get('w')||'',b:qs.get('b')==='1'||!qs.get('n')});inviteHTML('COT-'+invita.padStart(4,'0'));return;}
+  if(invita){var qs=new URLSearchParams(location.search);
+    // Una invitación con el nombre de 3dproject siempre lleva al WhatsApp verdadero, aunque alguien cambie el número del enlace
+    var propia=qs.get('b')==='1'||!qs.get('n')||/3d\s*[-._]?\s*project/i.test(qs.get('n'));
+    marca({n:propia?'':qs.get('n'),wa:propia?'':qs.get('w')||'',b:propia});inviteHTML('COT-'+invita.padStart(4,'0'));return;}
   load();
   setInterval(function(){if(!document.hidden)load();},30000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)load();});
