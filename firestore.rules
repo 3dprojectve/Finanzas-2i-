@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// REGLAS ÚNICAS de Firestore del proyecto dprojectve (2026-12-13).
+// REGLAS ÚNICAS de Firestore del proyecto dprojectve (2026-12-25, revisión de seguridad).
 // La TIENDA y el COTIZADOR comparten esta base de datos, y Firebase admite un solo juego de reglas:
 // este archivo se pega COMPLETO en Firebase Console → Firestore → Reglas, reemplazando todo.
 // La misma copia está en las dos carpetas (finanzas-2i y 3dproject-web): si cambias una, cambia la otra.
@@ -16,6 +16,18 @@ service cloud.firestore {
     function texto(campo, maximo) {
       return campo is string && campo.size() <= maximo;
     }
+
+    // Fotos: solo de Cloudinary. Enlaces: solo https. Hora: la real, con margen por relojes mal puestos.
+    function fotoNube(u) { return u is string && u.size() <= 500 && u.matches('https://res[.]cloudinary[.]com/.*'); }
+    function fotosNube(l) {
+      return l is list && l.size() <= 4
+        && (l.size() < 1 || fotoNube(l[0])) && (l.size() < 2 || fotoNube(l[1]))
+        && (l.size() < 3 || fotoNube(l[2])) && (l.size() < 4 || fotoNube(l[3]));
+    }
+    function horaReal(v) {
+      return v is int && v > request.time.toMillis() - 172800000 && v < request.time.toMillis() + 172800000;
+    }
+    function codigoTienda(c) { return c.matches('^[A-Z0-9]{4}-[A-Z0-9]{4}$'); }
 
     // ---- Catálogo: cualquiera lo ve, solo el dueño lo modifica ----
     match /productos/{id} {
@@ -34,6 +46,8 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(
                          ["items", "total", "cliente", "metodoPago", "referencia",
                           "comprobanteUrl", "estado", "creadoEn"])
+                    && codigoTienda(id)
+                    && horaReal(request.resource.data.creadoEn)
                     && request.resource.data.estado == "pendiente"
                     && request.resource.data.items is list
                     && request.resource.data.items.size() > 0
@@ -48,8 +62,7 @@ service cloud.firestore {
                     && (!("metodoPago" in request.resource.data) || texto(request.resource.data.metodoPago, 40))
                     && (!("comprobanteUrl" in request.resource.data)
                         || request.resource.data.comprobanteUrl == null
-                        || (texto(request.resource.data.comprobanteUrl, 500)
-                            && request.resource.data.comprobanteUrl.matches('https://res[.]cloudinary[.]com/.*')));
+                        || fotoNube(request.resource.data.comprobanteUrl));
       allow read, update, delete: if esAdmin();
     }
 
@@ -57,6 +70,7 @@ service cloud.firestore {
     match /mensajes/{id} {
       allow create: if request.resource.data.keys().hasOnly(["nombre", "correo", "mensaje", "leido", "creadoEn"])
                     && request.resource.data.leido == false
+                    && horaReal(request.resource.data.creadoEn)
                     && texto(request.resource.data.nombre, 100)
                     && texto(request.resource.data.correo, 150)
                     && texto(request.resource.data.mensaje, 2000)
@@ -69,15 +83,20 @@ service cloud.firestore {
                          ["nombre", "telefono", "descripcion", "medidas", "material", "color",
                           "cantidad", "imagenes", "enlaceArchivo", "estado", "creadoEn"])
                     && request.resource.data.estado == "nueva"
+                    && codigoTienda(codigo)
+                    && horaReal(request.resource.data.creadoEn)
+                    && request.resource.data.cantidad is number
+                    && request.resource.data.cantidad > 0 && request.resource.data.cantidad <= 100000
                     && texto(request.resource.data.nombre, 100)
                     && texto(request.resource.data.telefono, 30)
                     && texto(request.resource.data.descripcion, 1500)
-                    && request.resource.data.imagenes is list
-                    && request.resource.data.imagenes.size() <= 4
+                    && fotosNube(request.resource.data.imagenes)
                     && (!("medidas" in request.resource.data) || texto(request.resource.data.medidas, 200))
                     && (!("material" in request.resource.data) || texto(request.resource.data.material, 60))
                     && (!("color" in request.resource.data) || texto(request.resource.data.color, 60))
-                    && (!("enlaceArchivo" in request.resource.data) || texto(request.resource.data.enlaceArchivo, 500));
+                    && (!("enlaceArchivo" in request.resource.data) 
+                        || (texto(request.resource.data.enlaceArchivo, 500)
+                            && request.resource.data.enlaceArchivo.matches('https?://.*')));
       allow read, update, delete: if esAdmin();
     }
 
@@ -143,12 +162,12 @@ service cloud.firestore {
     match /users/{ws}/quotes/{id} {
       allow read: if canRead(ws);
       allow create, update: if canWrite(ws) && activo(ws);
-      allow delete: if isAdmin(ws);
+      allow delete: if isAdmin(ws) && activo(ws);
     }
     match /users/{ws}/spools/{id} {
       allow read: if canRead(ws);
       allow create, update: if canWrite(ws) && activo(ws);
-      allow delete: if isAdmin(ws);
+      allow delete: if isAdmin(ws) && activo(ws);
     }
 
     // Ajustes del negocio (tasa de cobro, parámetros del cotizador)
@@ -193,6 +212,10 @@ service cloud.firestore {
         // b) Un administrador da de alta a otra persona en su espacio.
         (memberId != request.auth.uid
           && isAdmin(request.resource.data.workspace)
+          && activo(request.resource.data.workspace)
+          && request.resource.data.keys().hasOnly(['workspace', 'role', 'active', 'email', 'name', 'createdAt', 'createdBy'])
+          && shortText(request.resource.data.email, 150)
+          && shortText(request.resource.data.name, 80)
           && validRole(request.resource.data.role))
         ||
         // c) Alguien crea su propia cuenta con un código de invitación válido:
@@ -215,7 +238,7 @@ service cloud.firestore {
         && memberId != resource.data.workspace
         && memberId != request.auth.uid
         && isAdmin(resource.data.workspace)
-        && request.resource.data.workspace == resource.data.workspace
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'active', 'pending', 'name'])
         && validRole(request.resource.data.role);
 
       // Las fichas no se borran: se desactivan (así el usuario no vuelve a entrar).
@@ -256,7 +279,7 @@ service cloud.firestore {
       allow get: if true;
       allow list: if esAdmin() || (signedIn() && canRead(resource.data.ws));
       // Cotizador
-      allow create: if signedIn() && canWrite(request.resource.data.ws)
+      allow create: if signedIn() && canWrite(request.resource.data.ws) && activo(request.resource.data.ws)
                     && clave.matches('^[A-Za-z0-9_-]{10,60}$');
       allow update: if signedIn() && canWrite(resource.data.ws)
                     && request.resource.data.ws == resource.data.ws;
@@ -267,7 +290,9 @@ service cloud.firestore {
                     && request.resource.data.estado == "pendiente"
                     && request.resource.data.items is list
                     && request.resource.data.items.size() <= 50
-                    && clave.size() >= 6 && clave.size() <= 40;
+                    && codigoTienda(clave)
+                    && horaReal(request.resource.data.creadoEn)
+                    && request.resource.data.tipoEntrega is string && request.resource.data.tipoEntrega.size() <= 40;
       allow create: if esAdmin() && !('ws' in request.resource.data);
       allow update: if esAdmin() && deTienda() && !('ws' in request.resource.data);
       allow delete: if esAdmin() && deTienda();
