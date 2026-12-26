@@ -352,7 +352,7 @@
       if(!document.getElementById('q-horas'))return;
       const d={};
       document.querySelectorAll('#main-content [id^="q-"],#main-content [id^="x-"]').forEach(el=>{
-        if(el.tagName!=='INPUT'&&el.tagName!=='SELECT')return;
+        if(!['INPUT','SELECT','TEXTAREA'].includes(el.tagName))return;
         d[el.id]=el.type==='checkbox'?el.checked:el.value;
       });
       quoteDraft=d;
@@ -380,7 +380,7 @@
     };
     // ── Varias piezas en una misma cotización ──
     // Datos que son de toda la cotización (no de una pieza): se conservan al cambiar de pieza
-    const SHARED_FIELDS=['q-cliente','q-telefono','q-modo','q-validez','q-noempaque','q-entrega','q-fecha','q-divisas','q-ads'];
+    const SHARED_FIELDS=['q-cliente','q-telefono','q-modo','q-validez','q-noempaque','q-entrega','q-fecha','q-divisas','q-ads','q-detalle'];
     function setItems(a){setDirty(true);quoteItems=a||[];try{localStorage.setItem('3dp-items',JSON.stringify(quoteItems));}catch(_){}}
     function setDraft(d){quoteDraft=d;try{d?localStorage.setItem('3dp-draft',JSON.stringify(d)):localStorage.removeItem('3dp-draft');}catch(_){}}
     const sharedNow=()=>{const o={};SHARED_FIELDS.forEach(k=>{if(quoteDraft&&k in quoteDraft)o[k]=quoteDraft[k];});return o;};
@@ -438,7 +438,7 @@
       try{
         const snap=await getDoc(doc(db,'users',ws,'settings','cotizador'));
         if(snap.exists()){cotizCfg={...COTIZ_DEFAULT,...snap.data()};try{localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}}
-        cotizLoaded=true;fidSync();
+        cotizLoaded=true;fidSync();cliSyncPronto();
       }catch(_){}
       if(activeTab==='cotizador'){applyCotizCfg();calcQuote();}
     }

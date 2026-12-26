@@ -198,7 +198,7 @@
         quotesLive=!snap.metadata.fromCache;
         todos=todo.filter(q=>q.status==='porcotizar'&&!q.hecha&&/^[A-Za-z0-9_-]+$/.test(q.id)).sort((a,b)=>(a.creadoEn||0)-(b.creadoEn||0));
         templates=todo.filter(q=>q.status==='plantilla').sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||'')));
-        syncShips();fidSync();
+        syncShips();fidSync();cliSyncPronto();
         if(activeTab==='cotizador'){fillTemplates();fillClients();}
         if(activeTab==='tasks')render();
         if(activeTab==='orders'||activeTab==='dashboard')render();

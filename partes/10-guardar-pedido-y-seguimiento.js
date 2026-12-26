@@ -45,7 +45,7 @@
       const gTot=sum(i=>i.gramos*i.cant),mTot=sum(i=>i.minutos*i.cant);
       // Una sola pieza: se guarda igual que siempre. Varias: totales con cant = 1 y el detalle en items.
       const data={
-        cliente:g('q-cliente')||'Cliente particular',telefono:g('q-telefono'),
+        cliente:g('q-cliente')||'Cliente particular',telefono:g('q-telefono'),detalle:g('q-detalle').slice(0,400),
         pieza:multi?P.length+' piezas':c.pieza,cant:multi?1:c.cant,
         material:multi?[...new Set(P.map(i=>i.material))].join(' / '):c.material,
         gramos:multi?r2(gTot):c.gramos,minutos:multi?mTot:c.minutos,
@@ -198,11 +198,52 @@
     // Cada pedido confirmado tiene una ficha en /seguimiento/{clave} con lo mínimo: número, nombre de pila,
     // piezas y etapa. No lleva precios, teléfono ni datos del negocio. La clave es imposible de adivinar.
     const newToken=()=>{const a=new Uint8Array(15);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');};
-    const trackUrl=q=>new URL('seguimiento.html?p='+q.track,location.href).href;
+    // Enlace único: todos los pedidos de un mismo WhatsApp comparten una clave (cli). Sin WhatsApp, o si la lista
+    // del cliente todavía no se pudo publicar, se usa el enlace de ese pedido (?p=), que sigue funcionando siempre.
+    const cliDe=q=>{const tel=waPhone(q?.telefono);if(!tel)return '';if(q.cli&&q.cliTel===tel)return q.cli;return quotes.find(x=>x.cli&&x.cliTel===tel)?.cli||'';};
+    const trackUrl=q=>{const c=cliDe(q);return new URL('seguimiento.html?'+(c?'c='+c:'p='+q.track),location.href).href;};
+    const cliHash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)+s.length;};
+    const cliVisto={};let cliT=0,cliEnCurso=false;
+    // Lista pública de un cliente: solo lo que él ya sabe de sus pedidos (sin teléfono, costos ni borradores)
+    function cliLista(suyos){
+      const ms=v=>v?.seconds?v.seconds*1000:Number(v)||(typeof v==='string'?Date.parse(v)||0:0);
+      const nom=String(suyos[0]?.cliente||'').trim();
+      return {ws,tipo:'cliente',nombre:/^cliente/i.test(nom)?'':nom.split(/\s+/)[0].slice(0,30),taller:tallerPub(),
+        pedidos:suyos.filter(q=>isWon(q)||(q.status==='enviada'&&q.track)).slice(0,60).map(q=>({t:q.track||'',num:q.num||'',n:qLabel(q).slice(0,90),st:q.status,env:!!q.envio,
+          tot:r2(qTotRef(q)),pag:Math.min(1,q.paidFrac||0),ent:q.fechaEntrega||'',at:qDate(q).getTime(),mv:Math.max(qDate(q).getTime(),ms(q.sentAt),ms(q.approvedAt),...Object.values(q.steps||{}).map(ms))}))};
+    }
+    async function cliSync(){
+      if(cliEnCurso||!quotesLive||!cotizLoaded||!canWrite()||!ws||!navigator.onLine)return;
+      cliEnCurso=true;
+      try{
+        const g={};quotes.forEach(q=>{const t=waPhone(q.telefono);if(t.length>=10)(g[t]||(g[t]=[])).push(q);});
+        for(const [tel,suyos] of Object.entries(g)){
+          let c=cliDe(suyos[0]);
+          if(!c&&suyos.every(q=>q.status==='rechazada'))continue;
+          // Si solo se corrigió el teléfono, el cliente conserva su enlace
+          const mudado=suyos.find(q=>q.cli&&q.cliTel!==tel&&!g[q.cliTel]);
+          if(!c)c=mudado?.cli||newToken();
+          else if(mudado&&mudado.cli!==c)setDoc(doc(db,'seguimiento',mudado.cli),{ws,tipo:'cliente',pedidos:[],updatedAt:Date.now()}).catch(()=>{});
+          const data=cliLista(suyos),k=cliHash(JSON.stringify(data));
+          let antes=cliVisto[c];if(!antes)try{antes=localStorage.getItem('3dp-cli-'+c);}catch(_){}
+          if(antes!==k){
+            await setDoc(doc(db,'seguimiento',c),{...data,updatedAt:Date.now()});
+            cliVisto[c]=k;try{localStorage.setItem('3dp-cli-'+c,k);}catch(_){}
+          }
+          for(const q of suyos.filter(q=>q.cli!==c||q.cliTel!==tel)){
+            await updateDoc(qDoc(q.id),{cli:c,cliTel:tel});
+            // Los enlaces que el cliente ya tenía también le muestran todos sus pedidos
+            if(q.track&&q.status!=='rechazada'&&q.status!=='borrador')await pushTrack({...q,cli:c,cliTel:tel});
+          }
+        }
+      }catch(_){}
+      cliEnCurso=false;
+    }
+    const cliSyncPronto=()=>{clearTimeout(cliT);cliT=setTimeout(cliSync,900);};
     const trackOk=()=>{try{return localStorage.getItem('3dp-track-ok')==='1';}catch(_){return false;}};
     async function pushTrack(q){
       if(!q.track||!ws)return false;
-      const data={ws,num:q.num||'',cliente:/^cliente/i.test(q.cliente||'')?'':String(q.cliente||'').trim().split(/\s+/)[0].slice(0,30),
+      const data={ws,cli:cliDe(q),num:q.num||'',cliente:/^cliente/i.test(q.cliente||'')?'':String(q.cliente||'').trim().split(/\s+/)[0].slice(0,30),
         items:qPieces(q).map(i=>({n:String(i.pieza||'Pieza').slice(0,60),c:i.cant||1})),
         status:q.status==='rechazada'?'cancelado':isWon(q)?q.status:'enviada',noPack:!!q.noPack,steps:q.steps||{},updatedAt:Date.now(),
         // Para que el cliente pueda aprobar y pagar desde su enlace: total, lo ya cobrado, tasa del día y datos de pago
@@ -222,7 +263,7 @@
     function trackDialog(q,ok){
       const tel=waPhone(q.telefono);
       openModal(q.num+' confirmada',ok?`
-        <div class="settings-desc">El cliente puede ver cómo va su pedido en este enlace. Se actualiza solo cada vez que cambias la etapa.</div>
+        <div class="settings-desc">Este es el enlace del cliente: siempre es el mismo y ahí ve todos sus pedidos. Se actualiza solo cada vez que cambias la etapa.</div>
         <div class="track-link">${esc(trackUrl(q))}</div>
         ${tel?'':'<div class="settings-desc">Esta cotización no tiene WhatsApp del cliente: copia el enlace y envíaselo por donde prefieras.</div>'}
         <button type="button" class="btn-action" style="margin-bottom:10px" onclick="copyTrack('${q.id}')"><i class="fa-solid fa-copy"></i> Copiar enlace</button>`:`
@@ -254,7 +295,8 @@
       try{await deleteDoc(qDoc(id));}
       catch(_){showToast('No se pudo eliminar','err');return;}
       if(back)used.forEach(u=>updateDoc(sDoc(u.id),{restante:increment(u.g)}).catch(()=>{}));
-      if(q.track)deleteDoc(doc(db,'seguimiento',q.track)).catch(()=>{}); // el enlace del cliente deja de funcionar
+      if(q.track)deleteDoc(doc(db,'seguimiento',q.track)).catch(()=>{}); // el enlace de ese pedido deja de funcionar
+      if(q.cli&&!quotes.some(x=>x.id!==id&&x.cli===q.cli))deleteDoc(doc(db,'seguimiento',q.cli)).catch(()=>{}); // era su único pedido
       if(editingQuote?.id===id)setEditing(null);
       showToast('Eliminada');
     };

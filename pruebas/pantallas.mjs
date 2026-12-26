@@ -61,4 +61,35 @@ export default async function({ev,sl,ok}){
   ok('ofrece cambiar a retiro',await ev("return [...document.querySelectorAll('.ped')].some(p=>p.innerText.includes('Prefiere pasarlo buscando')&&p.innerText.includes('Cambiar a retiro'))"));
   await ev("[...document.querySelectorAll('.ped-btn')].find(b=>b.textContent==='Cambiar a retiro').click()");await sl(300);
   ok('queda como retiro y sigue con Entregar',await ev("return __db.quotes.q6.envio===false&&[...document.querySelectorAll('.ped')].some(p=>p.innerText.includes('Heither')&&p.innerText.includes('Entregar'))"));
+  // Enlace único: todos los pedidos de un WhatsApp comparten la misma página
+  const pub="const L=__db.log.filter(l=>l[0]==='set'&&l[1].startsWith('seguimiento/')&&l[2].tipo==='cliente');";
+  await sl(1500);
+  ok('cada cliente tiene su enlace',await ev("const q=__db.quotes.q2;return q.cli?.length===15&&q.cliTel==='584120000008'"),await ev("return JSON.stringify([__db.quotes.q2.cli,__db.quotes.q2.cliTel])"));
+  ok('los clientes no comparten enlace',await ev("const c=Object.values(__db.quotes).filter(q=>q.cli).map(q=>q.cliTel+q.cli),k=Object.values(__db.quotes).filter(q=>q.cli);return new Set(k.map(q=>q.cli)).size===new Set(k.map(q=>q.cliTel)).size&&c.length>4"));
+  await ev("__db.quotes.q9={...__db.quotes.q2,num:'COT-0030',pieza:'Letrero',track:'trkq9abcdefghij',status:'aprobada',cli:undefined,cliTel:undefined,costoUnit:1.23,detalle:'nota privada'};await cambiarCategoria('q9','Otros')");await sl(1600);
+  ok('el pedido nuevo entra al mismo enlace',await ev("return __db.quotes.q9.cli===__db.quotes.q2.cli"));
+  ok('la lista trae los dos pedidos',await ev(pub+"const d=L.filter(l=>l[1].endsWith(__db.quotes.q2.cli)).pop()[2];return d.pedidos.length===2&&d.pedidos.some(p=>p.n.startsWith('Letrero'))"));
+  ok('la lista no lleva teléfono, costos ni notas',await ev(pub+"return L.every(l=>!/584120|costo|ganancia|nota privada|0412/.test(JSON.stringify({...l[2],taller:0})))"));
+  ok('no publica borradores',await ev(pub+"return !JSON.stringify(L).includes('COT-0019')"));
+  await ev("__abiertos.length=0;localStorage.setItem('3dp-track-ok','1');sendTrack('q9')");await sl(150);
+  ok('el mensaje lleva el enlace único',await ev("return __abiertos.some(u=>decodeURIComponent(u).includes('seguimiento.html?c='+__db.quotes.q2.cli))"),await ev("return __abiertos.join()"));
+  await ev("__db.quotes.q9.telefono='0414-9998877';await cambiarCategoria('q9','Hogar y cocina')");await sl(1600);
+  ok('si el teléfono es de otro cliente, se separan',await ev(pub+"const d=L.filter(l=>l[1].endsWith(__db.quotes.q2.cli)).pop()[2];return __db.quotes.q9.cli!==__db.quotes.q2.cli&&d.pedidos.length===1"));
+  await ev("const a=window.confirm;window.confirm=()=>true;window.__viejo=__db.quotes.q9.cli;await deleteQuote('q9');window.confirm=a");await sl(100);
+  ok('al borrar su único pedido se borra el enlace',await ev("return __db.log.some(l=>l[0]==='delete'&&l[1]==='seguimiento/'+__viejo)"));
+  // Lo que pidió el cliente queda en la ficha
+  await ev("closePedido();resetQuote();goTab('dashboard');goTab('cotizador');document.getElementById('q-gramos').value=30;document.getElementById('q-cliente').value='Prueba Detalle';document.getElementById('q-detalle').value='Dos nombres <b>en verde</b>';calcQuote();goTab('dashboard');goTab('cotizador')");await sl(200);
+  ok('conserva lo que pidió al cambiar de pestaña',await ev("return document.getElementById('q-detalle').value.startsWith('Dos nombres')"));
+  await ev("irPaso(2);irPaso(3);document.getElementById('qb-btn').click()");await sl(500);
+  ok('guarda lo que pidió',await ev("return Object.values(__db.quotes).some(q=>q.cliente==='Prueba Detalle'&&q.detalle.startsWith('Dos nombres'))"));
+  await ev("openPedido(Object.keys(__db.quotes).find(k=>__db.quotes[k].cliente==='Prueba Detalle'))");await sl(150);
+  ok('se lee en el pedido, sin ejecutar código',await ev("const p=document.querySelector('.pidio');return p&&p.innerText.includes('<b>en verde</b>')&&!p.querySelector('b')"));await ev('closePedido()');
+  // Vitrina: la pieza 3D de Inicio y las cajas
+  await ev("goTab('dashboard');setDashVista('resumen')");await sl(1200);
+  ok('la pieza de Inicio carga o se esconde',await ev("const l=document.getElementById('lz');return !!l&&(!!l.querySelector('canvas.ya')||l.classList.contains('sin'))"));
+  await ev("goTab('orders');goTab('dashboard')");await sl(150);ok('no se duplica al volver',await ev("return document.querySelectorAll('.lz canvas').length<=1"));
+  await ev("setDashVista('cajas')");await sl(120);
+  ok('las siete cajas siguen ahí',await ev("return document.querySelectorAll('.gz-f').length+1===7"),await ev("return document.querySelectorAll('.gz-f').length"));
+  await ev("[...document.querySelectorAll('.gz-acc button')][0].click()");await sl(150);ok('anotar gasto abre Egreso',await ev("return document.getElementById('f-type').value==='Egreso'"));
+  await ev("closeForm?.()");await ev("setDashVista('resumen')");
 }

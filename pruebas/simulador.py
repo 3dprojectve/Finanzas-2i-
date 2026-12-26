@@ -6,7 +6,7 @@ sal=os.path.abspath(sys.argv[2])+'/'
 import shutil
 s=open(src+'index.html',encoding='utf-8').read()
 os.makedirs(sal,exist_ok=True)
-for f in ['app.css','logo-3dp.png','logo-3dp-icon.png','version.json','manifest.webmanifest','icono-192.png','icono-180.png','icono-512.png','seguimiento.html']:
+for f in ['app.css','pieza.js','logo-3dp.png','logo-3dp-icon.png','version.json','manifest.webmanifest','icono-192.png','icono-180.png','icono-512.png','seguimiento.html']:
     shutil.copy(src+f,sal+f)
 code=open(src+'app.js',encoding='utf-8').read()
 body=re.sub(r'import\s*\{[^}]*\}\s*from\s*"[^"]+";','',code)

@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://firestore.googleapis.com; frame-src https://www.google.com; manifest-src 'self'; base-uri 'none'; form-action 'none'" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="robots" content="noindex,nofollow" />
-  <meta name="theme-color" content="#111613" />
+  <meta name="theme-color" content="#2b4b40" />
   <title>Tu pedido — 3dproject.ve</title>
   <link rel="icon" type="image/png" href="icono-192.png" />
   <link rel="apple-touch-icon" href="icono-180.png" />
@@ -62,14 +62,14 @@
     .step.done::before{background:var(--green-solid);}
     .dot{position:absolute;left:0;top:0;width:40px;height:40px;border-radius:50%;border:2px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--text3);}
     .step.done .dot{background:var(--green-solid);border-color:var(--green-solid);color:#fff;}
-    .step.now:not(.done) .dot{border-color:var(--amber);background:var(--amber);color:#1a211d;animation:pulse 1.8s ease-out infinite;}
+    .step.now:not(.done) .dot{border-color:var(--amber);background:var(--amber);color:var(--on);animation:pulse 1.8s ease-out infinite;}
     @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(224,178,90,.55);}100%{box-shadow:0 0 0 12px rgba(224,178,90,0);}}
     @media(prefers-reduced-motion:reduce){.step.now:not(.done) .dot{animation:none;}}
     .fid-row{list-style:none;display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;}
     .fid-row li{width:46px;height:46px;border-radius:50%;border:2px dashed var(--border);display:flex;align-items:center;justify-content:center;font-size:19px;color:var(--text3);}
     .fid-row .gift{border-color:var(--amber);color:var(--amber);}
     .fid-row .on{border-style:solid;border-color:var(--green-solid);background:var(--green-solid);color:#fff;}
-    .fid-row .gift.on{border-color:var(--amber);background:var(--amber);color:#1a211d;}
+    .fid-row .gift.on{border-color:var(--amber);background:var(--amber);color:var(--on);}
     .st-ic{width:1.3em;height:1.3em;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.3em;overflow:visible;}
     .now .ic-boq{animation:boquilla 1.6s ease-in-out infinite alternate;}
     .now .ic-cam{animation:camion 1.4s ease-in-out infinite alternate;}
@@ -137,6 +137,59 @@
     .msg{text-align:center;padding:34px 10px;}
     .msg h1{margin-bottom:8px;}
     .bad{color:var(--neg);}
+    /* ── Vitrina: verde profundo, letras finas y oro pálido; toma el color de la marca del taller ── */
+    :root,html{color-scheme:dark;--brand:#2F5145;
+      --bg:#14241f;--surface:#233d34;--field:rgba(255,255,255,.08);--border:rgba(255,255,255,.13);--text:#f6f0e2;--text2:#c8d6cd;--text3:#a9beb3;
+      --green:#f6e3b0;--green-solid:#f6e3b0;--on:#22392f;--amber:#f6e3b0;--neg:#f4a99e;--fondo:linear-gradient(#2b4b40,#192c26 46%,#14241f);--vit:linear-gradient(170deg,#3b6757,#294a3e 60%,#213b32);}
+    @supports(background:color-mix(in srgb,red,blue)){:root{
+      --surface:color-mix(in srgb,var(--brand) 62%,#10201a);
+      --fondo:linear-gradient(color-mix(in srgb,var(--brand) 86%,#131f1b),color-mix(in srgb,var(--brand) 38%,#0d1815) 46%,color-mix(in srgb,var(--brand) 22%,#0d1815));
+      --vit:linear-gradient(170deg,color-mix(in srgb,var(--brand) 88%,#fff),color-mix(in srgb,var(--brand) 86%,#0c1613) 60%,color-mix(in srgb,var(--brand) 66%,#0c1613));}}
+    body{color:var(--text);background:none;}
+    body::before{background:var(--fondo);}
+    body::after{display:none;}
+    .brand{font-weight:600;color:var(--text);}
+    .logo{box-shadow:none;border:0;border-radius:18px;}
+    .card{border:0;border-radius:28px;padding:22px 20px;}
+    #app>.card:first-child:not(.msg){background:var(--vit);}
+    .num{font-size:14px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--text2);}
+    h1{font-size:32px;font-weight:300;letter-spacing:-.03em;line-height:1.12;margin:8px 0 8px;}
+    h2{font-size:20px;font-weight:500;letter-spacing:-.01em;margin-bottom:10px;}
+    .sub,.due{font-size:15px;}
+    .items li{font-size:15.5px;padding:5px 0;}
+    .total strong{font-size:38px;font-weight:300;letter-spacing:-.035em;}
+    .small,.step-d{font-size:13.5px;}
+    .btn{border-radius:99px;min-height:52px;font-weight:600;color:var(--on);}
+    .btn.ghost{background:rgba(255,255,255,.1);border:0;color:var(--text);}
+    .eta{border:0;border-radius:16px;padding:12px 14px;}
+    .ok{border-radius:18px;border-color:var(--border);}
+    .dot{border-width:1px;background:rgba(255,255,255,.07);}
+    .step.done .dot{color:var(--on);}
+    .step.done:not(.now) .step-d{display:none;}
+    .step-t{font-weight:600;}
+    .fid-row .on{color:var(--on);}
+    input,select,textarea,.payrows,.payinfo,.ofi{border-radius:14px;}
+    select option{background:#233d34;color:#f6f0e2;}
+    .cp{border-radius:99px;min-height:44px;padding:8px 16px;}
+    .photo{border-radius:20px;}
+    summary{min-height:44px;}
+    /* La tarjeta de pago va en crema: es lo único que el cliente tiene que hacer */
+    #pay{color-scheme:light;--surface:#f3ead3;--field:#fffaf0;--border:#d9ccad;--text:#1d322a;--text2:#465a50;--text3:#5b6a60;--green:var(--brand);--green-solid:var(--brand);--on:#fff;--neg:#a3352c;color:var(--text);}
+    #pay select option{background:#fffaf0;color:#1d322a;}
+    .sal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:0 2px 16px;}
+    .sal-t{flex:1 1 210px;font-size:15px;line-height:1.5;color:var(--text2);}
+    .sal-b{font:inherit;font-size:14.5px;font-weight:600;min-height:44px;padding:0 17px;border:0;border-radius:99px;background:rgba(255,255,255,.12);color:var(--text);cursor:pointer;}
+    #mis{padding-bottom:10px;scroll-margin-top:12px;}
+    .mi{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:11px 0;border:0;border-top:1px solid var(--border);background:none;color:inherit;font:inherit;text-align:left;}
+    button.mi{cursor:pointer;}
+    .mi-i{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.09);font-size:16px;}
+    .mi.on .mi-i{background:var(--green-solid);color:var(--on);}
+    .mi b{display:block;font-size:15px;font-weight:600;line-height:1.3;}
+    .mi small{display:block;font-size:13.5px;color:var(--text2);margin-top:2px;}
+    .mi-t{flex:1;min-width:0;}
+    .mi-t b{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+    .mi-e{flex:none;text-align:right;}
+    button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--green);outline-offset:3px;}
   </style>
 </head>
 <body>
@@ -149,7 +202,9 @@
       <div class="tag" id="tl-lema">Impresión 3D profesional</div>
     </div>
   </div>
+  <div id="saludo"></div>
   <div id="app"><div class="card msg"><div class="sub">Buscando tu pedido…</div></div></div>
+  <div id="todos"></div>
   <a class="btn ghost" id="wa" href="https://wa.me/584223758016" target="_blank" rel="noopener">Escríbenos por WhatsApp</a>
   <div class="foot" id="foot"></div>
 </main>
@@ -158,7 +213,10 @@
   var PROJECT='dprojectve',KEY='AIzaSyAfaZgFvqJSmJTv3F0szctki4Y-X9tZcsw';
   var BASE='https://firestore.googleapis.com/v1/projects/'+PROJECT+'/databases/(default)/documents/';
   var ANTICIPO=0.7; // para iniciar la producción se paga el 70 %
-  var token=(new URLSearchParams(location.search).get('p')||location.hash.slice(1)||'').replace(/[^a-z0-9]/gi,'').slice(0,40);
+  var limpia=function(v){return String(v||'').replace(/[^a-z0-9]/gi,'').slice(0,40);};
+  var token=limpia(new URLSearchParams(location.search).get('p')||location.hash.slice(1));
+  // Enlace único del cliente (?c=): trae la lista de todos sus pedidos. Los enlaces de un solo pedido (?p=) siguen sirviendo.
+  var cli=limpia(new URLSearchParams(location.search).get('c')),lista=null,listaAt=0;
   var app=document.getElementById('app'),foot=document.getElementById('foot'),last=null,cur=null,editShip=false;
   var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
   var usd=function(v){return '$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});};
@@ -433,7 +491,7 @@
       var w=String(TL.n).replace(/\.[a-z]{2,4}$/i,'').split(/[\s._-]+/).filter(Boolean),ini=(w.length>1?w[0][0]+w[1][0]:String(TL.n).slice(0,2)).toUpperCase();
       var box=g('tl-logo').parentNode;box.innerHTML='<b style="font-weight:800;font-size:20px;color:#f6f1e7">'+esc(ini)+'</b>';box.style.background=TL.c||'#2F5145';
     }
-    if(TL.c&&TL.c.toLowerCase()!=='#2f5145')document.documentElement.style.setProperty('--green-solid',TL.c);
+    if(TL.c&&TL.c.toLowerCase()!=='#2f5145')document.documentElement.style.setProperty('--brand',TL.c);
     g('wa').href='https://wa.me/'+TL.wa;
   }
   var waT=function(txt){return 'https://wa.me/'+TL.wa+'?text='+encodeURIComponent(txt);};
@@ -499,7 +557,7 @@
         (cls?'<div class="step-d">'+s[2]+'</div>':'')+(cls&&t?'<div class="step-w">'+esc(when(t))+'</div>':'')+'</li>';
     }).join('');
     app.innerHTML='<div class="card"><div class="num">Pedido '+esc(o.num)+'</div><h1>'+head+'</h1>'+
-      '<div class="sub">Esta página se actualiza sola. Puedes volver a abrirla cuando quieras.</div>'+
+      '<div class="sub">'+(cli||o.cli?'Guarda este enlace: es siempre el mismo y se actualiza solo.':'Esta página se actualiza sola. Puedes volver a abrirla cuando quieras.')+'</div>'+
       // Fecha estimada de entrega (mientras el pedido no se haya entregado)
       (o.entrega&&!finished?'<div class="eta"><span>📅</span><span>'+(o.envio?'Envío estimado':'Entrega estimada')+': <b>'+esc(fecha(o.entrega))+'</b></span></div>':'')+
       itemsHTML(o)+totalHTML(o)+'</div>'+
@@ -596,9 +654,10 @@
   // Foto de la guía de envío, para que el cliente vea el número directo de la agencia
   function loadGuide(o){
     if(!o.guiaFoto)return;
+    var tk=token;
     fetch(BASE+'fotos/'+token+'-guia?key='+KEY,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
       var d=j?obj(j.fields):null,box=g('guia-foto');
-      if(box&&d&&esFoto(d.foto)&&d.ws===o.ws)box.innerHTML='<div class="card"><h2>Tu guía de envío</h2>'+
+      if(tk===token&&box&&d&&esFoto(d.foto)&&d.ws===o.ws)box.innerHTML='<div class="card"><h2>Tu guía de envío</h2>'+
         (o.guia?'<div class="sub">Número: <b>'+esc(o.guia)+'</b></div>':'')+'<img class="photo" alt="Guía de envío" src="'+d.foto+'"/></div>';
     }).catch(function(){});
   }
@@ -608,11 +667,13 @@
     var key=n+'|'+(o.fotoAt||'');
     if(key===fotosKey){showPhoto();return;}
     fotosKey=key;
+    var tk=token;
     for(var k=1;k<=n;k++)(function(k){
       var sitios=k===1?['fotos/'+token,'seguimiento/'+token+'-foto']:['fotos/'+token+'-'+k,'seguimiento/'+token+'-foto'+k];
       (function busca(i){
         if(i>=sitios.length)return;
         fetch(BASE+sitios[i]+'?key='+KEY,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
+          if(tk!==token)return;
           var d=j?obj(j.fields):null;
           // solo se muestra si de verdad es una imagen y pertenece a este mismo pedido
           if(d&&esFoto(d.foto)&&d.ws===o.ws){fotos[k-1]=d.foto;showPhoto();}
@@ -721,17 +782,80 @@
       (g('s-agencia')||{}).value||(g('p-foto')||{files:[]}).files.length>0;
   }
 
+  // ── Todos los pedidos del cliente ──
+  var EST={enviada:'Por aprobar',aprobada:'Confirmado',imprimiendo:'Imprimiendo',empacando:'Empacando',lista:'Listo',entregada:'Entregado'};
+  function estado(p){return p.env&&p.st==='entregada'?'Enviado':EST[p.st]||'En proceso';}
+  var falta=function(p){return p.st==='enviada'?0:Math.max(0,(1-(p.pag||0))*(p.tot||0));};
+  function pedidos(){return ((lista&&lista.pedidos)||[]).filter(function(p){return p&&typeof p==='object';}).sort(function(a,b){return (b.mv||0)-(a.mv||0);});}
+  // Al abrir se muestra el pedido con movimiento más reciente que siga en curso; si no hay, el último
+  function elige(){
+    var ps=pedidos().filter(function(p){return p.t;}),vivos=ps.filter(function(p){return p.st!=='entregada'||falta(p)>0.009;});
+    return limpia((vivos[0]||ps[0]||{}).t);
+  }
+  function drawLista(){
+    var ps=pedidos(),box=g('todos'),sal=g('saludo');
+    if(ps.length<2){box.innerHTML='';sal.innerHTML='';return;}
+    var curso=ps.filter(function(p){return p.st!=='entregada';}).length,debe=ps.reduce(function(s,p){return s+falta(p);},0);
+    sal.innerHTML='<div class="sal"><div class="sal-t">'+(lista.nombre?'Hola '+esc(lista.nombre)+'. ':'')+(curso?'Tienes '+curso+' pedido'+(curso>1?'s':'')+' en curso.':'Todos tus pedidos están entregados.')+(debe>0.009?' Falta por pagar '+usd(debe)+' en total.':'')+'</div>'+
+      '<button type="button" class="sal-b" id="ver-todos">Ver mis '+ps.length+' pedidos</button></div>';
+    g('ver-todos').onclick=function(){box.scrollIntoView({behavior:'smooth',block:'start'});};
+    box.innerHTML='<div class="card" id="mis"><h2>Todos tus pedidos</h2>'+ps.map(function(p,i){
+      var t=limpia(p.t),f=falta(p),on=t&&t===token;
+      var dentro='<span class="mi-i">'+stIcon(EST[p.st]?p.st:'aprobada',p.env)+'</span><span class="mi-t"><b>'+esc(p.n||'Pedido')+'</b><small>'+esc(p.num||'')+(p.at?', '+esc(day(p.at)):'')+'</small></span><span class="mi-e"><b>'+estado(p)+'</b><small>'+(p.st==='enviada'?usd(p.tot):f>0.009?'Faltan '+usd(f):'Pagado')+'</small></span>';
+      return t?'<button type="button" class="mi'+(on?' on':'')+'" data-t="'+t+'"'+(on?' aria-current="true"':'')+'>'+dentro+'</button>':'<div class="mi">'+dentro+'</div>';
+    }).join('')+'</div>';
+    var bs=box.querySelectorAll('button.mi');
+    for(var i=0;i<bs.length;i++)bs[i].onclick=function(){abre(this.getAttribute('data-t'));};
+  }
+  function abre(t){
+    // Mientras se envía un pago o unos datos no se cambia de pedido
+    if([].some.call(app.querySelectorAll('button:disabled'),function(b){return /…$/.test(b.textContent);}))return;
+    if(t!==token){
+      token=t;last=null;cur=null;editShip=false;shipManual=false;shipSel=false;fotos=[];fotosKey='';estrellas=0;
+      app.innerHTML='<div class="card msg"><div class="sub">Abriendo tu pedido…</div></div>';
+      drawLista();load();
+    }
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function loadLista(){
+    if(!cli)return Promise.resolve();
+    listaAt=Date.now();
+    return fetch(BASE+'seguimiento/'+cli+'?key='+KEY,{cache:'no-store'}).then(function(r){
+      if(r.status===404){lista=lista||{};return;}
+      if(!r.ok)throw new Error('http');
+      return r.json().then(function(j){var d=obj(j.fields);if(d.tipo==='cliente')lista=d;});
+    }).then(function(){
+      if(!lista)return;
+      if(lista.taller)marca(lista.taller);
+      if(!token)token=elige();
+      drawLista();
+    });
+  }
+
   function load(){
+    if(cli&&!token){
+      loadLista().then(function(){
+        if(token)load();
+        else if(lista&&lista.ws)message('Estamos preparando tu pedido','Apenas lo tengamos listo lo verás aquí. Guarda este enlace: es siempre el mismo.');
+        else message('No encontramos este enlace','Revisa que esté completo o escríbenos por WhatsApp.',true);
+      }).catch(function(){message('No se pudo cargar','Revisa tu conexión a internet e inténtalo de nuevo.',true);});
+      return;
+    }
+    if(cli&&Date.now()-listaAt>85000&&!typing())loadLista().catch(function(){});
+    var pide=token;
     if(!token){message('Enlace incompleto','Abre el enlace completo que te enviamos por WhatsApp.',true);return;}
     fetch(BASE+'seguimiento/'+token+'?key='+KEY,{cache:'no-store'})
       .then(function(r){
-        if(r.status===404){message('No encontramos este pedido','Revisa que el enlace esté completo o escríbenos por WhatsApp.',true);return null;}
+        if(pide!==token)return null;
+        if(r.status===404){if(cli)message('Este pedido no tiene más detalles','Escríbenos por WhatsApp si necesitas algo de él.');else message('No encontramos este pedido','Revisa que el enlace esté completo o escríbenos por WhatsApp.',true);return null;}
         if(!r.ok)throw new Error('http');
         return r.json();
       })
       .then(function(j){
-        if(!j)return;
-        var o=obj(j.fields),sig=JSON.stringify(o);
+        if(!j||pide!==token)return; // el cliente ya abrió otro pedido
+        var o=obj(j.fields);
+        if(!cli&&o.cli){cli=limpia(o.cli);loadLista().catch(function(){});}
+        var sig=JSON.stringify(o);
         if(sig!==last&&!typing()){last=sig;draw(o);}
         foot.textContent='Última revisión: '+new Date().toLocaleTimeString('es-VE',{hour:'numeric',minute:'2-digit'})+(o.updatedAt?' · Último cambio: '+when(o.updatedAt):'');
       })
@@ -739,7 +863,7 @@
         if(!last)message('No se pudo cargar','Revisa tu conexión a internet e inténtalo de nuevo.',true);
       });
   }
-  var invita=token?'':(new URLSearchParams(location.search).get('r')||'').replace(/\D/g,'').slice(0,8);
+  var invita=token||cli?'':(new URLSearchParams(location.search).get('r')||'').replace(/\D/g,'').slice(0,8);
   if(invita){var qs=new URLSearchParams(location.search);
     // Una invitación con el nombre de 3dproject siempre lleva al WhatsApp verdadero, aunque alguien cambie el número del enlace
     var propia=qs.get('b')==='1'||!qs.get('n')||/3d\s*[-._]?\s*project/i.test(qs.get('n'));

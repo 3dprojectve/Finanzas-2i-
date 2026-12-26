@@ -70,7 +70,7 @@
     }
     function pedRow(q){
       const a=nextAct(q),[txt,mal]=pedEstado(q);
-      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small><small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
+      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small>${q.detalle?`<small class="ped-det">${esc(q.detalle)}</small>`:''}<small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
     }
     function ordersListHTML(){
       const filters=[['activos','En curso'],['cobrar','Por cobrar'],['cerrados','Cerrados'],['todos','Todos']];
@@ -168,6 +168,7 @@
       const nf=nFotos(q),tel=waPhone(q.telefono);
       return `
         <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span>${tel?`<button type="button" class="hoja-x wa" onclick="window.open('https://wa.me/${tel}','_blank','noopener')" aria-label="Escribirle por WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>`:''}<button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+        ${q.detalle?`<div class="pidio"><small>Pidió</small>${esc(q.detalle)}</div>`:''}
         ${isWon(q)?stTrack(q):`<div style="margin-bottom:10px"><span class="st st-${st}">${stIcon(st,q.envio)} ${stName(st,q.envio)}</span></div>`}
         ${isWon(q)?`<div class="pay-bar"><div class="pay-bar-fill" style="width:${paidPct}%"></div></div><div class="pay-info">${paidPct>0&&pend>0.009?'Anticipo recibido: ':'Cobrado '}${paidPct}%${paidPct>0?` ($${fmt(tot-pend)})`:''}${pend>0.009?'':' · pagado completo'}</div>${pend>0.009?`<div class="pay-rest"><span>Resta por pagar</span><strong>$${fmt(pend)}</strong>${bcvRate>0?`<em>Bs. ${fmt(pend*bcvRate)}</em><small>a tasa BCV de hoy (${fmt(bcvRate)})</small>`:'<small>sin tasa BCV del día</small>'}</div>`:''}`:''}
         <div class="hoja-dos"><div><small>Precio</small><b>$${fmt(tot)}</b><small>${q.div?'Paga en divisas':'$'+fmt(qTotDiv(q))+' si paga en divisas'}</small></div><div><small>Tu ganancia estimada</small><b>${conCosto?'$'+fmt(gan):'—'}</b><small>${conCosto?'sobre tu costo':'Edita y pon los gramos'}</small></div></div>

@@ -352,7 +352,7 @@
       if(!document.getElementById('q-horas'))return;
       const d={};
       document.querySelectorAll('#main-content [id^="q-"],#main-content [id^="x-"]').forEach(el=>{
-        if(el.tagName!=='INPUT'&&el.tagName!=='SELECT')return;
+        if(!['INPUT','SELECT','TEXTAREA'].includes(el.tagName))return;
         d[el.id]=el.type==='checkbox'?el.checked:el.value;
       });
       quoteDraft=d;
@@ -380,7 +380,7 @@
     };
     // ── Varias piezas en una misma cotización ──
     // Datos que son de toda la cotización (no de una pieza): se conservan al cambiar de pieza
-    const SHARED_FIELDS=['q-cliente','q-telefono','q-modo','q-validez','q-noempaque','q-entrega','q-fecha','q-divisas','q-ads'];
+    const SHARED_FIELDS=['q-cliente','q-telefono','q-modo','q-validez','q-noempaque','q-entrega','q-fecha','q-divisas','q-ads','q-detalle'];
     function setItems(a){setDirty(true);quoteItems=a||[];try{localStorage.setItem('3dp-items',JSON.stringify(quoteItems));}catch(_){}}
     function setDraft(d){quoteDraft=d;try{d?localStorage.setItem('3dp-draft',JSON.stringify(d)):localStorage.removeItem('3dp-draft');}catch(_){}}
     const sharedNow=()=>{const o={};SHARED_FIELDS.forEach(k=>{if(quoteDraft&&k in quoteDraft)o[k]=quoteDraft[k];});return o;};
@@ -438,7 +438,7 @@
       try{
         const snap=await getDoc(doc(db,'users',ws,'settings','cotizador'));
         if(snap.exists()){cotizCfg={...COTIZ_DEFAULT,...snap.data()};try{localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}}
-        cotizLoaded=true;fidSync();
+        cotizLoaded=true;fidSync();cliSyncPronto();
       }catch(_){}
       if(activeTab==='cotizador'){applyCotizCfg();calcQuote();}
     }
@@ -1378,19 +1378,21 @@
         operacionMes:{apartado:c.opMes,necesario:c.fij},publicidadMes:ad,desde:cf.desde,porcentajes:c.ent.deuda<cf.deuda-0.005?cf.conDeuda:cf.sinDeuda};
       const key=JSON.stringify({...snap,actualizado:0});
       if(key!==cajasSnapKey&&isAdmin()&&ws){cajasSnapKey=key;setDoc(doc(db,'users',ws,'settings','cajas'),snap).catch(()=>{});}
-      const barra=(v,m)=>`<div class="caja-bar"><i style="width:${m>0?Math.min(100,Math.round(v/m*100)):0}%"></i></div>`;
-      const orden=['rep','op','deuda','reg','res','sueldo','crec'].filter(k=>!(k==='deuda'&&cf.deuda<=0&&!c.saldo.deuda));
-      const pos=orden.filter(k=>c.saldo[k]>0.005),nota={deuda:cf.deuda>0?`Faltan $${fmt(Math.max(0,cf.deuda-c.ent.deuda))} por apartar`:'',reg:cf.meta>0?`${Math.round(c.ent.reg/cf.meta*100)} % de $${fmt(cf.meta)}`:'',op:`Cubre $${fmt(c.opMes)} de $${fmt(c.fij)} este mes`};
-      return `<div class="hero"><div class="hero-top"><span>Deberías tener</span></div><div class="hero-big">${c.total<0?'−':''}$${fmt(Math.abs(c.total))}</div>
-          ${pos.length&&c.total>0?`<div class="caja-pila" aria-hidden="true">${pos.map(k=>`<i class="ck-${k}" style="flex:${c.saldo[k]}"></i>`).join('')}</div>`:''}</div>
-        <div class="hoy-list" style="margin-bottom:14px">${orden.map(k=>`<div class="hoy-it"><i class="caja-pto ck-${k}"></i><div class="hoy-tx"><b>${CAJA_NOM[k]}</b><small>${nota[k]||CAJA_USO[k]}</small></div><strong class="caja-num ${c.saldo[k]<-0.005?'neg':''}">${c.saldo[k]<-0.005?'−':''}$${fmt(Math.abs(c.saldo[k]))}</strong></div>`).join('')}</div>
-        <div class="panel cajas">
-        ${cf.deuda>0?`<div class="caja-meta"><span>Deuda: apartado $${fmt(c.ent.deuda)} de $${fmt(cf.deuda)}${c.sal.deuda?` · pagado $${fmt(c.sal.deuda)}`:''}</span>${barra(c.ent.deuda,cf.deuda)}</div>`:''}
-        <div class="caja-meta"><span>Registro de la empresa: $${fmt(c.ent.reg)} de $${fmt(cf.meta)}</span>${barra(c.ent.reg,cf.meta)}</div>
-        <div class="caja-meta"><span>Gastos fijos de este mes: $${fmt(c.opMes)} de $${fmt(c.fij)}</span>${barra(c.opMes,c.fij)}</div>
-        ${ad.gasto>0||ad.n?`<div class="caja-ads ${ad.gan>=ad.gasto*2?'ok':''}"><i class="fa-solid fa-bullhorn"></i> Publicidad este mes: gastaste $${fmt(ad.gasto)} · ${ad.n} pedido${ad.n!==1?'s':''} por anuncios con $${fmt(ad.gan)} de ganancia. ${ad.gasto>0?(ad.gan>=ad.gasto*2?'Se paga sola: puedes subir el presupuesto.':'Aún no deja el doble: revisa el producto o la foto antes de subir.'):''}</div>`:''}
-        <div class="caja-tip">Cada domingo compara el total con tu dinero real (bancos, Binance y efectivo). Los bolívares que no vayas a usar esta semana, pásalos a dólares.</div>
-      </div>`;
+      const mon=v=>(v<-0.005?'−':'')+'$'+fmt(Math.abs(v)),pct=(v,m)=>m>0?Math.max(0,Math.min(100,Math.round(v/m*100))):0,neg=v=>v<-0.005?' class="neg"':'';
+      const orden=['sueldo','op','deuda','reg','rep','res','crec'].filter(k=>!(k==='deuda'&&cf.deuda<=0&&!c.saldo.deuda)),pos=orden.filter(k=>c.saldo[k]>0.005);
+      const meta=(k,v,m,txt)=>`<div class="gz-f"><span><i class="ck-${k}"></i><b>${CAJA_NOM[k]}</b><u${neg(c.saldo[k])}>${mon(c.saldo[k])}</u></span><div class="gz-b" role="img" aria-label="${pct(v,m)} %"><i class="ck-${k}" style="width:${pct(v,m)}%"></i></div><small>${txt}</small></div>`;
+      const metas=[c.fij>0?meta('op',c.opMes,c.fij,`Gastos fijos del mes: apartado $${fmt(c.opMes)} de $${fmt(c.fij)}`):'',
+        cf.deuda>0?meta('deuda',c.ent.deuda,cf.deuda,`Apartado $${fmt(c.ent.deuda)} de $${fmt(cf.deuda)}${c.sal.deuda?`, pagado $${fmt(c.sal.deuda)}`:''}`):'',
+        cf.meta>0?meta('reg',c.ent.reg,cf.meta,`Apartado $${fmt(c.ent.reg)} de $${fmt(cf.meta)}, vas por el ${pct(c.ent.reg,cf.meta)} %`):''].join('');
+      const enMeta=[c.fij>0&&'op',cf.deuda>0&&'deuda',cf.meta>0&&'reg'];
+      return `<div class="gz"><small>Puedes gastar en ti</small><b${neg(c.saldo.sueldo)}>${mon(c.saldo.sueldo)}</b><small>${c.total<-0.005?`En total las cajas van en ${mon(c.total)}: salió más de lo que entró.`:`De ${mon(c.total)} que deberías tener en total`}</small></div>
+        ${pos.length>1?`<div class="gz-pila" aria-hidden="true">${pos.map(k=>`<i class="ck-${k}" style="flex:${c.saldo[k]}"></i>`).join('')}</div>`:''}
+        ${canWrite()?`<div class="gz-acc"><button type="button" class="btn-ghost" onclick="abrirMov('Egreso')">Anotar gasto</button><button type="button" class="btn-ghost" onclick="abrirMov('Cambio')">Cambiar moneda</button></div>`:''}
+        ${metas?`<div class="home-sec"><h3>Metas</h3></div>${metas}`:''}
+        <div class="home-sec"><h3>Guardado</h3></div>
+        ${orden.filter(k=>k!=='sueldo'&&!enMeta.includes(k)).map(k=>`<div class="gz-f"><span><i class="ck-${k}"></i><b>${CAJA_NOM[k]}</b><u${neg(c.saldo[k])}>${mon(c.saldo[k])}</u></span><small>${CAJA_USO[k]}</small></div>`).join('')}
+        ${ad.gasto>0||ad.n?`<div class="caja-ads ${ad.gan>=ad.gasto*2?'ok':''}">Publicidad este mes: gastaste $${fmt(ad.gasto)} y llegaron ${ad.n} pedido${ad.n!==1?'s':''} por anuncios, con $${fmt(ad.gan)} de ganancia. ${ad.gasto>0?(ad.gan>=ad.gasto*2?'Se paga sola: puedes subir el presupuesto.':'Aún no deja el doble: revisa el producto o la foto antes de subir.'):''}</div>`:''}
+        <div class="caja-tip">Cada domingo compara el total con tu dinero real (bancos, Binance y efectivo). Los bolívares que no vayas a usar esta semana, pásalos a dólares.</div>`;
     }
 
     let dashVista='resumen';
@@ -1403,20 +1405,40 @@
     }
     function renderCajasView(){
       document.getElementById('main-content').innerHTML=`
-        <div class="page-head">
-          <div class="page-title">Cajas del dinero</div>
-          <div class="page-sub">Cuánto hay para cada cosa, desde el ${fmtFecha(cajasCfg().desde)}</div>
-        </div>
         ${vistaSeg()}
         ${cajasHTML()}
+        <div class="caja-tip">Cuentas desde el ${fmtFecha(cajasCfg().desde)}</div>
         <div class="btn-wrap"><button class="btn-ghost" onclick="irAjuste('Cajas del dinero')"><i class="fa-solid fa-sliders"></i> Ajustar porcentajes y gastos fijos</button></div>`;
     }
 
     // Meta de ventas del mes: lo confirmado en Pedidos contra lo que quieres vender
     const metaVentas=()=>Number(cotizCfg.metaVentas??(es3dp()?900:0))||0;
+    const ventasMes=()=>{const n=new Date(),en=d=>d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();return r2(quotes.filter(q=>isWon(q)&&en(q.approvedAt?new Date(q.approvedAt):qDate(q))).reduce((s,q)=>s+qTotRef(q),0));};
+    // La pieza del mes: una lámpara 3D impresa hasta donde va la meta; al cumplirla se completa y se enciende.
+    // Se descarga cuando la pantalla ya está lista, y se reutiliza el mismo lienzo cada vez que Inicio se redibuja.
+    let lzLienzo=null,lzCtl=null,lzCarga=false;
+    function lamparaHTML(){const m=metaVentas();return `<div class="lz" id="lz" data-k="${m>0?Math.max(.08,Math.min(1.2,ventasMes()/m>=1?1.2:ventasMes()/m)).toFixed(3):'1.2'}" aria-hidden="true"></div>`;}
+    function montaLampara(){
+      const caja=document.getElementById('lz');if(!caja)return;
+      if(lzCarga==='no'){caja.classList.add('sin');return;}
+      if(lzLienzo){caja.appendChild(lzLienzo);lzCtl.poner(Number(caja.dataset.k));return;}
+      if(lzCarga)return;lzCarga=true;
+      const va=async()=>{
+        try{
+          const m=await import('./pieza.js?v='+APP_VERSION),l=document.createElement('canvas'),c=document.getElementById('lz');
+          lzCarga=false;if(!c)return;
+          c.appendChild(l);
+          const ctl=m.montarPieza(l,{forma:2,tope:Number(c.dataset.k),quieta:matchMedia('(prefers-reduced-motion:reduce)').matches,alCambiar(){},alListo(){l.classList.add('ya');}});
+          if(!ctl)throw 0;
+          lzLienzo=l;lzCtl=ctl;
+          l.addEventListener('webglcontextlost',()=>{ctl.destruir();l.remove();if(lzLienzo===l)lzLienzo=lzCtl=null;});
+        }catch(_){lzCarga=navigator.onLine?'no':false;const c=document.getElementById('lz');if(c){c.innerHTML='';c.classList.add('sin');}}
+      };
+      window.requestIdleCallback?requestIdleCallback(va,{timeout:1500}):setTimeout(va,300);
+    }
+    window.abrirMov=t=>{openForm();document.querySelector(`#tx-modal .type-btn[data-v="${t}"]`)?.click();};
     function metaHTML(){
-      const n=new Date(),en=d=>d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();
-      const v=r2(quotes.filter(q=>isWon(q)&&en(q.approvedAt?new Date(q.approvedAt):qDate(q))).reduce((s,q)=>s+qTotRef(q),0)),m=metaVentas(),p=m>0?Math.round(v/m*100):0;
+      const v=ventasMes(),m=metaVentas(),p=m>0?Math.round(v/m*100):0;
       if(!m)return isAdmin()?'<button type="button" class="hero-meta" onclick="editMeta()">Pon una meta de ventas para el mes</button>':'';
       return `<button type="button" class="hero-meta" onclick="editMeta()" aria-label="Meta de ventas del mes: ${p} %. Tocar para cambiarla"><span class="hero-bar"><i style="width:${Math.min(100,p)}%"></i></span><span class="hero-ml"><span>Ventas del mes: $${fmt(v)} de $${fmt(m)}</span><b>${p} %</b></span></button>`;
     }
@@ -1491,6 +1513,7 @@
               ${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===dashPeriod?'selected':''}>${v}</option>`).join('')}
             </select><i class="fa-solid fa-chevron-down"></i></label>
           </div>
+          ${lamparaHTML()}
           <div class="hero-big">${utilidad<0?'−':''}$${fmt(Math.abs(utilidad))}</div>
           <div class="hero-bs">Bs. ${fmt(utilidad*bcvRate)} a tasa BCV, sin inversión ni pago a socios</div>
           ${metaHTML()}
@@ -1539,6 +1562,7 @@
             <div class="month-row month-row--hl"><span>Utilidad estimada</span><strong class="${mIn-mOpex>=0?'pos':'neg'}">$${fmt(mIn-mOpex)}</strong></div>
           </div>
         </details>`;
+      montaLampara();
     }
 
     // ── "Para hoy" en Inicio: lo que toca hacer, cada uno con su botón ──
@@ -1761,6 +1785,7 @@
             <section class="paso" data-p="2" aria-label="Cliente">
               <div class="form-group"><label>Cliente</label><input type="text" id="q-cliente" placeholder="Ej: Juan Perez" oninput="calcQuote()" onchange="pickClient()" list="clientes-dl" autocomplete="off"/><datalist id="clientes-dl"></datalist></div>
               <div class="form-group"><label>WhatsApp del cliente</label><input type="tel" id="q-telefono" placeholder="Ej: 0412-1234567" oninput="calcQuote()"/></div>
+              <div class="form-group"><label>Qué pidió el cliente (opcional)</label><textarea id="q-detalle" rows="3" maxlength="400" placeholder="Ej: dos nombres, Elena y Mateo, en verde y crema, con aro" oninput="calcQuote()"></textarea><div class="rate-info">Solo lo ves tú, en la ficha del pedido.</div></div>
               <div class="form-group">
               <label>Fecha de entrega prometida (opcional) <span class="cotiz-tip" title="El cliente la ve en su enlace y la app ordena la producción por esta fecha.">?</span></label>
               <input type="date" id="q-fecha" onchange="calcQuote()"/>
@@ -2835,7 +2860,7 @@
         quotesLive=!snap.metadata.fromCache;
         todos=todo.filter(q=>q.status==='porcotizar'&&!q.hecha&&/^[A-Za-z0-9_-]+$/.test(q.id)).sort((a,b)=>(a.creadoEn||0)-(b.creadoEn||0));
         templates=todo.filter(q=>q.status==='plantilla').sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||'')));
-        syncShips();fidSync();
+        syncShips();fidSync();cliSyncPronto();
         if(activeTab==='cotizador'){fillTemplates();fillClients();}
         if(activeTab==='tasks')render();
         if(activeTab==='orders'||activeTab==='dashboard')render();
@@ -3360,7 +3385,7 @@
       const gTot=sum(i=>i.gramos*i.cant),mTot=sum(i=>i.minutos*i.cant);
       // Una sola pieza: se guarda igual que siempre. Varias: totales con cant = 1 y el detalle en items.
       const data={
-        cliente:g('q-cliente')||'Cliente particular',telefono:g('q-telefono'),
+        cliente:g('q-cliente')||'Cliente particular',telefono:g('q-telefono'),detalle:g('q-detalle').slice(0,400),
         pieza:multi?P.length+' piezas':c.pieza,cant:multi?1:c.cant,
         material:multi?[...new Set(P.map(i=>i.material))].join(' / '):c.material,
         gramos:multi?r2(gTot):c.gramos,minutos:multi?mTot:c.minutos,
@@ -3513,11 +3538,52 @@
     // Cada pedido confirmado tiene una ficha en /seguimiento/{clave} con lo mínimo: número, nombre de pila,
     // piezas y etapa. No lleva precios, teléfono ni datos del negocio. La clave es imposible de adivinar.
     const newToken=()=>{const a=new Uint8Array(15);crypto.getRandomValues(a);return [...a].map(b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');};
-    const trackUrl=q=>new URL('seguimiento.html?p='+q.track,location.href).href;
+    // Enlace único: todos los pedidos de un mismo WhatsApp comparten una clave (cli). Sin WhatsApp, o si la lista
+    // del cliente todavía no se pudo publicar, se usa el enlace de ese pedido (?p=), que sigue funcionando siempre.
+    const cliDe=q=>{const tel=waPhone(q?.telefono);if(!tel)return '';if(q.cli&&q.cliTel===tel)return q.cli;return quotes.find(x=>x.cli&&x.cliTel===tel)?.cli||'';};
+    const trackUrl=q=>{const c=cliDe(q);return new URL('seguimiento.html?'+(c?'c='+c:'p='+q.track),location.href).href;};
+    const cliHash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)+s.length;};
+    const cliVisto={};let cliT=0,cliEnCurso=false;
+    // Lista pública de un cliente: solo lo que él ya sabe de sus pedidos (sin teléfono, costos ni borradores)
+    function cliLista(suyos){
+      const ms=v=>v?.seconds?v.seconds*1000:Number(v)||(typeof v==='string'?Date.parse(v)||0:0);
+      const nom=String(suyos[0]?.cliente||'').trim();
+      return {ws,tipo:'cliente',nombre:/^cliente/i.test(nom)?'':nom.split(/\s+/)[0].slice(0,30),taller:tallerPub(),
+        pedidos:suyos.filter(q=>isWon(q)||(q.status==='enviada'&&q.track)).slice(0,60).map(q=>({t:q.track||'',num:q.num||'',n:qLabel(q).slice(0,90),st:q.status,env:!!q.envio,
+          tot:r2(qTotRef(q)),pag:Math.min(1,q.paidFrac||0),ent:q.fechaEntrega||'',at:qDate(q).getTime(),mv:Math.max(qDate(q).getTime(),ms(q.sentAt),ms(q.approvedAt),...Object.values(q.steps||{}).map(ms))}))};
+    }
+    async function cliSync(){
+      if(cliEnCurso||!quotesLive||!cotizLoaded||!canWrite()||!ws||!navigator.onLine)return;
+      cliEnCurso=true;
+      try{
+        const g={};quotes.forEach(q=>{const t=waPhone(q.telefono);if(t.length>=10)(g[t]||(g[t]=[])).push(q);});
+        for(const [tel,suyos] of Object.entries(g)){
+          let c=cliDe(suyos[0]);
+          if(!c&&suyos.every(q=>q.status==='rechazada'))continue;
+          // Si solo se corrigió el teléfono, el cliente conserva su enlace
+          const mudado=suyos.find(q=>q.cli&&q.cliTel!==tel&&!g[q.cliTel]);
+          if(!c)c=mudado?.cli||newToken();
+          else if(mudado&&mudado.cli!==c)setDoc(doc(db,'seguimiento',mudado.cli),{ws,tipo:'cliente',pedidos:[],updatedAt:Date.now()}).catch(()=>{});
+          const data=cliLista(suyos),k=cliHash(JSON.stringify(data));
+          let antes=cliVisto[c];if(!antes)try{antes=localStorage.getItem('3dp-cli-'+c);}catch(_){}
+          if(antes!==k){
+            await setDoc(doc(db,'seguimiento',c),{...data,updatedAt:Date.now()});
+            cliVisto[c]=k;try{localStorage.setItem('3dp-cli-'+c,k);}catch(_){}
+          }
+          for(const q of suyos.filter(q=>q.cli!==c||q.cliTel!==tel)){
+            await updateDoc(qDoc(q.id),{cli:c,cliTel:tel});
+            // Los enlaces que el cliente ya tenía también le muestran todos sus pedidos
+            if(q.track&&q.status!=='rechazada'&&q.status!=='borrador')await pushTrack({...q,cli:c,cliTel:tel});
+          }
+        }
+      }catch(_){}
+      cliEnCurso=false;
+    }
+    const cliSyncPronto=()=>{clearTimeout(cliT);cliT=setTimeout(cliSync,900);};
     const trackOk=()=>{try{return localStorage.getItem('3dp-track-ok')==='1';}catch(_){return false;}};
     async function pushTrack(q){
       if(!q.track||!ws)return false;
-      const data={ws,num:q.num||'',cliente:/^cliente/i.test(q.cliente||'')?'':String(q.cliente||'').trim().split(/\s+/)[0].slice(0,30),
+      const data={ws,cli:cliDe(q),num:q.num||'',cliente:/^cliente/i.test(q.cliente||'')?'':String(q.cliente||'').trim().split(/\s+/)[0].slice(0,30),
         items:qPieces(q).map(i=>({n:String(i.pieza||'Pieza').slice(0,60),c:i.cant||1})),
         status:q.status==='rechazada'?'cancelado':isWon(q)?q.status:'enviada',noPack:!!q.noPack,steps:q.steps||{},updatedAt:Date.now(),
         // Para que el cliente pueda aprobar y pagar desde su enlace: total, lo ya cobrado, tasa del día y datos de pago
@@ -3537,7 +3603,7 @@
     function trackDialog(q,ok){
       const tel=waPhone(q.telefono);
       openModal(q.num+' confirmada',ok?`
-        <div class="settings-desc">El cliente puede ver cómo va su pedido en este enlace. Se actualiza solo cada vez que cambias la etapa.</div>
+        <div class="settings-desc">Este es el enlace del cliente: siempre es el mismo y ahí ve todos sus pedidos. Se actualiza solo cada vez que cambias la etapa.</div>
         <div class="track-link">${esc(trackUrl(q))}</div>
         ${tel?'':'<div class="settings-desc">Esta cotización no tiene WhatsApp del cliente: copia el enlace y envíaselo por donde prefieras.</div>'}
         <button type="button" class="btn-action" style="margin-bottom:10px" onclick="copyTrack('${q.id}')"><i class="fa-solid fa-copy"></i> Copiar enlace</button>`:`
@@ -3569,7 +3635,8 @@
       try{await deleteDoc(qDoc(id));}
       catch(_){showToast('No se pudo eliminar','err');return;}
       if(back)used.forEach(u=>updateDoc(sDoc(u.id),{restante:increment(u.g)}).catch(()=>{}));
-      if(q.track)deleteDoc(doc(db,'seguimiento',q.track)).catch(()=>{}); // el enlace del cliente deja de funcionar
+      if(q.track)deleteDoc(doc(db,'seguimiento',q.track)).catch(()=>{}); // el enlace de ese pedido deja de funcionar
+      if(q.cli&&!quotes.some(x=>x.id!==id&&x.cli===q.cli))deleteDoc(doc(db,'seguimiento',q.cli)).catch(()=>{}); // era su único pedido
       if(editingQuote?.id===id)setEditing(null);
       showToast('Eliminada');
     };
@@ -3876,7 +3943,7 @@
     }
     function pedRow(q){
       const a=nextAct(q),[txt,mal]=pedEstado(q);
-      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small><small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
+      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small>${q.detalle?`<small class="ped-det">${esc(q.detalle)}</small>`:''}<small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
     }
     function ordersListHTML(){
       const filters=[['activos','En curso'],['cobrar','Por cobrar'],['cerrados','Cerrados'],['todos','Todos']];
@@ -3974,6 +4041,7 @@
       const nf=nFotos(q),tel=waPhone(q.telefono);
       return `
         <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span>${tel?`<button type="button" class="hoja-x wa" onclick="window.open('https://wa.me/${tel}','_blank','noopener')" aria-label="Escribirle por WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>`:''}<button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+        ${q.detalle?`<div class="pidio"><small>Pidió</small>${esc(q.detalle)}</div>`:''}
         ${isWon(q)?stTrack(q):`<div style="margin-bottom:10px"><span class="st st-${st}">${stIcon(st,q.envio)} ${stName(st,q.envio)}</span></div>`}
         ${isWon(q)?`<div class="pay-bar"><div class="pay-bar-fill" style="width:${paidPct}%"></div></div><div class="pay-info">${paidPct>0&&pend>0.009?'Anticipo recibido: ':'Cobrado '}${paidPct}%${paidPct>0?` ($${fmt(tot-pend)})`:''}${pend>0.009?'':' · pagado completo'}</div>${pend>0.009?`<div class="pay-rest"><span>Resta por pagar</span><strong>$${fmt(pend)}</strong>${bcvRate>0?`<em>Bs. ${fmt(pend*bcvRate)}</em><small>a tasa BCV de hoy (${fmt(bcvRate)})</small>`:'<small>sin tasa BCV del día</small>'}</div>`:''}`:''}
         <div class="hoja-dos"><div><small>Precio</small><b>$${fmt(tot)}</b><small>${q.div?'Paga en divisas':'$'+fmt(qTotDiv(q))+' si paga en divisas'}</small></div><div><small>Tu ganancia estimada</small><b>${conCosto?'$'+fmt(gan):'—'}</b><small>${conCosto?'sobre tu costo':'Edita y pon los gramos'}</small></div></div>

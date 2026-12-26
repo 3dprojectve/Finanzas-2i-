@@ -123,6 +123,7 @@
             <section class="paso" data-p="2" aria-label="Cliente">
               <div class="form-group"><label>Cliente</label><input type="text" id="q-cliente" placeholder="Ej: Juan Perez" oninput="calcQuote()" onchange="pickClient()" list="clientes-dl" autocomplete="off"/><datalist id="clientes-dl"></datalist></div>
               <div class="form-group"><label>WhatsApp del cliente</label><input type="tel" id="q-telefono" placeholder="Ej: 0412-1234567" oninput="calcQuote()"/></div>
+              <div class="form-group"><label>Qué pidió el cliente (opcional)</label><textarea id="q-detalle" rows="3" maxlength="400" placeholder="Ej: dos nombres, Elena y Mateo, en verde y crema, con aro" oninput="calcQuote()"></textarea><div class="rate-info">Solo lo ves tú, en la ficha del pedido.</div></div>
               <div class="form-group">
               <label>Fecha de entrega prometida (opcional) <span class="cotiz-tip" title="El cliente la ve en su enlace y la app ordena la producción por esta fecha.">?</span></label>
               <input type="date" id="q-fecha" onchange="calcQuote()"/>
