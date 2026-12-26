@@ -32,6 +32,17 @@ if(grabar){writeFileSync(ref,JSON.stringify(sal,null,1));console.log('Referencia
 else{const r=JSON.parse(readFileSync(ref,'utf8'));for(const n in r)ok('precio '+n,JSON.stringify(r[n])===JSON.stringify(sal[n]),`\n  antes ${JSON.stringify(r[n])}\n  ahora ${JSON.stringify(sal[n])}`);ok('los precios no son cero',Object.values(sal).every(x=>x&&x[3]>0&&x[4]>0))}
 // ── 2) Pantallas sin errores ni desborde ──
 if(!grabar&&existsSync(join(aqui,'pantallas.mjs'))){const m=await import('./pantallas.mjs');await m.default({ev,sl,ok,s})}
+// ── Apertura instantánea: la última pantalla de Inicio se ve antes de que lleguen los datos, y se borra al salir ──
+if(!grabar){
+  await ev(`goTab('dashboard')`);await sl(1700);
+  ok('guarda la última pantalla de Inicio',await ev(`return (localStorage.getItem('3dp-foto')||'').length>500`));
+  await ev(`localStorage.setItem('3dp-auth','1');localStorage.setItem('3dp-foto','<b id="marca-foto">vista guardada</b>')`);
+  const r=await s('Page.addScriptToEvaluateOnNewDocument',{source:`document.addEventListener('DOMContentLoaded',()=>{});new MutationObserver((_,o)=>{if(document.getElementById('marca-foto')){window.__vio=performance.now();o.disconnect()}}).observe(document,{childList:true,subtree:true})`});
+  await s('Page.navigate',{url:base});await sl(2500);
+  ok('muestra la última pantalla al abrir',await ev(`return window.__vio>0`));
+  ok('la cambia por los datos nuevos',await ev(`return !document.getElementById('marca-foto')&&!document.getElementById('main-content').inert&&document.getElementById('main-content').innerHTML.length>500`));
+  await s('Page.removeScriptToEvaluateOnNewDocument',{identifier:r.result.identifier});
+}
 // ── 3) Seguridad: la política existe, las librerías con huella cargan y nada propio queda bloqueado ──
 if(!grabar){
   ok('la app trae política de seguridad',await ev(`return /default-src 'self'/.test(document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content||'')`));

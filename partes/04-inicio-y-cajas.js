@@ -1,5 +1,23 @@
     // ── Render ────────────────────────────────
+    // Última pantalla de Inicio guardada en el teléfono: al abrir se ve al instante, mientras se confirma la sesión y llegan los datos.
+    // Se borra al cerrar sesión.
+    const FOTO='3dp-foto';let fotoT=0;
+    const borrarFoto=()=>{clearTimeout(fotoT);try{localStorage.removeItem(FOTO);}catch(_){}};
+    function guardarFoto(){
+      clearTimeout(fotoT);
+      fotoT=setTimeout(()=>{
+        const m=document.getElementById('main-content');
+        if(!currentUser||activeTab!=='dashboard'||!m||!(allTxs.length||quotes.length))return;
+        const h=m.innerHTML;try{h.length<400000?localStorage.setItem(FOTO,h):localStorage.removeItem(FOTO);}catch(_){}
+      },1200);
+    }
     function render(){
+      const mc=document.getElementById('main-content');
+      if(window.__foto){
+        // Todavía sin datos: se deja la última pantalla en vez de mostrar ceros
+        if(activeTab==='dashboard'&&!allTxs.length&&!quotes.length&&performance.now()<window.__foto){clearTimeout(fotoT);fotoT=setTimeout(render,Math.max(50,window.__foto-performance.now()+20));return;}
+        window.__foto=0;mc.inert=false;
+      }
       document.body.dataset.tab=activeTab;
       if(activeTab!=='orders')closePedido(); // el detalle solo vive en Pedidos
       if(activeTab==='dashboard')renderDashboard();
@@ -9,7 +27,8 @@
       else if(activeTab==='history')renderHistory();
       else if(activeTab==='orders')renderOrders();
       else if(activeTab==='settings')renderSettings();
-      linkLabels(document.getElementById('main-content'));
+      linkLabels(mc);
+      if(activeTab==='dashboard')guardarFoto();
     }
     // Une cada nombre con su campo: al tocar el nombre se enfoca el campo, y los lectores de pantalla lo leen
     function linkLabels(r){r?.querySelectorAll('.form-group>label:not([for]),.extra-qty-wrap>label:not([for])').forEach(l=>{const c=l.parentElement.querySelector('input:not([type=checkbox]):not([type=hidden]),select,textarea');if(c&&!l.contains(c)&&!l.querySelector('input')){c.id=c.id||'c'+Math.random().toString(36).slice(2,8);l.htmlFor=c.id;}});}

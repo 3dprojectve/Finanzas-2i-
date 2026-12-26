@@ -8,7 +8,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" id="meta-theme-color" content="#1a211d" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.30" />
+  <meta name="app-version" content="2027.01.31" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -34,7 +34,7 @@
   <title>3dproject.ve — Finanzas</title>
 
   <!-- Logo oficial 3dproject.ve (data URI). LOGO_3DP = logo completo (app y PDF), LOGO_3DP_ICON = versión cuadrada (favicon / ícono de app) -->
-  <script>window.LOGO_3DP="logo-3dp.png?v=2027.01.30";window.LOGO_3DP_ICON="logo-3dp-icon.png?v=2027.01.30";</script>
+  <script>window.LOGO_3DP="logo-3dp.png?v=2027.01.31";window.LOGO_3DP_ICON="logo-3dp-icon.png?v=2027.01.31";</script>
 
   <!-- Favicon -->
   <link rel="icon" id="app-favicon" type="image/png" href="" />
@@ -64,7 +64,7 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link rel="modulepreload" href="app.js?v=2027.01.30"/>
+  <link rel="modulepreload" href="app.js?v=2027.01.31"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js"/>
@@ -74,9 +74,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
 
   <!-- Firebase v11 -->
-  <script type="module" src="app.js?v=2027.01.30"></script>
+  <script type="module" src="app.js?v=2027.01.31"></script>
 
-  <link rel="stylesheet" href="app.css?v=2027.01.30" />
+  <link rel="stylesheet" href="app.css?v=2027.01.31" />
 </head>
 <body>
 
@@ -342,7 +342,9 @@
       document.getElementById(logged?'app-shell':'login-screen').style.display='flex';if(logged)document.documentElement.classList.add('en-app');
       if(logged){
         const mc=document.getElementById('main-content');
-        if(mc&&!mc.innerHTML)mc.innerHTML='<div class="empty">Cargando tus datos…</div>';
+        const foto=localStorage.getItem('3dp-foto'),tab=new URLSearchParams(location.search).get('tab');
+        if(mc&&foto&&!tab){mc.innerHTML=foto;mc.inert=true;window.__foto=8000;document.body.dataset.tab='dashboard';}
+        else if(mc&&!mc.innerHTML)mc.innerHTML='<div class="empty">Cargando tus datos…</div>';
         const r=JSON.parse(localStorage.getItem('3dp-rates')||'null');
         const f=v=>new Intl.NumberFormat('es-VE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
         if(r&&r.bcv>0)document.getElementById('bcv-pill').textContent='BCV Bs.'+f(r.bcv);

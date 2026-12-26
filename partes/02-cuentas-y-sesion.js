@@ -8,6 +8,7 @@
         fetchRates();
         startSession(user);
       }else{
+        borrarFoto();window.__foto=0;{const m=document.getElementById('main-content');m.innerHTML='';m.inert=false;} // no queda nada a la vista de otra persona
         show('login-screen');hide('app-shell');
         resetLoginUI(); // el botón vuelve a estar listo después de cerrar sesión
         stopSession();
