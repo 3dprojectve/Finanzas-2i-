@@ -31,7 +31,7 @@ const __fotos=window.__fotos={};const getDoc=async r=>{const f=r&&__fotos[r.path
 const __at=r=>{const p=r.path.split('/'),id=p.pop(),col=p[p.length-1];return col==='transactions'||col==='quotes'?[__db[col],id,p.join('/')]:null};
 let __n=0;
 const addDoc=async(c,d)=>{__db.log.push(['add',c.path,d]);const col=c.path.split('/').pop();if(__db[col]&&col!=='log'){__db[col]['a'+(++__n)]=d;__emit(c.path);}return{id:'a'+__n}};
-const setDoc=async(r,d)=>{if(r.path.startsWith('fotos/'))__fotos[r.path]=d;__db.log.push(['set',r.path,d]);const s=__at(r);if(s){s[0][s[1]]=d;__emit(s[2]);}};
+const setDoc=async(r,d)=>{if(r.path.startsWith('fotos/')||r.path.endsWith('/taller-antes'))__fotos[r.path]=d;__db.log.push(['set',r.path,d]);const s=__at(r);if(s){s[0][s[1]]=d;__emit(s[2]);}};
 const updateDoc=async(r,d)=>{__db.log.push(['update',r.path,d]);const s=__at(r);if(s){s[0][s[1]]={...s[0][s[1]],...d};__emit(s[2]);}};
 const deleteDoc=async r=>{__db.log.push(['delete',r.path]);const s=__at(r);if(s){delete s[0][s[1]];__emit(s[2]);}};
 window.__seed=()=>{__db.quotes.Q1={num:'COT-0001',cliente:'Ana Perez',telefono:'04120000000',pieza:'Llavero',cant:1,precioUSD:10,refUnit:12,status:'lista',envio:true,paidFrac:1,gramos:20,minutos:60,createdAt:{seconds:Date.now()/1000}};__emit('users/U1/quotes');};

@@ -1359,3 +1359,8 @@ html[data-theme="dark"] .cotiz-form-card select{background-color:rgba(255,255,25
 html[data-theme="dark"] .qbar{border-color:transparent;}
 html[data-theme="dark"] .qbar button{background:var(--oro);color:var(--tinta);}
 .caja-tip+.btn-wrap{margin-top:14px;}
+/* Versiones anteriores de la marca */
+.color-pt{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid rgba(246,241,231,.6);vertical-align:-2px;margin-right:4px;}
+.ver-marca{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 12px;margin-top:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;}
+.ver-marca b,.ver-marca small{display:block;}.ver-marca small{color:var(--text2);margin-top:2px;}
+.ver-pt{flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:1px solid rgba(246,241,231,.5);}.ver-pt img{width:70%;height:70%;object-fit:contain;}

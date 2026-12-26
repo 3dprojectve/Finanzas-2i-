@@ -92,4 +92,24 @@ export default async function({ev,sl,ok}){
   ok('las siete cajas siguen ahí',await ev("return document.querySelectorAll('.gz-f').length+1===7"),await ev("return document.querySelectorAll('.gz-f').length"));
   await ev("[...document.querySelectorAll('.gz-acc button')][0].click()");await sl(150);ok('anotar gasto abre Egreso',await ev("return document.getElementById('f-type').value==='Egreso'"));
   await ev("closeForm?.()");await ev("setDashVista('resumen')");
+  // Datos del taller: deshacer
+  const marca="getComputedStyle(document.documentElement).getPropertyValue('--brand').trim().toLowerCase()";
+  await ev("goTab('settings')");await sl(200);
+  const pon=(c,n)=>ev(`document.getElementById('tl-color').value='${c}';document.getElementById('tl-nombre').value='${n}';saveTaller()`);
+  await pon('#1133cc','Taller Azul');await sl(150);ok('guardar cambia el color',await ev(`return ${marca}==='#1133cc'`));
+  await pon('#11aa44','Taller Verde');await sl(150);
+  await ev("document.getElementById('tl-lema').value='sin guardar';colorOriginal()");await sl(150);
+  ok('vuelve al verde original',await ev(`return ${marca}==='#2f5145'&&document.getElementById('tl-color').value==='#2f5145'`));
+  ok('no borra lo que estaba escribiendo',await ev("return document.getElementById('tl-lema').value==='sin guardar'"));
+  await ev("openVersiones()");await sl(150);
+  const vs=await ev("return [...document.querySelectorAll('.ver-marca')].map(b=>b.innerText.replace(/\\s+/g,' '))");
+  ok('lista las versiones anteriores',vs.length===3&&vs[0].includes('Taller Verde')&&vs[1].includes('Taller Azul'),JSON.stringify(vs));
+  await ev("closeModal();document.getElementById('tl-color').value='#aa2222';saveTaller();colorOriginal();openVersiones()");await sl(200);
+  ok('dos cambios seguidos quedan los dos',await ev("return document.querySelector('.ver-pt').style.background==='rgb(170, 34, 34)'"));
+  await ev("[...document.querySelectorAll('.ver-marca')].find(b=>b.innerText.includes('Taller Azul')).click()");await sl(150);
+  ok('recupera la versión elegida',await ev(`return ${marca}==='#1133cc'&&document.getElementById('tl-nombre').value==='Taller Azul'`));
+  await ev("openVersiones()");await sl(150);
+  ok('la de ahora también se puede recuperar',await ev("return document.querySelector('.ver-marca').innerText.includes('Taller Verde')"));
+  await ev("[...document.querySelectorAll('.ver-marca')].find(b=>b.innerText.includes('3dproject.ve')).click()");await sl(150);
+  ok('queda como al principio',await ev(`return ${marca}==='#2f5145'&&document.getElementById('tl-nombre').value==='3dproject.ve'`));
 }

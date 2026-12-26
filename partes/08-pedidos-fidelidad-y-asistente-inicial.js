@@ -325,8 +325,10 @@
         ${f('tl-correo','Correo',taller.correo,'mitaller@gmail.com','email',80)}
         ${f('tl-tienda','Catálogo o tienda en línea (opcional)',taller.tienda,'https://…','url',200)}
         <div class="form-group"><label for="tl-desc">Qué hacen (para la página de invitados)</label><input type="text" id="tl-desc" maxlength="200" value="${esc(taller.descripcion||'')}" placeholder="hacemos llaveros, figuras y repuestos a tu medida"/></div>
-        <div class="form-group"><label for="tl-color">Color de la marca</label><div class="taller-color"><input type="color" id="tl-color" value="${okColor(taller.color)}"/><span>Botones, tarjetas y PDF</span></div></div>
+        <div class="form-group"><label for="tl-color">Color de la marca</label><div class="taller-color"><input type="color" id="tl-color" value="${okColor(taller.color)}"/><span>Botones, tarjetas y PDF</span></div>
+          <button type="button" class="btn-ghost" style="margin-top:8px" onclick="colorOriginal()"><i class="color-pt" style="background:${TALLER_DEF.color}"></i> Volver al verde original</button></div>
         <button class="btn-action" onclick="saveTaller()"><i class="fa-solid fa-floppy-disk"></i> Guardar datos del taller</button>
+        <button class="btn-ghost" style="margin-top:8px;width:100%" onclick="openVersiones()"><i class="fa-solid fa-rotate-left"></i> Deshacer: volver a como estaba</button>
         <button class="btn-ghost" style="margin-top:8px;width:100%" onclick="openOnboarding()"><i class="fa-solid fa-wand-magic-sparkles"></i> Asistente: impresora, costos y ganancia</button>
       </div>`;
     }
@@ -351,6 +353,61 @@
       }catch(_){showToast('No se pudo leer la imagen','err');}
     };
     window.tallerLogoQuitar=()=>{tallerLogoNuevo={logo:'',logoMini:''};const p=document.getElementById('tl-prev');if(p)p.src=LOGO_BASE.icon;showToast('Toca Guardar para quitar el logo');};
+    // Versiones anteriores de la marca: cada cambio guarda cómo estaba, para poder echar para atrás
+    const MARCA=['nombre','lema','whatsapp','instagram','correo','tienda','descripcion','color','logo','logoMini'];
+    const marcaDe=x=>Object.fromEntries(MARCA.map(k=>[k,String(x[k]||'')]));
+    const mismaMarca=(a,b)=>MARCA.every(k=>String(a[k]||'')===String(b[k]||''));
+    const refAntes=()=>doc(db,'users',ws,'settings','taller-antes');
+    async function versionesTaller(){
+      try{const s=await getDoc(refAntes());if(s.exists())return (s.data().versiones||[]).filter(x=>x&&x.nombre);}catch(_){}
+      try{return JSON.parse(localStorage.getItem('3dp-taller-antes-'+ws)||'[]');}catch(_){return [];}
+    }
+    let colaAntes=Promise.resolve(); // en fila: dos cambios seguidos no se pisan
+    const guardarAntes=antes=>colaAntes=colaAntes.then(()=>anotarAntes(antes)).catch(()=>{});
+    async function anotarAntes(antes){
+      const w=ws,ref=refAntes();
+      let l=(await versionesTaller()).filter(x=>!mismaMarca(x,antes));
+      if(w!==ws)return;
+      l=[{...antes,fecha:Date.now()},...l].slice(0,8);
+      while(l.length>1&&JSON.stringify(l).length>800000)l.pop();
+      try{localStorage.setItem('3dp-taller-antes-'+w,JSON.stringify(l));}catch(_){}
+      setDoc(ref,{versiones:l}).catch(()=>{}); // sin esperar: sin internet no termina
+    }
+    function cambiarMarca(nuevo,msg){
+      const antes=marcaDe(taller);
+      taller={...taller,...nuevo,ws};tallerLogoNuevo=null;
+      if(!mismaMarca(antes,taller))guardarAntes(antes);
+      try{localStorage.setItem('3dp-taller',JSON.stringify(taller));}catch(_){}
+      applyTaller();
+      planNombreSync();
+      setDoc(doc(db,'users',ws,'settings','taller'),{...taller,ws:null}).then(()=>showToast(msg)).catch(()=>showToast('Guardado solo en este dispositivo','err'));
+    }
+    // Solo toca el color: lo demás que esté escrito sin guardar se queda en pantalla
+    window.colorOriginal=()=>{
+      if(!isAdmin())return;
+      const logoPend=tallerLogoNuevo;
+      cambiarMarca({color:TALLER_DEF.color},'Color original de vuelta ✓');
+      tallerLogoNuevo=logoPend;
+      const c=document.getElementById('tl-color');if(c)c.value=TALLER_DEF.color;
+    };
+    let versionesVistas=[];
+    window.openVersiones=async()=>{
+      if(!isAdmin())return;
+      await colaAntes;
+      versionesVistas=(await versionesTaller()).filter(x=>!mismaMarca(x,taller));
+      if(es3dp()&&(taller.color.toLowerCase()!==TALLER_DEF.color.toLowerCase()||okLogo(taller.logo)))versionesVistas.push({...marcaDe(taller),color:TALLER_DEF.color,logo:'',logoMini:'',original:1});
+      const f=x=>new Date(x.fecha).toLocaleString('es-VE',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+      const cambios=x=>[['color','color'],['logo','logo'],['nombre','nombre'],['whatsapp','WhatsApp'],['instagram','Instagram'],['correo','correo'],['lema','lema'],['tienda','catálogo'],['descripcion','descripción']].filter(([k])=>String(x[k]||'')!==String(taller[k]||'')).map(k=>k[1]).join(', ');
+      openModal('Volver a como estaba',versionesVistas.length?`<p class="settings-desc">Toca la versión que quieres recuperar. La de ahora también queda guardada, por si cambias de idea.</p>`+versionesVistas.map((x,i)=>`<button type="button" class="ver-marca" onclick="volverMarca(${i})">
+          <span class="ver-pt" style="background:${okColor(x.color)}">${okLogo(x.logo)?`<img src="${okLogo(x.logo)}" alt=""/>`:''}</span>
+          <span><b>${x.original?'Logo y color originales':esc(x.nombre)}</b><small>${x.original?'Los de 3dproject al principio':'Antes del '+f(x)}${cambios(x)?' · cambia: '+cambios(x):''}</small></span></button>`).join('')
+        :'<p class="settings-desc">Todavía no hay versiones anteriores. Desde ahora, cada vez que guardes un cambio aquí quedará la de antes.</p>',closeModal,'Cerrar');
+    };
+    window.volverMarca=i=>{
+      const x=versionesVistas[i];if(!x||!isAdmin())return;
+      cambiarMarca(marcaDe(x),'Listo, volvió a como estaba ✓');
+      closeModal();renderSettings();
+    };
     window.saveTaller=()=>{
       if(!isAdmin())return;
       const v=id=>String(document.getElementById(id)?.value||'').trim();
@@ -359,13 +416,8 @@
       const tienda=v('tl-tienda');
       if(tienda&&!/^https:\/\/[^\s"'<>]+$/.test(tienda)){showToast('El catálogo debe empezar con https://','err');return;}
       if(v('tl-wa')&&!waPhone(v('tl-wa'))){showToast('Revisa el WhatsApp del negocio','err');return;}
-      taller={...taller,nombre:nombre.slice(0,40),lema:v('tl-lema').slice(0,80),whatsapp:v('tl-wa').slice(0,20),instagram:v('tl-ig').slice(0,40),
-        correo:v('tl-correo').slice(0,80),tienda:tienda.slice(0,200),descripcion:v('tl-desc').slice(0,200),color:okColor(v('tl-color')),...(tallerLogoNuevo||{}),ws};
-      tallerLogoNuevo=null;
-      try{localStorage.setItem('3dp-taller',JSON.stringify(taller));}catch(_){}
-      applyTaller();
-      planNombreSync();
-      setDoc(doc(db,'users',ws,'settings','taller'),{...taller,ws:null}).then(()=>showToast('Datos del taller guardados ✓')).catch(()=>showToast('Guardado solo en este dispositivo','err'));
+      cambiarMarca({nombre:nombre.slice(0,40),lema:v('tl-lema').slice(0,80),whatsapp:v('tl-wa').slice(0,20),instagram:v('tl-ig').slice(0,40),
+        correo:v('tl-correo').slice(0,80),tienda:tienda.slice(0,200),descripcion:v('tl-desc').slice(0,200),color:okColor(v('tl-color')),...(tallerLogoNuevo||{})},'Datos del taller guardados ✓');
       renderSettings();
     };
     // ═════════ ASISTENTE PARA EMPEZAR: marca, impresora y costos en 4 pasos ═════════
@@ -419,6 +471,7 @@
       if(ob.paso<4){ob.paso++;obPaso();return;}
       // Guardar todo
       const amort=obAmort();
+      if(taller.configurado||es3dp())guardarAntes(marcaDe(taller));
       taller={...taller,nombre:ob.nombre,whatsapp:ob.wa,color:ob.color,ws,impresora:{...ob.imp,kwh:ob.kwh,vidaH:VIDA_H},configurado:Date.now()};
       cotizCfg={...cotizCfg,costoMat:ob.fil,amort,mano:ob.mano,empCosto:ob.emp,ganancia:ob.gan,error:ob.err,matPrices:{...(cotizCfg.matPrices||{}),PLA:ob.fil}};
       // la cotización en curso deja de pisar los costos nuevos
