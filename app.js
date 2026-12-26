@@ -1,6 +1,6 @@
     import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
     import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,updatePassword,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
-    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocs,setDoc,updateDoc,where,increment,runTransaction}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocFromCache,getDocs,setDoc,updateDoc,where,increment,runTransaction}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
     const FB_CONFIG={
       apiKey:"AIzaSyAfaZgFvqJSmJTv3F0szctki4Y-X9tZcsw",
@@ -167,6 +167,7 @@
     // Lo que llega desde el enlace del cliente: comprobantes de pago por revisar y cotizaciones que aprobó
     let proofs=[],ships={},unsubProofs=null,unsubShips=null;
     // Plantillas de productos, opiniones de clientes y texto del buscador de pedidos
+    let trabajos=[]; // trabajos del banco que no vienen de un pedido
     let templates=[],opinions={},unsubOps=null,ordersSearch='';
     let todos=[]; // notas "por cotizar" dictadas o escritas
     let clientOks={},unsubAprob=null,aprobDenied=false; // cotizaciones que el cliente aprobó desde su enlace
@@ -1226,7 +1227,7 @@
       else if(activeTab==='history')renderHistory();
       else if(activeTab==='orders')renderOrders();
       else if(activeTab==='settings')renderSettings();
-      linkLabels(mc);
+      linkLabels(mc);verFotos(mc);
       if(activeTab==='dashboard')guardarFoto();
     }
     // Une cada nombre con su campo: al tocar el nombre se enfoca el campo, y los lectores de pantalla lo leen
@@ -2829,7 +2830,8 @@
       quotes=[];spools=[];
       unsubQuotes=onSnapshot(query(collection(db,'users',ws,'quotes'),orderBy('createdAt','desc')),snap=>{
         const todo=snap.docs.map(d=>({id:d.id,...d.data()}));
-        quotes=todo.filter(q=>q.status!=='plantilla'&&q.status!=='porcotizar');
+        quotes=todo.filter(q=>!['plantilla','porcotizar','trabajo'].includes(q.status));
+        trabajos=todo.filter(q=>q.status==='trabajo');
         quotesLive=!snap.metadata.fromCache;
         todos=todo.filter(q=>q.status==='porcotizar'&&!q.hecha&&/^[A-Za-z0-9_-]+$/.test(q.id)).sort((a,b)=>(a.creadoEn||0)-(b.creadoEn||0));
         templates=todo.filter(q=>q.status==='plantilla').sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||'')));
@@ -2843,7 +2845,7 @@
         if(activeTab==='orders')render();else if(activeTab==='cotizador')fillSpoolSelect();
       },()=>{});
     }
-    function stopOrders(){cotizLoaded=quotesLive=false;Object.keys(fidSent).forEach(k=>delete fidSent[k]);[unsubQuotes,unsubSpools,unsubProofs,unsubShips].forEach(u=>{if(u)u();});if(unsubOps){unsubOps();unsubOps=null;}if(unsubAprob){unsubAprob();unsubAprob=null;}clientOks={};todos=[];unsubQuotes=unsubSpools=unsubProofs=unsubShips=null;quotes=[];spools=[];proofs=[];ships={};templates=[];opinions={};Object.keys(seenIds).forEach(k=>delete seenIds[k]);}
+    function stopOrders(){cotizLoaded=quotesLive=false;Object.keys(fidSent).forEach(k=>delete fidSent[k]);[unsubQuotes,unsubSpools,unsubProofs,unsubShips].forEach(u=>{if(u)u();});if(unsubOps){unsubOps();unsubOps=null;}if(unsubAprob){unsubAprob();unsubAprob=null;}clientOks={};todos=[];unsubQuotes=unsubSpools=unsubProofs=unsubShips=null;quotes=[];spools=[];proofs=[];ships={};templates=[];trabajos=[];fotoMem.clear();bkSel.clear();bkCat='';opinions={};Object.keys(seenIds).forEach(k=>delete seenIds[k]);}
     // Lo que el cliente hace desde su enlace: aprobar la cotización y reportar pagos
     function subscribeClient(){
       [unsubProofs,unsubShips].forEach(u=>{if(u)u();});proofs=[];ships={};
@@ -3559,7 +3561,7 @@
     window.deleteQuote=async id=>{
       const q=findQ(id);if(!q)return;
       if(!isAdmin()){showToast('Solo un administrador puede eliminar','err');return;}
-      if(!confirm('¿Eliminar '+q.num+' definitivamente?'+((q.paidFrac||0)>0?'\nLos pagos ya registrados se quedan en el Historial; bórralos allí si también quieres quitarlos.':'')))return;
+      if(!confirm('¿Eliminar '+q.num+' definitivamente?'+((q.paidFrac||0)>0?'\nLos pagos ya registrados se quedan en el Historial; bórralos allí si también quieres quitarlos.':'')+(q.foto?'\nSus fotos también salen de Trabajos.':'')))return;
       // Filamento descontado al confirmar: si ya se empezó a imprimir, se pregunta si de verdad vuelve a la bobina
       const used=[...(q.spoolUse||[])];
       if(q.spoolUsed&&q.spoolId)used.push({id:q.spoolId,g:q.spoolUsed});
@@ -3810,7 +3812,7 @@
     };
     window.setOrdersFilter=f=>{ordersFilter=f;render();};
     // Cuatro pestañas; las vistas que van juntas se eligen debajo
-    const ORD_TABS=[['pedidos','En curso',['pedidos']],['taller','Taller',['estados','produccion','filamento']],['clientes','Clientes',['clientes']],['reportes','Reportes',['reportes','historial','aprendizaje']]];
+    const ORD_TABS=[['pedidos','En curso',['pedidos']],['taller','Taller',['estados','produccion','filamento']],['trabajos','Trabajos',['trabajos']],['clientes','Clientes',['clientes']],['reportes','Reportes',['reportes','historial','aprendizaje']]];
     const ORD_SUB={estados:'Estados',produccion:'Cola de impresión',filamento:'Filamento',reportes:'Ventas',historial:'Movimientos',aprendizaje:'Aprendizaje'};
     function ordersSeg(on){
       const tab=ORD_TABS.find(t=>t[2].includes(on))||ORD_TABS[0];
@@ -3821,7 +3823,7 @@
       document.getElementById('main-content').innerHTML=`
         <div class="page-title" style="margin-bottom:6px">Pedidos</div>
         ${ordersSeg(ordersView)}
-        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
+        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='trabajos'?bancoHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
       drawPedido();
     }
     function ordersKpis(){
@@ -3874,7 +3876,7 @@
     }
     function pedRow(q){
       const a=nextAct(q),[txt,mal]=pedEstado(q);
-      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small><small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
+      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small><small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
     }
     function ordersListHTML(){
       const filters=[['activos','En curso'],['cobrar','Por cobrar'],['cerrados','Cerrados'],['todos','Todos']];
@@ -3902,11 +3904,12 @@
     function drawPedido(){
       const q=pedidoAbierto&&findQ(pedidoAbierto);let h=document.getElementById('hoja');
       if(!q||activeTab!=='orders'){pedidoAbierto=null;h?.remove();return;}
-      const y=h?.firstElementChild?.scrollTop||0,mas=h?.dataset.id===pedidoAbierto&&!!h.querySelector('.hoja-mas')?.open;
+      const y=h?.firstElementChild?.scrollTop||0,mas=h?.dataset.id===pedidoAbierto?h.querySelector('.hoja-g[open]')?.dataset.g:null;
       if(!h){h=document.createElement('div');h.id='hoja';h.className='hoja-fondo';h.addEventListener('click',e=>{if(e.target===h)closePedido();});document.body.appendChild(h);}
       h.innerHTML=`<div class="hoja" role="dialog" aria-modal="true" aria-label="Pedido ${esc(q.num||'')}">${orderCard(q)}</div>`;
       h.dataset.id=pedidoAbierto;
-      if(mas)h.querySelector('.hoja-mas')?.setAttribute('open','');
+      if(mas)h.querySelector(`.hoja-g[data-g="${mas}"]`)?.setAttribute('open','');
+      verFotos(h);
       h.firstElementChild.scrollTop=y;
     }
     function orderCard(q){
@@ -3934,7 +3937,7 @@
       else if(!isWon(q)&&st!=='rechazada'&&q.validUntil)notes.push(`<div class="ord-note"><i class="fa-regular fa-calendar"></i> Válida hasta el ${fmtD(q.validUntil)}</div>`);
       if(isWon(q)&&q.noPack&&st!=='entregada')notes.push(`<div class="ord-note"><i class="fa-solid fa-box-open"></i> Va sin empaque</div>`);
       if(st==='enviada'){const d=daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime());if(d>=2)notes.push(`<div class="ord-note ord-note--warn"><i class="fa-solid fa-clock"></i> Sin respuesta hace ${d} días</div>`);}
-      const s=spools.find(x=>x.id===q.spoolId);
+      const s=spools.find(x=>x.id===q.spoolId),g=Math.round(qPieces(q).reduce((t,p)=>t+(p.gramos||0)*(p.cant||1),0));
       const acts=[];
       if(w){
         if(st==='borrador'&&q.origen==='web')acts.push(btn(`setQuoteStatus('${q.id}','aprobada')`,'check','Confirmar pedido','ord-btn--main'),btn(`setQuoteStatus('${q.id}','rechazada')`,'xmark','Rechazar'));
@@ -3950,7 +3953,7 @@
           else acts.push(btn(`setQuoteStatus('${q.id}','empacando')`,'box','Pasar a empaque','ord-btn--main'),btn(`skipPack('${q.id}')`,'box-open','Va sin empaque'));
         }
         if(st==='empacando')acts.push(btn(`setQuoteStatus('${q.id}','lista')`,'check','Marcar lista','ord-btn--main'));
-        if(isWon(q)&&st!=='entregada')acts.push(btn(`sendTrack('${q.id}')`,'whatsapp','Seguimiento','ord-btn--wa'),btn(`setFecha('${q.id}')`,'calendar-day',q.fechaEntrega?'Cambiar fecha':'Fecha de entrega'),btn(`document.getElementById('ph-${q.id}').click()`,'camera',(q.nfotos||(q.foto?1:0))>=3?'Cambiar fotos':q.foto?'Agregar foto ('+(q.nfotos||1)+'/3)':'Subir foto'));
+        if(isWon(q)&&st!=='entregada')acts.push(btn(`sendTrack('${q.id}')`,'whatsapp','Seguimiento','ord-btn--wa'),btn(`setFecha('${q.id}')`,'calendar-day',q.fechaEntrega?'Cambiar fecha':'Fecha de entrega'));
         if(q.envio&&['lista','entregada','empacando'].includes(st))acts.push(btn(`guideDialog('${q.id}')`,'receipt',q.guia?'Cambiar guía':'Subir guía','ord-btn--main'));
         if(st==='lista')acts.push(btn(`waQuote('${q.id}','listo')`,'whatsapp','Avisar que está lista','ord-btn--wa'),btn(`deliverQuote('${q.id}')`,'truck',q.envio?'Marcar enviado':'Entregar'));
         if(st==='entregada'&&pend>0.009)acts.push(btn(`waQuote('${q.id}','cobrar')`,'whatsapp','Cobrar saldo','ord-btn--wa'));
@@ -3962,26 +3965,23 @@
         if(st==='rechazada')acts.push(btn(`setQuoteStatus('${q.id}','enviada')`,'rotate-left','Reabrir'));
         if(isAdmin())acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));
       }
-      // El siguiente paso arriba, cuatro accesos y el resto guardado en "Más opciones"
+      // Arriba solo el siguiente paso. Lo demás va en cuatro grupos cerrados: se abre uno a la vez
       const nx=nextAct(q),ver=nx&&nx[0].startsWith('openPedido');
       const parts=qPieces(q),gan=parts.reduce((t,i)=>{const x=isMulti(q)?i:q;return t+((x.precioUSD||0)-(x.costoUnit||0))*(x.cant||1);},0),conCosto=isMulti(q)?q.items.every(i=>i.costoUnit>0):q.costoUnit>0;
-      const rapidos=[
-        !isWon(q)&&st!=='rechazada'?[`setQuoteStatus('${q.id}','aprobada')`,'solid fa-check','Aprobar']:pend>0.009&&isWon(q)?[`payQuote('${q.id}')`,'solid fa-dollar-sign','Registrar pago']:null,
-        waPhone(q.telefono)?[`window.open('https://wa.me/${waPhone(q.telefono)}','_blank','noopener')`,'brands fa-whatsapp','Escribirle']:null,
-        [`pdfQuote('${q.id}')`,'solid fa-file-pdf','PDF'],[`editQuote('${q.id}')`,'solid fa-pen','Editar']
-      ].filter(Boolean);
-      const usados=[nx?.[0],...rapidos.map(r=>r[0])].filter(Boolean);
-      const resto=acts.filter(h=>!usados.some(f=>h.includes(`onclick="${f}"`)));
+      const grupos=[['cobro','dollar-sign','Cobro',/^(payQuote|payFull|sendPago)/],['cliente','comment','Mensajes al cliente',/^(waQuote|sendTrack|pdfQuote|refDialog|applyPrize|toggleNoAuto)/],['entrega','truck','Entrega',/^(setFecha|guideDialog|deliverQuote)/],['pedido','pen','Editar y cambiar etapa',/./]].map(g=>[...g,[]]);
+      acts.filter(a=>!nx||!a.includes(`onclick="${nx[0]}"`)).forEach(a=>{const fn=a.match(/onclick="([^"]*)/)[1];grupos.find(g=>g[3].test(fn))[4].push(a);});
+      if(w&&st!=='entregada'&&st!=='rechazada')grupos[2][4].push(`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`);
+      const nf=nFotos(q),tel=waPhone(q.telefono);
       return `
-        <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span><button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span>${tel?`<button type="button" class="hoja-x wa" onclick="window.open('https://wa.me/${tel}','_blank','noopener')" aria-label="Escribirle por WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>`:''}<button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
         ${isWon(q)?stTrack(q):`<div style="margin-bottom:10px"><span class="st st-${st}">${stIcon(st,q.envio)} ${stName(st,q.envio)}</span></div>`}
         ${isWon(q)?`<div class="pay-bar"><div class="pay-bar-fill" style="width:${paidPct}%"></div></div><div class="pay-info">${paidPct>0&&pend>0.009?'Anticipo recibido: ':'Cobrado '}${paidPct}%${paidPct>0?` ($${fmt(tot-pend)})`:''}${pend>0.009?'':' · pagado completo'}</div>${pend>0.009?`<div class="pay-rest"><span>Resta por pagar</span><strong>$${fmt(pend)}</strong>${bcvRate>0?`<em>Bs. ${fmt(pend*bcvRate)}</em><small>a tasa BCV de hoy (${fmt(bcvRate)})</small>`:'<small>sin tasa BCV del día</small>'}</div>`:''}`:''}
         <div class="hoja-dos"><div><small>Precio</small><b>$${fmt(tot)}</b><small>${q.div?'Paga en divisas':'$'+fmt(qTotDiv(q))+' si paga en divisas'}</small></div><div><small>Tu ganancia estimada</small><b>${conCosto?'$'+fmt(gan):'—'}</b><small>${conCosto?'sobre tu costo':'Edita y pon los gramos'}</small></div></div>
         ${nx&&!ver&&w?`<button type="button" class="ped-btn hoja-main ${nx[2]?'wa':''}" onclick="${nx[0]}">${nx[1]}</button>`:''}
-        ${w?`<div class="hoja-acc" style="grid-template-columns:repeat(${rapidos.length},1fr)">${rapidos.map(r=>`<button type="button" onclick="${r[0]}"><i class="fa-${r[1]}"></i>${r[2]}</button>`).join('')}</div>`:''}
+        ${isWon(q)&&(nf||w)?`<div class="hoja-fotos">${[1,2,3].slice(0,nf).map(k=>`<button type="button" onclick="verTrabajo('${q.id}')" aria-label="Ver foto ${k}">${fotoHTML(q,k)}</button>`).join('')}${w&&nf<3?`<button type="button" class="mas" onclick="document.getElementById('ph-${q.id}').click()"><i class="fa-solid fa-camera"></i> ${nf?'Otra foto':'Subir foto de la pieza'}</button>`:''}</div>`:''}
         ${notes.join('')}
-        <div class="order-meta" style="margin-top:12px">Creada el ${fmtD(qDate(q))}${q.by?' por '+esc(String(q.by).split('@')[0]):''}${s?' · '+esc(s.name):''}${q.dims?' · '+esc(q.dims):''}</div>
-        ${resto.length?`<details class="hoja-mas"><summary>Más opciones</summary><div class="order-actions">${resto.join('')}</div>${st!=='entregada'&&st!=='rechazada'?`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`:''}</details>`:''}
+        <div class="order-meta" style="margin-top:12px">${[s?s.name:q.material,q.dims,g>0?g+' g en total':''].filter(Boolean).map(esc).join(', ')}<br>Creada el ${fmtD(qDate(q))}${q.by?' por '+esc(String(q.by).split('@')[0]):''}</div>
+        <div class="hoja-gs">${grupos.filter(g=>g[4].length).map(g=>`<details class="hoja-g" name="hoja-g" data-g="${g[0]}"><summary><i class="fa-solid fa-${g[1]}"></i>${g[2]}<i class="fa-solid fa-chevron-down"></i></summary>${g[4].join('')}</details>`).join('')}</div>
         ${isWon(q)&&w?`<input type="file" accept="image/*" hidden id="ph-${q.id}" onchange="uploadPhoto('${q.id}',this.files[0]);this.value=''"/>`:''}`;
     }
 
@@ -4301,17 +4301,17 @@
         img.src=url;
       });
     }
-    window.uploadPhoto=async(id,file)=>{
-      const q=findQ(id);if(!q||!file||!canWrite())return;
+    window.uploadPhoto=async(id,file,nuevo)=>{
+      const q=nuevo||bkBusca(id);if(!q||!file||!canWrite())return;
       // Hasta 3 fotos por pedido (por ejemplo: imprimiendo, terminada y empacada). La cuarta empieza de nuevo.
       const have=Math.min(3,q.nfotos||(q.foto?1:0));
       let slot=have+1;
-      if(have>=3){if(!confirm(q.num+' ya tiene 3 fotos. ¿Empezar de nuevo? Esta foto reemplaza a las anteriores.'))return;slot=1;}
+      if(have>=3){if(!confirm((q.status==='trabajo'?q.pieza:q.num)+' ya tiene 3 fotos. ¿Empezar de nuevo? Esta foto reemplaza a las anteriores.'))return;slot=1;}
       showToast('Subiendo foto…');
       const foto=await shrinkImg(file);
       if(!foto){showToast('No se pudo leer esa imagen','err');return;}
       const track=q.track||newToken();
-      const data={ws,num:q.num||'',foto,at:Date.now()};
+      const at=Date.now(),data={ws,num:q.num||'',foto,at};
       let ok=false,err=null;
       try{await setDoc(doc(db,'fotos',track+(slot===1?'':'-'+slot)),data);ok=true;}catch(e){err=e;}
       // Con reglas viejas "fotos" no tiene permiso: se guarda al lado de la ficha de seguimiento, que sí lo tiene
@@ -4321,10 +4321,12 @@
         return;
       }
       try{
-        const pf={foto:true,track,nfotos:slot,fotoAt:Date.now()};
+        const pf={foto:true,track,nfotos:slot,fotoAt:at,...(slot===1?{fotoIni:at}:{})};
+        fotoMem.set(fotoKey({...q,...pf},slot),foto);
         await updateDoc(qDoc(id),pf);
+        if(q.status==='trabajo'){showToast('Foto guardada en '+bkDe(q)+' ✓');return;}
         pushTrack({...q,...pf});
-        showToast('Foto '+slot+' de 3 publicada en el enlace del cliente ✓');
+        showToast('Foto '+slot+' de 3: ya la ve el cliente y quedó en Trabajos ✓');
       }catch(e){showToast('La foto subió, pero no se pudo marcar en el pedido ('+(e?.code||'error')+')','err');}
     };
     // Dice si las reglas publicadas en Firebase ya tienen los permisos nuevos
@@ -5136,3 +5138,144 @@ ${JSON.stringify(asstPending())}`;
       document.getElementById('r-email')?.addEventListener('keydown',e=>{if(e.key==='Enter')doReset();});
       document.getElementById('s-code')?.addEventListener('keydown',e=>{if(e.key==='Enter')doSignup();});
     });
+
+    // ═════════ BANCO DE TRABAJOS: todo lo hecho, por categoría, con las fotos que sube el taller ═════════
+    // Sale solo de los pedidos confirmados; los trabajos sin pedido se guardan junto a ellos con estado "trabajo".
+    let bkCat='';const bkSel=new Set();
+    // La primera que coincide gana, por eso el orden importa
+    const BK_CATS=[
+      ['Llaveros',/llavero|abrelata|chapita/],
+      ['NFC y tarjetas',/\bnfc\b|tarjeta|magnetic/],
+      ['Toppers y fiestas',/topper|torta|pastel|cumple|bautizo/],
+      ['Hogar y cocina',/vaso|servillet|\btaza|jarron|florero|matera|dispensador|lampara|cocina|bandeja/],
+      ['Soportes y organizadores',/soporte|\bbase\b|\brack\b|stand|organizador|\bporta|gancho|exhibidor|medallero|colgador|repisa/],
+      ['Letreros y logos',/letrero|logo|\bsello|aviso|\bnombres?\b|rotulo|placa/],
+      ['Maquetas',/maqueta|mobiliario|escala|arquitect/],
+      ['Repuestos',/repuesto|\btapa|engranaj|carcasa|adaptador|\bbuje|\bcase\b|funda|pieza tecnica|cubierta/],
+      ['Figuras',/figura|funko|estatua|munec|busto|personaje|anime/],
+      ['Navidad',/navid|pesebre|\badorno/],
+      ['Juegos y música',/ocarina|juego|juguete|rompecabeza|ajedrez/]
+    ],BK_OTROS='Otros';
+    const bkCats=()=>[...BK_CATS.map(c=>c[0]),BK_OTROS];
+    const bkNombre=q=>q.status==='trabajo'||!isMulti(q)?String(q.pieza||'Pieza'):q.items.map(i=>i.pieza).join(' y ');
+    function bkDe(q){
+      if(bkCats().includes(q.catTrabajo))return q.catTrabajo;
+      const t=bkNombre(q).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      return BK_CATS.find(c=>c[1].test(t))?.[0]||BK_OTROS;
+    }
+    const bkLista=()=>[...trabajos,...quotes.filter(isWon)].sort((a,b)=>qDate(b)-qDate(a));
+    const bkBusca=id=>findQ(id)||trabajos.find(t=>t.id===id);
+    const nFotos=q=>q.foto&&q.track?Math.min(3,q.nfotos||1):0;
+    const bkPrecio=q=>{
+      if(q.status==='trabajo')return q.precioRef>0?'$'+fmt(q.precioRef):'';
+      const n=isMulti(q)?1:q.cant||1,t=qTotRef(q);return t>0?(n>1?n+' a $'+fmt(t/n)+' c/u':'$'+fmt(t)):'';
+    };
+
+    // ── Fotos: se leen de Firebase una vez y después salen de la memoria del teléfono ──
+    const fotoMem=new Map(),fotoKey=(q,k)=>[q.track,k,q.fotoAt||0].join('|');
+    async function leerFoto(q,k){
+      const key=fotoKey(q,k);if(fotoMem.has(key))return fotoMem.get(key);
+      const p=(async()=>{
+        const refs=[doc(db,'fotos',q.track+(k===1?'':'-'+k)),doc(db,'seguimiento',q.track+'-foto'+(k===1?'':k))];
+        const min=(k===nFotos(q)?q.fotoAt:q.fotoIni)||0,vale=(s,m)=>s.exists()&&okPhoto(s.data().foto)&&(s.data().at||0)>=m-12e4?s.data().foto:'';
+        for(const r of refs){try{const f=vale(await getDocFromCache(r),min);if(f)return f;}catch(_){}}
+        for(const r of refs){try{const f=vale(await getDoc(r),0);if(f)return f;}catch(_){}}
+        return '';
+      })();
+      fotoMem.set(key,p);
+      const f=await p;f?fotoMem.set(key,f):fotoMem.delete(key);return f;
+    }
+    const fotoLista=(q,k=1)=>{const f=nFotos(q)>=k&&fotoMem.get(fotoKey(q,k));return typeof f==='string'?f:'';};
+    // Hueco de una foto: si ya está en memoria sale de una vez; si no, se busca cuando se acerca a la pantalla
+    function fotoHTML(q,k,mientras=''){
+      const f=fotoLista(q,k);
+      return `<span class="bf" ${f?'':`data-foto="${q.id}|${k}"`}>${f?`<img src="${f}" alt="${esc(bkNombre(q))}"/>`:mientras}</span>`;
+    }
+    const fotoOjo=new IntersectionObserver(es=>es.forEach(async e=>{
+      if(!e.isIntersecting)return;const el=e.target;fotoOjo.unobserve(el);
+      const [id,k]=(el.dataset.foto||'').split('|'),q=bkBusca(id);if(!q)return;
+      const f=await leerFoto(q,Number(k));if(!f||!el.isConnected)return;
+      const i=new Image();i.src=f;i.alt=bkNombre(q);el.replaceChildren(i);el.removeAttribute('data-foto');
+    }),{rootMargin:'300px'});
+    const verFotos=r=>r?.querySelectorAll('[data-foto]').forEach(e=>fotoOjo.observe(e));
+
+    function bancoHTML(){
+      const l=bkLista(),w=canWrite(),con=l.filter(nFotos).length;
+      const por=bkCats().map(c=>[c,l.filter(q=>bkDe(q)===c)]).filter(x=>x[1].length);
+      if(!por.some(x=>x[0]===bkCat))bkCat='';
+      [...bkSel].forEach(id=>{const q=bkBusca(id);if(!q||!nFotos(q))bkSel.delete(id);});
+      const tile=q=>`<div class="bk-t ${bkSel.has(q.id)?'on':''}" data-id="${q.id}"><button type="button" class="bk-ver" onclick="verTrabajo('${q.id}')">${fotoHTML(q,1)}<b>${esc(bkNombre(q))}</b><small>${bkPrecio(q)}</small></button><button type="button" class="bk-ok" aria-pressed="${bkSel.has(q.id)}" aria-label="Elegir ${esc(bkNombre(q))} para enviar" onclick="elegirTrabajo('${q.id}')"><i class="fa-solid fa-check"></i></button></div>`;
+      const fila=q=>`<div class="bk-f"><button type="button" class="ped-ver" onclick="verTrabajo('${q.id}')"><span class="ped-t"><b>${esc(bkNombre(q))}</b><small>${[bkPrecio(q),fmtD(qDate(q))].filter(Boolean).join(', ')}</small></span></button>${w?`<button type="button" class="bk-cam" onclick="pedirFoto('${q.id}')" aria-label="Subir foto de ${esc(bkNombre(q))}"><i class="fa-solid fa-camera"></i> Subir foto</button>`:''}</div>`;
+      const sec=([c,x])=>{
+        const f=x.filter(nFotos),s=x.filter(q=>!nFotos(q)),corta=!bkCat,vf=corta?f.slice(0,4):f,vs=corta?s.slice(0,3):s,faltan=x.length-vf.length-vs.length;
+        return `<div class="ped-h"><span>${c}<em>${x.length}</em></span>${faltan>0?`<button type="button" onclick="verCategoria('${c}')">Ver todo</button>`:''}</div>${vf.length?`<div class="bk-g">${vf.map(tile).join('')}</div>`:''}${vs.map(fila).join('')}`;
+      };
+      return `<div class="page-head--row" style="margin-bottom:12px"><div class="page-sub">${l.length?`${l.length} trabajo${l.length!==1?'s':''}, ${con} con foto. Elige fotos y envíalas como referencia.`:'Aquí se guarda solo todo lo que haces.'}</div>${w?`<button class="btn-ghost" onclick="nuevoTrabajo()"><i class="fa-solid fa-plus"></i> Agregar</button>`:''}</div>
+        ${por.length>1?`<div class="subtabs"><button type="button" class="${bkCat?'':'on'}" onclick="verCategoria('')">Todas</button>${por.map(([c,x])=>`<button type="button" class="${bkCat===c?'on':''}" onclick="verCategoria('${c}')">${c} ${x.length}</button>`).join('')}</div>`:''}
+        ${por.length?por.filter(x=>!bkCat||x[0]===bkCat).map(sec).join(''):'<div class="empty">Cuando confirmes un pedido aparece aquí, en su categoría. Las fotos las subes tú.</div>'}
+        <input type="file" accept="image/*" hidden id="bk-file" onchange="uploadPhoto(this.dataset.id,this.files[0]);this.value=''"/>
+        <div class="bk-bar" id="bk-bar" ${bkSel.size?'':'hidden'}><button type="button" onclick="soltarTrabajos()">Quitar</button><button type="button" class="main" onclick="enviarTrabajos()"><i class="fa-solid fa-paper-plane"></i> <span>${bkBoton()}</span></button></div>`;
+    }
+    const bkBoton=()=>'Enviar '+(bkSel.size===1?'la foto':bkSel.size+' fotos');
+    window.verCategoria=c=>{bkCat=c;render();document.getElementById('main-content').scrollTop=0;};
+    window.pedirFoto=id=>{const f=document.getElementById('bk-file')||document.getElementById('ph-'+id);if(f){f.dataset.id=id;f.click();}};
+    window.elegirTrabajo=id=>{
+      if(bkSel.has(id))bkSel.delete(id);else if(bkSel.size>=10){showToast('Hasta 10 fotos por envío','err');return;}else{bkSel.add(id);leerFoto(bkBusca(id),1);}
+      const t=document.querySelector(`.bk-t[data-id="${id}"]`),on=bkSel.has(id);t?.classList.toggle('on',on);t?.querySelector('.bk-ok').setAttribute('aria-pressed',on);
+      const b=document.getElementById('bk-bar');if(b){b.hidden=!bkSel.size;b.querySelector('span').textContent=bkBoton();}
+    };
+    window.soltarTrabajos=()=>{bkSel.clear();render();};
+    const bkArchivo=(f,q,n)=>{const b=atob(f.split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new File([u],'trabajo-'+n+'.jpg',{type:f.slice(5,f.indexOf(';'))});};
+    // Comparte las fotos de verdad (WhatsApp, Instagram…): sin nombre del cliente ni enlaces de otros pedidos
+    async function mandarFotos(pares){
+      const fs=(await Promise.all(pares.map(([q,k])=>fotoLista(q,k)||leerFoto(q,k)))).map((f,i)=>f&&bkArchivo(f,pares[i][0],i+1)).filter(Boolean);
+      if(!fs.length){showToast('No se pudieron leer las fotos. Revisa tu internet.','err');return false;}
+      let puede=false;try{puede=!!navigator.canShare?.({files:fs});}catch(_){}
+      if(puede){
+        try{await navigator.share({files:fs,text:'Mira algunos trabajos que hemos hecho en '+BIZ.name});return true;}
+        catch(e){if(e.name!=='AbortError')showToast('Las fotos ya están listas. Toca Enviar otra vez.');return false;}
+      }
+      fs.forEach(f=>{const a=document.createElement('a'),u=URL.createObjectURL(f);a.href=u;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2e4);});
+      showToast('Se descargaron '+fs.length+' foto'+(fs.length>1?'s':'')+' para que las adjuntes');return true;
+    }
+    window.enviarTrabajos=async()=>{if(await mandarFotos([...bkSel].map(id=>[bkBusca(id),1]).filter(p=>p[0]))){bkSel.clear();render();}};
+
+    window.verTrabajo=id=>{
+      const q=bkBusca(id);if(!q)return;const n=nFotos(q),w=canWrite(),suelto=q.status==='trabajo';
+      const dato=(a,b)=>b?`<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`:'';
+      openModal(bkNombre(q),`${n?`<div class="bk-fotos">${[1,2,3].slice(0,n).map(k=>fotoHTML(q,k)).join('')}</div>`:''}
+        <dl class="bk-d">${dato('Precio',bkPrecio(q))}${dato('Material',q.material)}${dato('Medidas',q.dims)}${dato('Fecha',fmtD(qDate(q)))}${suelto?'':dato('Cliente',q.cliente)}</dl>
+        <div class="form-group"><label for="bk-cat">Categoría</label><select id="bk-cat" ${w?'':'disabled'} onchange="cambiarCategoria('${id}',this.value)">${bkCats().map(c=>`<option ${c===bkDe(q)?'selected':''}>${c}</option>`).join('')}</select></div>
+        <div class="bk-acc">${w&&n?`<button type="button" class="btn-ghost" onclick="closeModal();pedirFoto('${id}')">${n>=3?'Cambiar fotos':'Agregar foto'}</button>`:''}${suelto?(isAdmin()?`<button type="button" class="btn-ghost" onclick="borrarTrabajo('${id}')">Eliminar</button>`:''):`<button type="button" class="btn-ghost" onclick="closeModal();openPedido('${id}')">Ver pedido</button>`}</div>`,
+        n?()=>mandarFotos([1,2,3].slice(0,n).map(k=>[q,k])):w?()=>{closeModal();pedirFoto(id);}:closeModal,'x');
+      document.getElementById('g-modal-save').innerHTML=n?`<i class="fa-solid fa-paper-plane"></i> Enviar ${n>1?'las fotos':'la foto'}`:w?'<i class="fa-solid fa-camera"></i> Subir foto':'Cerrar';
+      verFotos(document.getElementById('g-modal'));
+    };
+    window.cambiarCategoria=async(id,c)=>{
+      if(!canWrite()||!bkCats().includes(c))return;
+      try{await updateDoc(qDoc(id),{catTrabajo:c});showToast('Guardado en '+c);}catch(_){showToast('No se pudo cambiar','err');}
+    };
+    // Trabajos de antes, o hechos sin cotización
+    window.nuevoTrabajo=()=>{
+      if(!canWrite())return;
+      openModal('Agregar un trabajo',`<div class="form-group"><label for="bk-n">Qué hiciste</label><input type="text" id="bk-n" maxlength="80" placeholder="Medallero para corredor"/></div>
+        <div class="form-group"><label for="bk-c">Categoría</label><select id="bk-c"><option value="">Que la elija la app</option>${bkCats().map(c=>`<option>${c}</option>`).join('')}</select></div>
+        <div class="form-group"><label for="bk-p">Precio en $ (opcional)</label><input type="text" inputmode="decimal" id="bk-p"/></div>
+        <div class="form-group"><label for="bk-i">Foto (opcional)</label><input type="file" accept="image/*" id="bk-i"/></div>`,async()=>{
+        const v=i=>document.getElementById(i).value.trim(),pieza=v('bk-n'),file=document.getElementById('bk-i').files[0];
+        if(!pieza){showToast('Escribe qué hiciste','err');return;}
+        const precio=Number(v('bk-p').replace(',','.'))||0,b=document.getElementById('g-modal-save');b.disabled=true;
+        try{
+          const t={status:'trabajo',num:'Trabajo',pieza,precioRef:precio>0?precio:0,catTrabajo:v('bk-c'),track:newToken(),createdAt:serverTimestamp(),by:currentUser.email||''};
+          const r=await addDoc(collection(db,'users',ws,'quotes'),t);
+          closeModal();showToast('Trabajo guardado');
+          if(file)await uploadPhoto(r.id,file,{id:r.id,...t});
+        }catch(_){b.disabled=false;showToast('No se pudo guardar','err');}
+      },'Guardar trabajo');
+    };
+    window.borrarTrabajo=async id=>{
+      const q=trabajos.find(t=>t.id===id);if(!q||!isAdmin()||!confirm('¿Eliminar "'+q.pieza+'" y sus fotos del banco?'))return;
+      try{await deleteDoc(qDoc(id));}catch(_){showToast('No se pudo eliminar','err');return;}
+      [1,2,3].slice(0,nFotos(q)).forEach(k=>deleteDoc(doc(db,'fotos',q.track+(k===1?'':'-'+k))).catch(()=>{}));
+      closeModal();showToast('Eliminado');
+    };

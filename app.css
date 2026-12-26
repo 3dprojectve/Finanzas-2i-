@@ -1142,3 +1142,50 @@ h1,.page-title,#modal-title,.brand-text,.login-logo-text h1{font-weight:800;lett
 .aj-it .asst-ico{width:18px;height:18px;}
 .aj-volver{border:0;background:none;color:var(--green);font:inherit;font-size:16px;font-weight:700;min-height:44px;padding:0;margin-bottom:8px;cursor:pointer;}
 @media(min-width:900px){#aj-menu{max-width:640px;}}
+
+/* Banco de trabajos y fotos del taller */
+.bf{display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--green-lt);}
+.bf img{width:100%;height:100%;object-fit:cover;display:block;}
+.ped .bf{width:58px;height:58px;border-radius:var(--r-sm);flex:none;}
+.bk-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:10px;}
+.bk-t{position:relative;min-width:0;}
+.bk-ver{display:block;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0;}
+.bk-ver .bf{aspect-ratio:1;border-radius:var(--r);margin-bottom:8px;}
+.bk-ver b{display:block;font-size:14px;line-height:1.3;}
+.bk-ver small{font-size:12px;color:var(--text2);}
+.bk-t.on .bf{outline:3px solid var(--green);outline-offset:2px;}
+.bk-ok{position:absolute;top:4px;right:4px;width:44px;height:44px;border:0;background:none;display:grid;place-items:center;cursor:pointer;}
+.bk-ok i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.88);color:transparent;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.25);}
+.bk-t.on .bk-ok i{background:var(--green-solid,var(--green));color:#fff;}
+.bk-f{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--border);}
+.bk-cam{border:0;background:none;color:var(--green);font:inherit;font-size:14px;font-weight:700;min-height:44px;cursor:pointer;white-space:nowrap;}
+.bk-bar{position:sticky;bottom:8px;z-index:5;display:flex;gap:8px;margin-top:16px;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);}
+.bk-bar[hidden]{display:none;}
+.bk-bar button{min-height:46px;border:0;border-radius:var(--r-sm);background:none;color:var(--text);font:inherit;font-weight:700;padding:0 16px;cursor:pointer;}
+.bk-bar .main{flex:1;background:var(--green-solid,var(--green));color:#fff;}
+.bk-fotos{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;}
+.bk-fotos .bf{flex:1 0 82%;aspect-ratio:1;max-height:46dvh;border-radius:var(--r-sm);}
+.bk-fotos .bf:only-child{flex-basis:100%;}
+.bk-d{margin:0 0 12px;}
+.bk-d div{display:flex;justify-content:space-between;gap:16px;padding:5px 0;font-size:14px;}
+.bk-d dt{color:var(--text2);}
+.bk-d dd{font-weight:600;text-align:right;}
+.bk-acc{display:flex;gap:8px;margin:0 0 12px;}
+.bk-acc button{flex:1;justify-content:center;}
+.hoja-fotos{display:flex;gap:8px;margin:12px 0;}
+.hoja-fotos button{border:0;padding:0;background:none;cursor:pointer;font:inherit;}
+.hoja-fotos .bf{width:76px;height:76px;border-radius:var(--r-sm);}
+.hoja-fotos .mas{flex:1;min-height:52px;border:1px dashed var(--border2);border-radius:var(--r-sm);color:var(--green);font-size:14px;font-weight:700;}
+.hoja-x.wa{color:var(--wa,#1c7a45);font-size:20px;}
+.hoja-gs{margin-top:14px;border-top:1px solid var(--border);}
+.hoja-g{border-bottom:1px solid var(--border);}
+.hoja-g summary{list-style:none;display:flex;align-items:center;gap:12px;min-height:52px;font-size:14px;font-weight:700;cursor:pointer;}
+.hoja-g summary::-webkit-details-marker{display:none;}
+.hoja-g summary i:first-child{width:20px;text-align:center;color:var(--green);}
+.hoja-g summary i:last-child{margin-left:auto;font-size:12px;color:var(--text2);transition:transform .2s;}
+.hoja-g[open] summary i:last-child{transform:rotate(180deg);}
+html .hoja .hoja-g .ord-btn{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;border:0;background:none;color:var(--text);padding:0 0 0 32px;text-align:left;font-size:14px;}
+.hoja-g .ord-btn i{width:18px;text-align:center;color:var(--text2);}
+.hoja-g .ord-check{padding:10px 0 14px 32px;}
+.hoja-g[open]{padding-bottom:8px;}
+@media(max-width:430px){.tabs{justify-content:space-between;}.tabs button{padding:10px 5px;}}

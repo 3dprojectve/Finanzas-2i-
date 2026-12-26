@@ -193,7 +193,8 @@
       quotes=[];spools=[];
       unsubQuotes=onSnapshot(query(collection(db,'users',ws,'quotes'),orderBy('createdAt','desc')),snap=>{
         const todo=snap.docs.map(d=>({id:d.id,...d.data()}));
-        quotes=todo.filter(q=>q.status!=='plantilla'&&q.status!=='porcotizar');
+        quotes=todo.filter(q=>!['plantilla','porcotizar','trabajo'].includes(q.status));
+        trabajos=todo.filter(q=>q.status==='trabajo');
         quotesLive=!snap.metadata.fromCache;
         todos=todo.filter(q=>q.status==='porcotizar'&&!q.hecha&&/^[A-Za-z0-9_-]+$/.test(q.id)).sort((a,b)=>(a.creadoEn||0)-(b.creadoEn||0));
         templates=todo.filter(q=>q.status==='plantilla').sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||'')));
@@ -207,7 +208,7 @@
         if(activeTab==='orders')render();else if(activeTab==='cotizador')fillSpoolSelect();
       },()=>{});
     }
-    function stopOrders(){cotizLoaded=quotesLive=false;Object.keys(fidSent).forEach(k=>delete fidSent[k]);[unsubQuotes,unsubSpools,unsubProofs,unsubShips].forEach(u=>{if(u)u();});if(unsubOps){unsubOps();unsubOps=null;}if(unsubAprob){unsubAprob();unsubAprob=null;}clientOks={};todos=[];unsubQuotes=unsubSpools=unsubProofs=unsubShips=null;quotes=[];spools=[];proofs=[];ships={};templates=[];opinions={};Object.keys(seenIds).forEach(k=>delete seenIds[k]);}
+    function stopOrders(){cotizLoaded=quotesLive=false;Object.keys(fidSent).forEach(k=>delete fidSent[k]);[unsubQuotes,unsubSpools,unsubProofs,unsubShips].forEach(u=>{if(u)u();});if(unsubOps){unsubOps();unsubOps=null;}if(unsubAprob){unsubAprob();unsubAprob=null;}clientOks={};todos=[];unsubQuotes=unsubSpools=unsubProofs=unsubShips=null;quotes=[];spools=[];proofs=[];ships={};templates=[];trabajos=[];fotoMem.clear();bkSel.clear();bkCat='';opinions={};Object.keys(seenIds).forEach(k=>delete seenIds[k]);}
     // Lo que el cliente hace desde su enlace: aprobar la cotización y reportar pagos
     function subscribeClient(){
       [unsubProofs,unsubShips].forEach(u=>{if(u)u();});proofs=[];ships={};

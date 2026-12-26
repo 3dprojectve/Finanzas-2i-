@@ -194,17 +194,17 @@
         img.src=url;
       });
     }
-    window.uploadPhoto=async(id,file)=>{
-      const q=findQ(id);if(!q||!file||!canWrite())return;
+    window.uploadPhoto=async(id,file,nuevo)=>{
+      const q=nuevo||bkBusca(id);if(!q||!file||!canWrite())return;
       // Hasta 3 fotos por pedido (por ejemplo: imprimiendo, terminada y empacada). La cuarta empieza de nuevo.
       const have=Math.min(3,q.nfotos||(q.foto?1:0));
       let slot=have+1;
-      if(have>=3){if(!confirm(q.num+' ya tiene 3 fotos. ¿Empezar de nuevo? Esta foto reemplaza a las anteriores.'))return;slot=1;}
+      if(have>=3){if(!confirm((q.status==='trabajo'?q.pieza:q.num)+' ya tiene 3 fotos. ¿Empezar de nuevo? Esta foto reemplaza a las anteriores.'))return;slot=1;}
       showToast('Subiendo foto…');
       const foto=await shrinkImg(file);
       if(!foto){showToast('No se pudo leer esa imagen','err');return;}
       const track=q.track||newToken();
-      const data={ws,num:q.num||'',foto,at:Date.now()};
+      const at=Date.now(),data={ws,num:q.num||'',foto,at};
       let ok=false,err=null;
       try{await setDoc(doc(db,'fotos',track+(slot===1?'':'-'+slot)),data);ok=true;}catch(e){err=e;}
       // Con reglas viejas "fotos" no tiene permiso: se guarda al lado de la ficha de seguimiento, que sí lo tiene
@@ -214,10 +214,12 @@
         return;
       }
       try{
-        const pf={foto:true,track,nfotos:slot,fotoAt:Date.now()};
+        const pf={foto:true,track,nfotos:slot,fotoAt:at,...(slot===1?{fotoIni:at}:{})};
+        fotoMem.set(fotoKey({...q,...pf},slot),foto);
         await updateDoc(qDoc(id),pf);
+        if(q.status==='trabajo'){showToast('Foto guardada en '+bkDe(q)+' ✓');return;}
         pushTrack({...q,...pf});
-        showToast('Foto '+slot+' de 3 publicada en el enlace del cliente ✓');
+        showToast('Foto '+slot+' de 3: ya la ve el cliente y quedó en Trabajos ✓');
       }catch(e){showToast('La foto subió, pero no se pudo marcar en el pedido ('+(e?.code||'error')+')','err');}
     };
     // Dice si las reglas publicadas en Firebase ya tienen los permisos nuevos

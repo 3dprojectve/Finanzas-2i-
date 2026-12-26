@@ -1,6 +1,6 @@
     import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
     import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,updatePassword,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
-    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocs,setDoc,updateDoc,where,increment,runTransaction}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocFromCache,getDocs,setDoc,updateDoc,where,increment,runTransaction}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
     const FB_CONFIG={
       apiKey:"AIzaSyAfaZgFvqJSmJTv3F0szctki4Y-X9tZcsw",
@@ -167,6 +167,7 @@
     // Lo que llega desde el enlace del cliente: comprobantes de pago por revisar y cotizaciones que aprobó
     let proofs=[],ships={},unsubProofs=null,unsubShips=null;
     // Plantillas de productos, opiniones de clientes y texto del buscador de pedidos
+    let trabajos=[]; // trabajos del banco que no vienen de un pedido
     let templates=[],opinions={},unsubOps=null,ordersSearch='';
     let todos=[]; // notas "por cotizar" dictadas o escritas
     let clientOks={},unsubAprob=null,aprobDenied=false; // cotizaciones que el cliente aprobó desde su enlace

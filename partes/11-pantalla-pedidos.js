@@ -6,7 +6,7 @@
     };
     window.setOrdersFilter=f=>{ordersFilter=f;render();};
     // Cuatro pestañas; las vistas que van juntas se eligen debajo
-    const ORD_TABS=[['pedidos','En curso',['pedidos']],['taller','Taller',['estados','produccion','filamento']],['clientes','Clientes',['clientes']],['reportes','Reportes',['reportes','historial','aprendizaje']]];
+    const ORD_TABS=[['pedidos','En curso',['pedidos']],['taller','Taller',['estados','produccion','filamento']],['trabajos','Trabajos',['trabajos']],['clientes','Clientes',['clientes']],['reportes','Reportes',['reportes','historial','aprendizaje']]];
     const ORD_SUB={estados:'Estados',produccion:'Cola de impresión',filamento:'Filamento',reportes:'Ventas',historial:'Movimientos',aprendizaje:'Aprendizaje'};
     function ordersSeg(on){
       const tab=ORD_TABS.find(t=>t[2].includes(on))||ORD_TABS[0];
@@ -17,7 +17,7 @@
       document.getElementById('main-content').innerHTML=`
         <div class="page-title" style="margin-bottom:6px">Pedidos</div>
         ${ordersSeg(ordersView)}
-        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
+        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='trabajos'?bancoHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
       drawPedido();
     }
     function ordersKpis(){
@@ -70,7 +70,7 @@
     }
     function pedRow(q){
       const a=nextAct(q),[txt,mal]=pedEstado(q);
-      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small><small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
+      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small><small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
     }
     function ordersListHTML(){
       const filters=[['activos','En curso'],['cobrar','Por cobrar'],['cerrados','Cerrados'],['todos','Todos']];
@@ -98,11 +98,12 @@
     function drawPedido(){
       const q=pedidoAbierto&&findQ(pedidoAbierto);let h=document.getElementById('hoja');
       if(!q||activeTab!=='orders'){pedidoAbierto=null;h?.remove();return;}
-      const y=h?.firstElementChild?.scrollTop||0,mas=h?.dataset.id===pedidoAbierto&&!!h.querySelector('.hoja-mas')?.open;
+      const y=h?.firstElementChild?.scrollTop||0,mas=h?.dataset.id===pedidoAbierto?h.querySelector('.hoja-g[open]')?.dataset.g:null;
       if(!h){h=document.createElement('div');h.id='hoja';h.className='hoja-fondo';h.addEventListener('click',e=>{if(e.target===h)closePedido();});document.body.appendChild(h);}
       h.innerHTML=`<div class="hoja" role="dialog" aria-modal="true" aria-label="Pedido ${esc(q.num||'')}">${orderCard(q)}</div>`;
       h.dataset.id=pedidoAbierto;
-      if(mas)h.querySelector('.hoja-mas')?.setAttribute('open','');
+      if(mas)h.querySelector(`.hoja-g[data-g="${mas}"]`)?.setAttribute('open','');
+      verFotos(h);
       h.firstElementChild.scrollTop=y;
     }
     function orderCard(q){
@@ -130,7 +131,7 @@
       else if(!isWon(q)&&st!=='rechazada'&&q.validUntil)notes.push(`<div class="ord-note"><i class="fa-regular fa-calendar"></i> Válida hasta el ${fmtD(q.validUntil)}</div>`);
       if(isWon(q)&&q.noPack&&st!=='entregada')notes.push(`<div class="ord-note"><i class="fa-solid fa-box-open"></i> Va sin empaque</div>`);
       if(st==='enviada'){const d=daysSince(Math.max(q.sentAt||0,q.remindedAt||0)||qDate(q).getTime());if(d>=2)notes.push(`<div class="ord-note ord-note--warn"><i class="fa-solid fa-clock"></i> Sin respuesta hace ${d} días</div>`);}
-      const s=spools.find(x=>x.id===q.spoolId);
+      const s=spools.find(x=>x.id===q.spoolId),g=Math.round(qPieces(q).reduce((t,p)=>t+(p.gramos||0)*(p.cant||1),0));
       const acts=[];
       if(w){
         if(st==='borrador'&&q.origen==='web')acts.push(btn(`setQuoteStatus('${q.id}','aprobada')`,'check','Confirmar pedido','ord-btn--main'),btn(`setQuoteStatus('${q.id}','rechazada')`,'xmark','Rechazar'));
@@ -146,7 +147,7 @@
           else acts.push(btn(`setQuoteStatus('${q.id}','empacando')`,'box','Pasar a empaque','ord-btn--main'),btn(`skipPack('${q.id}')`,'box-open','Va sin empaque'));
         }
         if(st==='empacando')acts.push(btn(`setQuoteStatus('${q.id}','lista')`,'check','Marcar lista','ord-btn--main'));
-        if(isWon(q)&&st!=='entregada')acts.push(btn(`sendTrack('${q.id}')`,'whatsapp','Seguimiento','ord-btn--wa'),btn(`setFecha('${q.id}')`,'calendar-day',q.fechaEntrega?'Cambiar fecha':'Fecha de entrega'),btn(`document.getElementById('ph-${q.id}').click()`,'camera',(q.nfotos||(q.foto?1:0))>=3?'Cambiar fotos':q.foto?'Agregar foto ('+(q.nfotos||1)+'/3)':'Subir foto'));
+        if(isWon(q)&&st!=='entregada')acts.push(btn(`sendTrack('${q.id}')`,'whatsapp','Seguimiento','ord-btn--wa'),btn(`setFecha('${q.id}')`,'calendar-day',q.fechaEntrega?'Cambiar fecha':'Fecha de entrega'));
         if(q.envio&&['lista','entregada','empacando'].includes(st))acts.push(btn(`guideDialog('${q.id}')`,'receipt',q.guia?'Cambiar guía':'Subir guía','ord-btn--main'));
         if(st==='lista')acts.push(btn(`waQuote('${q.id}','listo')`,'whatsapp','Avisar que está lista','ord-btn--wa'),btn(`deliverQuote('${q.id}')`,'truck',q.envio?'Marcar enviado':'Entregar'));
         if(st==='entregada'&&pend>0.009)acts.push(btn(`waQuote('${q.id}','cobrar')`,'whatsapp','Cobrar saldo','ord-btn--wa'));
@@ -158,26 +159,23 @@
         if(st==='rechazada')acts.push(btn(`setQuoteStatus('${q.id}','enviada')`,'rotate-left','Reabrir'));
         if(isAdmin())acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));
       }
-      // El siguiente paso arriba, cuatro accesos y el resto guardado en "Más opciones"
+      // Arriba solo el siguiente paso. Lo demás va en cuatro grupos cerrados: se abre uno a la vez
       const nx=nextAct(q),ver=nx&&nx[0].startsWith('openPedido');
       const parts=qPieces(q),gan=parts.reduce((t,i)=>{const x=isMulti(q)?i:q;return t+((x.precioUSD||0)-(x.costoUnit||0))*(x.cant||1);},0),conCosto=isMulti(q)?q.items.every(i=>i.costoUnit>0):q.costoUnit>0;
-      const rapidos=[
-        !isWon(q)&&st!=='rechazada'?[`setQuoteStatus('${q.id}','aprobada')`,'solid fa-check','Aprobar']:pend>0.009&&isWon(q)?[`payQuote('${q.id}')`,'solid fa-dollar-sign','Registrar pago']:null,
-        waPhone(q.telefono)?[`window.open('https://wa.me/${waPhone(q.telefono)}','_blank','noopener')`,'brands fa-whatsapp','Escribirle']:null,
-        [`pdfQuote('${q.id}')`,'solid fa-file-pdf','PDF'],[`editQuote('${q.id}')`,'solid fa-pen','Editar']
-      ].filter(Boolean);
-      const usados=[nx?.[0],...rapidos.map(r=>r[0])].filter(Boolean);
-      const resto=acts.filter(h=>!usados.some(f=>h.includes(`onclick="${f}"`)));
+      const grupos=[['cobro','dollar-sign','Cobro',/^(payQuote|payFull|sendPago)/],['cliente','comment','Mensajes al cliente',/^(waQuote|sendTrack|pdfQuote|refDialog|applyPrize|toggleNoAuto)/],['entrega','truck','Entrega',/^(setFecha|guideDialog|deliverQuote)/],['pedido','pen','Editar y cambiar etapa',/./]].map(g=>[...g,[]]);
+      acts.filter(a=>!nx||!a.includes(`onclick="${nx[0]}"`)).forEach(a=>{const fn=a.match(/onclick="([^"]*)/)[1];grupos.find(g=>g[3].test(fn))[4].push(a);});
+      if(w&&st!=='entregada'&&st!=='rechazada')grupos[2][4].push(`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`);
+      const nf=nFotos(q),tel=waPhone(q.telefono);
       return `
-        <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span><button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span>${tel?`<button type="button" class="hoja-x wa" onclick="window.open('https://wa.me/${tel}','_blank','noopener')" aria-label="Escribirle por WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>`:''}<button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
         ${isWon(q)?stTrack(q):`<div style="margin-bottom:10px"><span class="st st-${st}">${stIcon(st,q.envio)} ${stName(st,q.envio)}</span></div>`}
         ${isWon(q)?`<div class="pay-bar"><div class="pay-bar-fill" style="width:${paidPct}%"></div></div><div class="pay-info">${paidPct>0&&pend>0.009?'Anticipo recibido: ':'Cobrado '}${paidPct}%${paidPct>0?` ($${fmt(tot-pend)})`:''}${pend>0.009?'':' · pagado completo'}</div>${pend>0.009?`<div class="pay-rest"><span>Resta por pagar</span><strong>$${fmt(pend)}</strong>${bcvRate>0?`<em>Bs. ${fmt(pend*bcvRate)}</em><small>a tasa BCV de hoy (${fmt(bcvRate)})</small>`:'<small>sin tasa BCV del día</small>'}</div>`:''}`:''}
         <div class="hoja-dos"><div><small>Precio</small><b>$${fmt(tot)}</b><small>${q.div?'Paga en divisas':'$'+fmt(qTotDiv(q))+' si paga en divisas'}</small></div><div><small>Tu ganancia estimada</small><b>${conCosto?'$'+fmt(gan):'—'}</b><small>${conCosto?'sobre tu costo':'Edita y pon los gramos'}</small></div></div>
         ${nx&&!ver&&w?`<button type="button" class="ped-btn hoja-main ${nx[2]?'wa':''}" onclick="${nx[0]}">${nx[1]}</button>`:''}
-        ${w?`<div class="hoja-acc" style="grid-template-columns:repeat(${rapidos.length},1fr)">${rapidos.map(r=>`<button type="button" onclick="${r[0]}"><i class="fa-${r[1]}"></i>${r[2]}</button>`).join('')}</div>`:''}
+        ${isWon(q)&&(nf||w)?`<div class="hoja-fotos">${[1,2,3].slice(0,nf).map(k=>`<button type="button" onclick="verTrabajo('${q.id}')" aria-label="Ver foto ${k}">${fotoHTML(q,k)}</button>`).join('')}${w&&nf<3?`<button type="button" class="mas" onclick="document.getElementById('ph-${q.id}').click()"><i class="fa-solid fa-camera"></i> ${nf?'Otra foto':'Subir foto de la pieza'}</button>`:''}</div>`:''}
         ${notes.join('')}
-        <div class="order-meta" style="margin-top:12px">Creada el ${fmtD(qDate(q))}${q.by?' por '+esc(String(q.by).split('@')[0]):''}${s?' · '+esc(s.name):''}${q.dims?' · '+esc(q.dims):''}</div>
-        ${resto.length?`<details class="hoja-mas"><summary>Más opciones</summary><div class="order-actions">${resto.join('')}</div>${st!=='entregada'&&st!=='rechazada'?`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`:''}</details>`:''}
+        <div class="order-meta" style="margin-top:12px">${[s?s.name:q.material,q.dims,g>0?g+' g en total':''].filter(Boolean).map(esc).join(', ')}<br>Creada el ${fmtD(qDate(q))}${q.by?' por '+esc(String(q.by).split('@')[0]):''}</div>
+        <div class="hoja-gs">${grupos.filter(g=>g[4].length).map(g=>`<details class="hoja-g" name="hoja-g" data-g="${g[0]}"><summary><i class="fa-solid fa-${g[1]}"></i>${g[2]}<i class="fa-solid fa-chevron-down"></i></summary>${g[4].join('')}</details>`).join('')}</div>
         ${isWon(q)&&w?`<input type="file" accept="image/*" hidden id="ph-${q.id}" onchange="uploadPhoto('${q.id}',this.files[0]);this.value=''"/>`:''}`;
     }
 

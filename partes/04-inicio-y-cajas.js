@@ -27,7 +27,7 @@
       else if(activeTab==='history')renderHistory();
       else if(activeTab==='orders')renderOrders();
       else if(activeTab==='settings')renderSettings();
-      linkLabels(mc);
+      linkLabels(mc);verFotos(mc);
       if(activeTab==='dashboard')guardarFoto();
     }
     // Une cada nombre con su campo: al tocar el nombre se enfoca el campo, y los lectores de pantalla lo leen

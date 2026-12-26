@@ -246,7 +246,7 @@
     window.deleteQuote=async id=>{
       const q=findQ(id);if(!q)return;
       if(!isAdmin()){showToast('Solo un administrador puede eliminar','err');return;}
-      if(!confirm('¿Eliminar '+q.num+' definitivamente?'+((q.paidFrac||0)>0?'\nLos pagos ya registrados se quedan en el Historial; bórralos allí si también quieres quitarlos.':'')))return;
+      if(!confirm('¿Eliminar '+q.num+' definitivamente?'+((q.paidFrac||0)>0?'\nLos pagos ya registrados se quedan en el Historial; bórralos allí si también quieres quitarlos.':'')+(q.foto?'\nSus fotos también salen de Trabajos.':'')))return;
       // Filamento descontado al confirmar: si ya se empezó a imprimir, se pregunta si de verdad vuelve a la bobina
       const used=[...(q.spoolUse||[])];
       if(q.spoolUsed&&q.spoolId)used.push({id:q.spoolId,g:q.spoolUsed});
