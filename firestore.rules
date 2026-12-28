@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// REGLAS ÚNICAS de Firestore del proyecto dprojectve (2026-12-25, revisión de seguridad).
+// REGLAS ÚNICAS de Firestore del proyecto dprojectve (2026-12-28, segunda revisión de seguridad).
 // La TIENDA y el COTIZADOR comparten esta base de datos, y Firebase admite un solo juego de reglas:
 // este archivo se pega COMPLETO en Firebase Console → Firestore → Reglas, reemplazando todo.
 // La misma copia está en las dos carpetas (finanzas-2i y 3dproject-web): si cambias una, cambia la otra.
@@ -145,6 +145,26 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/talleres/$(ws)).data.vence > request.time.toMillis());
     }
 
+    // La marca que ve el cliente en su enlace: solo 3dproject puede presentarse como 3dproject.
+    function marcaPropia(d) {
+      return d.ws == OWNER_WS()
+        || !('taller' in d)
+        || (d.taller is map
+            && d.taller.get('b', 0) == 0
+            && d.taller.get('n', '') is string
+            && !d.taller.get('n', '').lower().matches('.*3 *d[ ._-]*project.*'));
+    }
+
+    // Las fotos 2 y 3 y la guía se guardan con la clave del pedido y una terminación (-2, -3, -guia, -foto…).
+    // El dueño de esa clave se busca siempre en la ficha del pedido.
+    function claveBase(clave) { return clave.replace('-(2|3|guia|foto|foto2|foto3)$', ''); }
+    function claveLibre(clave, ws) {
+      return !segExists(claveBase(clave)) || seg(claveBase(clave)).ws == ws;
+    }
+
+    // El correo que se registra es siempre el de la cuenta que entró.
+    function suCorreo(v) { return v is string && v.lower() == request.auth.token.email.lower(); }
+
     // El propietario conserva acceso total a todo lo suyo (igual que la regla anterior).
     match /users/{ws}/{document=**} {
       allow read: if isOwner(ws);
@@ -172,8 +192,17 @@ service cloud.firestore {
 
     // Ajustes del negocio (tasa de cobro, parámetros del cotizador)
     match /users/{ws}/settings/{id} {
-      allow read: if canRead(ws);
-      allow write: if isAdmin(ws);
+      // El código de invitación solo lo ve un administrador.
+      allow read: if canRead(ws) && (id != 'invite' || isAdmin(ws));
+      allow write: if isAdmin(ws) && activo(ws);
+      // El contador de cotizaciones también lo avanza un editor (solo hacia adelante): así no se repiten números.
+      allow create: if id == 'contador' && canWrite(ws) && activo(ws)
+                    && request.resource.data.keys().hasOnly(['cot'])
+                    && request.resource.data.cot is int && request.resource.data.cot > 0;
+      allow update: if id == 'contador' && canWrite(ws) && activo(ws)
+                    && request.resource.data.keys().hasOnly(['cot'])
+                    && request.resource.data.cot is int
+                    && request.resource.data.cot > resource.data.cot;
     }
 
     // Talleres que usan el cotizador: plan y vencimiento.
@@ -181,7 +210,10 @@ service cloud.firestore {
     match /talleres/{tws} {
       allow get: if signedIn() && (request.auth.uid == tws || isMember(tws) || esAdmin());
       allow list: if esAdmin();
+      // La prueba empieza cuando el dueño confirma su correo: sin eso, cualquiera tendría pruebas infinitas.
       allow create: if signedIn() && request.auth.uid == tws
+                    && request.auth.token.email_verified == true
+                    && suCorreo(request.resource.data.correo)
                     && request.resource.data.keys().hasOnly(['nombre', 'correo', 'plan', 'vence', 'creado'])
                     && request.resource.data.plan == 'prueba'
                     && request.resource.data.vence is int
@@ -191,7 +223,7 @@ service cloud.firestore {
                     && shortText(request.resource.data.correo, 120);
       allow update: if esAdmin()
                     || (signedIn() && request.auth.uid == tws
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre', 'correo'])
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre'])
                         && shortText(request.resource.data.nombre, 60));
       allow delete: if esAdmin();
     }
@@ -207,6 +239,7 @@ service cloud.firestore {
         // a) La primera vez, cada cuenta se registra como propietaria de su propio espacio.
         (memberId == request.auth.uid
           && request.resource.data.workspace == request.auth.uid
+          && suCorreo(request.resource.data.email)
           && request.resource.data.role == 'admin')
         ||
         // b) Un administrador da de alta a otra persona en su espacio.
@@ -223,6 +256,8 @@ service cloud.firestore {
         (memberId == request.auth.uid
           && request.resource.data.keys().hasOnly(
                ['workspace', 'role', 'active', 'pending', 'invite', 'email', 'name', 'username', 'createdAt'])
+          && suCorreo(request.resource.data.email)
+          && shortText(request.resource.data.name, 80)
           && request.resource.data.invite is string
           && request.resource.data.workspace != request.auth.uid
           && request.resource.data.role == 'viewer'
@@ -238,6 +273,8 @@ service cloud.firestore {
         && memberId != resource.data.workspace
         && memberId != request.auth.uid
         && isAdmin(resource.data.workspace)
+        // con el plan vencido se puede desactivar a alguien, pero no dar permisos nuevos
+        && (activo(resource.data.workspace) || request.resource.data.active == false)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'active', 'pending', 'name'])
         && validRole(request.resource.data.role);
 
@@ -249,7 +286,7 @@ service cloud.firestore {
     match /invites/{codigo} {
       allow get: if true;
       allow list: if false;
-      allow create: if signedIn() && isAdmin(request.resource.data.ws)
+      allow create: if signedIn() && isAdmin(request.resource.data.ws) && activo(request.resource.data.ws)
                     && request.resource.data.keys().hasOnly(['ws', 'createdAt'])
                     && codigo.size() >= 6 && codigo.size() <= 40;
       allow update: if false;
@@ -280,9 +317,12 @@ service cloud.firestore {
       allow list: if esAdmin() || (signedIn() && canRead(resource.data.ws));
       // Cotizador
       allow create: if signedIn() && canWrite(request.resource.data.ws) && activo(request.resource.data.ws)
-                    && clave.matches('^[A-Za-z0-9_-]{10,60}$');
-      allow update: if signedIn() && canWrite(resource.data.ws)
-                    && request.resource.data.ws == resource.data.ws;
+                    && clave.matches('^[A-Za-z0-9_-]{10,60}$')
+                    && claveLibre(clave, request.resource.data.ws)
+                    && marcaPropia(request.resource.data);
+      allow update: if signedIn() && canWrite(resource.data.ws) && activo(resource.data.ws)
+                    && request.resource.data.ws == resource.data.ws
+                    && marcaPropia(request.resource.data);
       allow delete: if signedIn() && isAdmin(resource.data.ws);
       // Tienda
       allow create: if request.resource.data.keys().hasOnly(
@@ -342,12 +382,12 @@ service cloud.firestore {
     match /fotos/{clave} {
       allow get: if true;
       allow list: if false;
-      allow create: if signedIn() && canWrite(request.resource.data.ws)
+      allow create: if signedIn() && canWrite(request.resource.data.ws) && activo(request.resource.data.ws)
                     && request.resource.data.keys().hasOnly(['ws', 'num', 'foto', 'at'])
                     && request.resource.data.foto is string && request.resource.data.foto.size() < 700000
                     && clave.matches('^[A-Za-z0-9_-]{10,60}$')
-                    && (!segExists(clave) || seg(clave).ws == request.resource.data.ws);
-      allow update: if signedIn() && canWrite(resource.data.ws)
+                    && claveLibre(clave, request.resource.data.ws);
+      allow update: if signedIn() && canWrite(resource.data.ws) && activo(resource.data.ws)
                     && request.resource.data.ws == resource.data.ws
                     && request.resource.data.keys().hasOnly(['ws', 'num', 'foto', 'at'])
                     && request.resource.data.foto is string && request.resource.data.foto.size() < 700000;
@@ -393,7 +433,7 @@ service cloud.firestore {
                         || (request.resource.data.foto is string && request.resource.data.foto.size() < 700000));
       allow read: if signedIn() && canRead(resource.data.ws);
       // El equipo solo puede marcarlo como registrado o descartado; no puede alterar lo que escribió el cliente.
-      allow update: if signedIn() && canWrite(resource.data.ws)
+      allow update: if signedIn() && canWrite(resource.data.ws) && activo(resource.data.ws)
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'revisadoPor'])
                     && request.resource.data.estado in ['nuevo', 'registrado', 'descartado'];
       allow delete: if signedIn() && isAdmin(resource.data.ws);

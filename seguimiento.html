@@ -473,12 +473,24 @@
   // ── Marca del taller que emitió el pedido ──
   var TL={n:'3dproject.ve',lema:'Impresión 3D profesional',wa:'584223758016',t:'https://tienda.3dprojectve.workers.dev/catalogo',
     d:'hacemos llaveros, letreros, figuras, repuestos y piezas a tu medida en impresión 3D',l:'',c:''};
+  // Solo el taller de 3dproject puede mostrarse con su nombre y su logo. Cualquier otro usa los suyos,
+  // aunque la ficha diga otra cosa: quién emitió el pedido (ws) lo garantizan las reglas de Firebase.
+  var WS_3DP='Rsj0XrkxkQRpabCqmHlRCYjC6QJ2',NOM_3DP=/3\s*d[\s._-]*project/i;
+  function tallerDe(d){
+    if(!d.ws||d.ws===WS_3DP)return d.taller;
+    var t=Object.assign({},d.taller&&typeof d.taller==='object'?d.taller:{});
+    t.b=0;t.ajeno=1;
+    if(!t.n||NOM_3DP.test(t.n))t.n='Taller de impresión 3D';
+    if(!('lema' in t)||NOM_3DP.test(t.lema))t.lema='';
+    return t;
+  }
   function marca(x){
     if(!x||typeof x!=='object')return;
     if(x.n)TL.n=String(x.n).slice(0,60);
     TL.b=x.b?1:0;
     if('lema' in x)TL.lema=String(x.lema||'').slice(0,80);
     if(/^\d{8,15}$/.test(x.wa||''))TL.wa=x.wa;
+    else if(x.ajeno)TL.wa=''; // sin número: nunca mandar a su cliente al WhatsApp de 3dproject
     TL.t=/^https:\/\/[^\s"'<>]+$/.test(x.t||'')?x.t:(x.n?'':TL.t);
     if(x.d)TL.d=String(x.d).slice(0,200);
     if(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(x.l||''))TL.l=x.l;
@@ -497,7 +509,7 @@
   var waT=function(txt){return 'https://wa.me/'+TL.wa+'?text='+encodeURIComponent(txt);};
 
   function draw(o){
-    marca(o.taller);
+    marca(tallerDe(o));
     // Pago en divisas: no se muestran equivalentes en bolívares
     if(o.div)o=Object.assign({},o,{bcv:0});
     cur=o;
@@ -826,7 +838,7 @@
       return r.json().then(function(j){var d=obj(j.fields);if(d.tipo==='cliente')lista=d;});
     }).then(function(){
       if(!lista)return;
-      if(lista.taller)marca(lista.taller);
+      if(lista.ws)marca(tallerDe(lista));
       if(!token)token=elige();
       drawLista();
     });

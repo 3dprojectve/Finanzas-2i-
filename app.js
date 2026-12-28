@@ -1,6 +1,6 @@
     import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
-    import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,updatePassword,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
-    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocFromCache,getDocs,setDoc,updateDoc,where,increment,runTransaction}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+    import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,sendEmailVerification,updatePassword,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocFromCache,getDocs,setDoc,updateDoc,where,increment,runTransaction,writeBatch}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
     const FB_CONFIG={
       apiKey:"AIzaSyAfaZgFvqJSmJTv3F0szctki4Y-X9tZcsw",
@@ -30,8 +30,9 @@
     const isAdmin=()=>role==='admin';
     let planInfo=null; // ficha del taller en /talleres (plan y vencimiento); 3dproject no tiene
     const planVencido=()=>!!(planInfo&&Number(planInfo.vence)>0&&Number(planInfo.vence)<Date.now());
-    const canWrite=()=>(role==='admin'||role==='editor')&&!planVencido();
-    const roMsg=()=>planVencido()?'Tu plan venció: renuévalo para guardar cambios':'Tu usuario es de solo lectura';
+    let porConfirmar=false,planListo=Promise.resolve(); // taller nuevo: la prueba empieza al confirmar el correo
+    const canWrite=()=>(role==='admin'||role==='editor')&&!planVencido()&&!porConfirmar;
+    const roMsg=()=>porConfirmar?'Primero confirma tu correo: el botón está en Inicio':planVencido()?'Tu plan venció: renuévalo para guardar cambios':'Tu usuario es de solo lectura';
     // ── Pedidos, bobinas y cotización en edición ──
     // ═════════ DATOS DEL TALLER: la marca de quien usa la app (nada de esto está fijo en el código) ═════════
     const TALLER_DEF={nombre:'3dproject.ve',lema:'Impresión 3D profesional · Manufactura aditiva',whatsapp:'0422-375-8016',
@@ -44,6 +45,8 @@
     let taller={...TALLER_DEF};
     try{taller={...TALLER_DEF,...JSON.parse(localStorage.getItem('3dp-taller')||'{}')};}catch(_){}
     const okColor=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:TALLER_DEF.color;
+    // El nombre de 3dproject solo lo usa 3dproject (las reglas de Firebase rechazan los enlaces de otro taller con ese nombre)
+    const nombreAjeno=n=>ws!==OWNER_WS&&/3\s*d[\s._-]*project/i.test(n||'');
     const okLogo=s=>/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s||'')?s:'';
     const brandHTML=n=>{const s=esc(n||'');const m=s.match(/^(.+?)(\.[a-z]{2,4})$/i);return m?`${m[1]}<span>${m[2]}</span>`:s;};
     const slugTaller=()=>String(taller.nombre||'taller').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,30)||'taller';
@@ -79,20 +82,25 @@
         applyTaller();
         if(activeTab==='settings')renderSettings();
         // Taller nuevo sin configurar: el asistente para empezar
-        if(ws!==OWNER_WS&&!snap.exists()&&isAdmin())setTimeout(()=>openOnboarding(),400);
+        if(ws!==OWNER_WS&&!snap.exists()&&isAdmin()){await planListo;if(wsAhora===ws&&!porConfirmar)setTimeout(()=>openOnboarding(),400);}
       }catch(_){}
     }
     // ── Plan del taller: prueba de 14 días al crearse; 3dproject lo extiende desde su panel ──
     const VENDEDOR_WA='584223758016'; // a quién se le compra el plan
     const DIA=864e5;
     async function loadPlan(){
-      planInfo=null;
+      planInfo=null;porConfirmar=false;
       if(!ws||ws===OWNER_WS)return;
       const w=ws;
       try{
         const ref=doc(db,'talleres',ws),s=await getDoc(ref);
         if(w!==ws)return;
         if(s.exists())planInfo=s.data();
+        else if(currentUser?.uid===ws&&!currentUser.emailVerified){
+          porConfirmar=true;
+          const k='3dp-verif-'+ws;let ya=false;try{ya=!!localStorage.getItem(k);}catch(_){}
+          if(!ya)sendEmailVerification(currentUser).then(()=>{try{localStorage.setItem(k,'1');}catch(_){}}).catch(()=>{});
+        }
         else if(currentUser?.uid===ws){
           const ahora=Date.now(),d={nombre:String(taller.nombre||'Mi taller').slice(0,60),correo:String(currentUser.email||'').slice(0,120),plan:'prueba',vence:ahora+14*DIA,creado:ahora};
           await setDoc(ref,d);if(w===ws)planInfo=d;
@@ -104,7 +112,21 @@
     function planWa(){
       return 'https://wa.me/'+VENDEDOR_WA+'?text='+encodeURIComponent('Hola, quiero activar el plan del cotizador para mi taller '+(taller.nombre||'')+(currentUser?.email?' ('+currentUser.email+')':'')+'.');
     }
+    window.reenviarVerif=async()=>{
+      try{await sendEmailVerification(currentUser);showToast('Correo enviado a '+currentUser.email+' ✓');}
+      catch(e){showToast(authError(e),'err');}
+    };
+    window.yaConfirme=async()=>{
+      try{
+        await currentUser.reload();
+        if(!currentUser.emailVerified){showToast('Todavía no aparece confirmado. Abre el enlace del correo y vuelve a tocar aquí.','err');return;}
+        await currentUser.getIdToken(true);
+        planListo=loadPlan();loadTaller();await planListo;
+        if(planInfo)showToast('¡Listo! Empezó tu prueba gratis ✓');
+      }catch(e){showToast(authError(e),'err');}
+    };
     function planBannerHTML(){
+      if(porConfirmar)return `<div class="plan-ban"><div><b>Confirma tu correo para empezar tu prueba gratis</b><span>Te mandamos un enlace a ${esc(currentUser?.email||'')}. Si no lo ves, revisa Spam.</span></div><button type="button" class="plan-btn" onclick="yaConfirme()">Ya lo confirmé</button><button type="button" class="link-btn" onclick="reenviarVerif()">Enviar otra vez</button></div>`;
       if(!planInfo)return '';
       const dias=Math.ceil((Number(planInfo.vence)-Date.now())/DIA),fecha=new Date(Number(planInfo.vence)).toLocaleDateString('es-VE',{day:'numeric',month:'long'});
       const btn=lbl=>isAdmin()?`<a class="plan-btn" href="${planWa()}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> ${lbl}</a>`:'';
@@ -159,8 +181,9 @@
 
     // Lo que ve el cliente en su enlace (sin datos internos)
     const tallerPub=()=>({n:String(taller.nombre||'').slice(0,60),lema:String(taller.lema||'').slice(0,80),wa:waPhone(taller.whatsapp)||'',
-      t:/^https:\/\//.test(taller.tienda||'')?String(taller.tienda).slice(0,200):'',d:String(taller.descripcion||'').slice(0,200),c:okColor(taller.color),l:okLogo(taller.logoMini),b:es3dp()&&!okLogo(taller.logoMini)?1:0});
+      t:/^https:\/\//.test(taller.tienda||'')?String(taller.tienda).slice(0,200):'',d:String(taller.descripcion||'').slice(0,200),c:okColor(taller.color),l:okLogo(taller.logoMini),b:ws===OWNER_WS&&!okLogo(taller.logoMini)?1:0});
 
+    let impresoras=null,unsubImp=null; // null = todavía no se ha guardado ninguna lista
     let quotes=[],spools=[],unsubQuotes=null,unsubSpools=null,editingQuote=null,pendingPay=null,ordersView='pedidos',ordersFilter='activos';
     try{editingQuote=JSON.parse(localStorage.getItem('3dp-editing')||'null');}catch(_){}
     // Piezas ya agregadas a la cotización en curso (la que está en el formulario se suma aparte)
@@ -364,7 +387,7 @@
         const el=document.getElementById(id);if(!el)continue;
         if(el.type==='checkbox')el.checked=!!v;
         else{
-          if(id==='q-material'&&v&&![...el.options].some(o=>o.value===v))el.add(new Option(v,v));
+          if(['q-material','q-spool','q-impresora'].includes(id)&&v&&![...el.options].some(o=>o.value===v))el.add(new Option(v,v));
           el.value=v;
         }
       }
@@ -390,7 +413,7 @@
       const g=id=>(document.getElementById(id)?.value||'').trim();
       return {pieza:g('q-pieza')||'Pieza',cant:L.cant,material:g('q-material')||'PLA',gramos:L.g,minutos:Math.round(L.totalHrs*60),
         costoUnit:r2(L.costoTotal),precioUSD:r2(L.precioUSD),refFix:L.refFix||0,errPct:L.errPct,amort:L.amort,costMat:L.costMat,
-        colchon:r2(L.colchon*L.cant),dims:L.dims||'',spoolId:g('q-spool'),extras:L.extras||[],draft:{...(quoteDraft||{})}};
+        colchon:r2(L.colchon*L.cant),dims:L.dims||'',spoolId:g('q-spool'),impresoraId:g('q-impresora'),extras:L.extras||[],draft:{...(quoteDraft||{})}};
     }
     const allPieces=()=>{const c=currentItem();return c?[...quoteItems,c]:[...quoteItems];};
     window.addPiece=()=>{
@@ -513,7 +536,7 @@
       ws=newWs;setRole(newRole);
       if(wsChanged){
         if(unsubTxs){unsubTxs();unsubTxs=null;}
-        allTxs=[];subscribeData();subscribeOrders();subscribeClient();loadCobroCfg();loadCotizCfg();loadTaller();loadPlan();
+        allTxs=[];subscribeData();subscribeOrders();subscribeClient();loadCobroCfg();loadCotizCfg();planListo=loadPlan();loadTaller();
       }
       syncMembersSub();
       if(wsChanged||roleChanged)render();
@@ -874,13 +897,24 @@
       },()=>{});
     }
 
-    // Qué parte de un pedido (0 a 1) cubre un movimiento. Los antiguos no la tienen guardada: se calcula.
+    // Qué parte de un pedido (0 a 1) cubre un movimiento. Se calcula siempre con el dinero del pago y el precio
+    // actual del pedido: así, si el pedido se edita, los pagos viejos siguen valiendo lo que son.
     let editingTx=null;
     const r4=n=>Math.round(n*1e4)/1e4;
     function fracFor(usd,currency,q){const tot=currency==='Bs'?qTotRef(q):qTotDiv(q);return tot>0?usd/tot:0;}
     function txFrac(tx,q){
-      if(typeof tx.quoteFrac==='number')return tx.quoteFrac;
       return tx.type==='Ingreso'?fracFor(tx.amount||0,tx.currency,q):0;
+    }
+    // Lo cobrado de un pedido sin contar un pago (el que se edita o se borra). El resto es lo que se marcó
+    // como cobrado sin un movimiento que lo respalde; menos de 0,2 % es solo redondeo de la tasa.
+    function pagosDe(q){return allTxs.filter(t=>t.quoteId===q.id);}
+    function sinRespaldo(q){const r=(q.paidFrac||0)-Math.min(1,pagosDe(q).reduce((s,t)=>s+txFrac(t,q),0));return r>0.002?r:0;}
+    function cobradoSin(q,txId){return pagosDe(q).filter(t=>t.id!==txId).reduce((s,t)=>s+txFrac(t,q),0)+sinRespaldo(q);}
+    // Al cambiar el precio de un pedido: el mismo dinero, sobre el total nuevo
+    function cobradoCon(prev,nuevo){
+      const a=qTotRef(prev),b=qTotRef(nuevo);if(!(b>0))return prev.paidFrac||0;
+      const f=r4(Math.min(1,pagosDe(prev).reduce((s,t)=>s+txFrac(t,nuevo),0)+sinRespaldo(prev)*a/b));
+      return f>0.999?1:f;
     }
     function setPaid(q,paidFrac){
       if(paidFrac>0.999)paidFrac=1; // el redondeo de la tasa no deja centavos pendientes
@@ -957,12 +991,7 @@
       const q=qid?findQ(qid):null;
       let paid=null;
       if(q){
-        const prev=old?txFrac(old,q):0;
-        const same=old&&old.type===type&&old.currency===currency&&Math.abs((old.amount||0)-amountUSD)<0.005;
-        const next=type!=='Ingreso'?0:same?prev:fracFor(amountUSD,currency,q);
-        const base=Math.max(0,(q.paidFrac||0)-prev);
-        paid=r4(Math.min(1,base+next));
-        data.quoteFrac=r4(paid-base);
+        paid=r4(Math.min(1,cobradoSin(q,old?.id)+(type==='Ingreso'?fracFor(amountUSD,currency,q):0)));
       }
       try{
         if(old)await updateDoc(doc(db,'users',ws,'transactions',old.id),{...data,editedAt:serverTimestamp(),editedBy:currentUser.email||''});
@@ -1001,11 +1030,12 @@
       const q=tx.quoteId?findQ(tx.quoteId):null;
       const sinUsar=(tx.bobinas||[]).map(b=>spools.find(s=>s.id===b)).filter(s=>s&&(s.restante||0)>=(s.peso||0)-0.5);
       if(!confirm('¿Eliminar este movimiento?\n'+(tx.concept||'')+' · $'+fmt(tx.amount||0)+(q?'\nTambién se descuenta de lo cobrado en '+q.num+'.':'')+(sinUsar.length?'\nTambién se quitan del inventario '+sinUsar.length+' bobina'+(sinUsar.length>1?'s':'')+' sin usar.':'')))return;
+      const queda=q?r4(Math.min(1,cobradoSin(q,id))):0; // antes de borrarlo
       try{await deleteDoc(doc(db,'users',ws,'transactions',id));}
       catch(_){showToast('No se pudo eliminar','err');return;}
       if(desdeForm)closeForm();
       sinUsar.forEach(s=>deleteDoc(sDoc(s.id)).catch(()=>{}));
-      if(q){const f=txFrac(tx,q);if(f)setPaid(q,r4(Math.max(0,(q.paidFrac||0)-f)));}
+      if(q&&queda!==(q.paidFrac||0))setPaid(q,queda);
       // El comprobante del cliente vuelve a quedar pendiente de revisar
       if(tx.proofId)updateDoc(doc(db,'comprobantes',tx.proofId),{estado:'nuevo'}).catch(()=>{});
       showToast('Eliminado');
@@ -1096,7 +1126,7 @@
     // Copia completa de todo lo que guarda la app, en un solo archivo
     window.exportBackup=()=>{
       const data={app:'3dproject.ve Finanzas',version:APP_VERSION,fecha:new Date().toISOString(),
-        movimientos:allTxs,pedidos:quotes,bobinas:spools,ajustes:{cobro:cobroCfg,cotizador:cotizCfg}};
+        movimientos:allTxs,pedidos:quotes,bobinas:spools,ajustes:{cobro:cobroCfg,cotizador:cotizCfg,impresoras:misImpresoras()}};
       downloadBlob('Respaldo_'+slugTaller()+'_'+today()+'.json',new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
       try{localStorage.setItem('3dp-backup-at',new Date().toISOString());}catch(_){}
       showToast('Respaldo descargado ✓');
@@ -1711,6 +1741,7 @@
                 <div class="mat-pills" id="mat-pills" role="radiogroup" aria-label="Material"></div>
               </div>
               <div class="form-group"><label>Bobina a usar</label><select id="q-spool" onchange="changeSpool()" style="-webkit-appearance:none"><option value="">Sin bobina (precio manual)</option></select><div class="rate-info" id="q-spool-warn"></div></div>
+              <div class="form-group" id="q-imp-box" style="display:none"><label for="q-impresora">Impresora</label><select id="q-impresora" onchange="changeImpresora()" style="-webkit-appearance:none"></select><div class="rate-info" id="q-imp-info"></div></div>
               <div class="form-group">
                 <label>Tu ganancia: <strong id="q-ganancia-val">100</strong> %</label>
                 <input type="range" id="q-ganancia" min="10" max="400" value="100" style="width:100%;accent-color:var(--green);margin-top:8px" oninput="document.getElementById('q-ganancia-val').textContent=this.value;saveCotizCfg();calcQuote()"/>
@@ -1880,6 +1911,7 @@
 
       applyCotizCfg();
       fillSpoolSelect();
+      fillImpSelect();
       fillTemplates();
       fillClients();
       restoreQuoteDraft();           // recupera la cotización que estaba en curso
@@ -2454,8 +2486,8 @@
     let ajAbierto='',ajPedido='';
     window.irAjuste=t=>{ajPedido=t;goTab('settings');};
     window.abrirAjuste=t=>{ajAbierto=t;ajustesMenu();document.getElementById('main-content').scrollTop=0;};
-    const AJ_GRUPOS=[['Mi negocio',['Datos del taller','Tasa de cobro (para no perder)','Tasas del día','Datos de pago para el cliente']],['Dinero y clientes',['Cajas del dinero','Tarjeta de fidelidad','Seguimiento automático por WhatsApp','Tu plan','Talleres que usan el cotizador']],['Aplicación',['Apariencia','Avisos en este dispositivo','Asistente con IA','Usuarios y permisos','Cuenta','Respaldo y exportación','Instalar como app','Versión','Firebase']]];
-    const AJ_SUB={'Datos del taller':()=>taller.nombre,'Tasa de cobro (para no perder)':()=>cobroRate()>0?'Bs. '+fmt(cobroRate())+' por dólar':'','Tasas del día':()=>bcvRate>0?'BCV Bs. '+fmt(bcvRate):'Sin conexión','Datos de pago para el cliente':()=>cotizCfg.pagoInfo?'Es lo que ve el cliente en su enlace':'Falta escribirlos',
+    const AJ_GRUPOS=[['Mi negocio',['Datos del taller','Mis impresoras','Tasa de cobro (para no perder)','Tasas del día','Datos de pago para el cliente']],['Dinero y clientes',['Cajas del dinero','Tarjeta de fidelidad','Seguimiento automático por WhatsApp','Tu plan','Talleres que usan el cotizador']],['Aplicación',['Apariencia','Avisos en este dispositivo','Asistente con IA','Usuarios y permisos','Cuenta','Respaldo y exportación','Instalar como app','Versión','Firebase']]];
+    const AJ_SUB={'Mis impresoras':()=>{const l=misImpresoras();return l.length?l.map(p=>p.nombre).join(', '):'Agrega las de tu taller';},'Datos del taller':()=>taller.nombre,'Tasa de cobro (para no perder)':()=>cobroRate()>0?'Bs. '+fmt(cobroRate())+' por dólar':'','Tasas del día':()=>bcvRate>0?'BCV Bs. '+fmt(bcvRate):'Sin conexión','Datos de pago para el cliente':()=>cotizCfg.pagoInfo?'Es lo que ve el cliente en su enlace':'Falta escribirlos',
       'Cajas del dinero':()=>cajasOn()?'$'+fmt(fijosTotal(cajasCfg()))+' de gastos fijos al mes':'Apagadas','Tarjeta de fidelidad':()=>fidCfg().on?fidCfg().n+' sellos, '+fidCfg().pct+' % de descuento':'Apagada','Seguimiento automático por WhatsApp':()=>autoWAOn()?'Encendido':'Apagado',
       'Apariencia':()=>document.documentElement.getAttribute('data-theme')==='light'?'Claro':'Oscuro','Asistente con IA':()=>'Cotiza, anota y registra por voz','Usuarios y permisos':()=>'Quién entra y qué puede hacer','Cuenta':()=>currentUser?.email||'','Respaldo y exportación':()=>'Se guarda solo cada domingo','Versión':()=>APP_VERSION,'Avisos en este dispositivo':()=>'Pagos, pedidos y tareas','Talleres que usan el cotizador':()=>'Planes y vencimientos','Instalar como app':()=>'Para abrirla desde tu pantalla de inicio','Firebase':()=>'Conexión con tus datos'};
     function ajustesMenu(){
@@ -2596,6 +2628,7 @@
           ${isAdmin()?`<a class="btn-action" style="display:flex;justify-content:center;text-decoration:none" href="${planWa()}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> ${planInfo.plan==='prueba'?'Activar mi plan':'Renovar'}</a>`:''}
         </div>`:''}
         ${isAdmin()?tallerSettingsHTML():''}
+        ${impSettingsHTML()}
         ${isAdmin()?cajasSettingsHTML():''}
         ${isAdmin()?fidSettingsHTML():''}
         ${isAdmin()?`<div class="settings-section">
@@ -2851,6 +2884,7 @@
     const findQ=id=>quotes.find(q=>q.id===id);
 
     function subscribeOrders(){
+      subscribeImpresoras();
       [unsubQuotes,unsubSpools].forEach(u=>{if(u)u();});
       quotes=[];spools=[];
       unsubQuotes=onSnapshot(query(collection(db,'users',ws,'quotes'),orderBy('createdAt','desc')),snap=>{
@@ -2870,7 +2904,7 @@
         if(activeTab==='orders')render();else if(activeTab==='cotizador')fillSpoolSelect();
       },()=>{});
     }
-    function stopOrders(){cotizLoaded=quotesLive=false;Object.keys(fidSent).forEach(k=>delete fidSent[k]);[unsubQuotes,unsubSpools,unsubProofs,unsubShips].forEach(u=>{if(u)u();});if(unsubOps){unsubOps();unsubOps=null;}if(unsubAprob){unsubAprob();unsubAprob=null;}clientOks={};todos=[];unsubQuotes=unsubSpools=unsubProofs=unsubShips=null;quotes=[];spools=[];proofs=[];ships={};templates=[];trabajos=[];fotoMem.clear();bkSel.clear();bkCat='';opinions={};Object.keys(seenIds).forEach(k=>delete seenIds[k]);}
+    function stopOrders(){if(unsubImp){unsubImp();unsubImp=null;}impresoras=null;cotizLoaded=quotesLive=false;Object.keys(fidSent).forEach(k=>delete fidSent[k]);[unsubQuotes,unsubSpools,unsubProofs,unsubShips].forEach(u=>{if(u)u();});if(unsubOps){unsubOps();unsubOps=null;}if(unsubAprob){unsubAprob();unsubAprob=null;}clientOks={};todos=[];unsubQuotes=unsubSpools=unsubProofs=unsubShips=null;quotes=[];spools=[];proofs=[];ships={};templates=[];trabajos=[];fotoMem.clear();bkSel.clear();bkCat='';opinions={};Object.keys(seenIds).forEach(k=>delete seenIds[k]);}
     // Lo que el cliente hace desde su enlace: aprobar la cotización y reportar pagos
     function subscribeClient(){
       [unsubProofs,unsubShips].forEach(u=>{if(u)u();});proofs=[];ships={};
@@ -3075,6 +3109,7 @@
       const v=id=>String(document.getElementById(id)?.value||'').trim();
       const nombre=v('tl-nombre');
       if(nombre.length<2){showToast('Escribe el nombre del taller','err');return;}
+      if(nombreAjeno(nombre)){showToast('Ese nombre es de otro negocio: usa el de tu taller','err');return;}
       const tienda=v('tl-tienda');
       if(tienda&&!/^https:\/\/[^\s"'<>]+$/.test(tienda)){showToast('El catálogo debe empezar con https://','err');return;}
       if(v('tl-wa')&&!waPhone(v('tl-wa'))){showToast('Revisa el WhatsApp del negocio','err');return;}
@@ -3085,12 +3120,24 @@
     // ═════════ ASISTENTE PARA EMPEZAR: marca, impresora y costos en 4 pasos ═════════
     // Potencia promedio imprimiendo (W) y precio de referencia (USD): aproximados, el taller los corrige.
     const IMPRESORAS=[
-      ['Bambu Lab A1 mini',80,250],['Bambu Lab A1',95,400],['Bambu Lab P1S',110,700],['Bambu Lab X1 Carbon',120,1200],
-      ['Creality Ender 3 V3',110,250],['Creality K1C',150,450],['Elegoo Centauri Carbon',120,350],['Elegoo Neptune 4 Pro',120,280],
-      ['Anycubic Kobra 3',120,350],['Anycubic Kobra S1',120,500],['Prusa MK4S',90,900],['Otra',120,400]];
+      ['Bambu Lab A1 mini',80,250],['Bambu Lab A1',95,400],['Bambu Lab P1P',105,600],['Bambu Lab P1S',110,700],['Bambu Lab P2S',115,600],['Bambu Lab X1 Carbon',120,1200],['Bambu Lab H2S',190,1300],['Bambu Lab H2D',200,1900],
+      ['Creality Ender 3',110,200],['Creality Ender 3 V3 SE',110,200],['Creality Ender 3 V3 KE',120,280],['Creality Ender 3 V3',110,250],['Creality Hi',120,400],['Creality K1',150,400],['Creality K1C',150,450],['Creality K1 Max',180,700],['Creality K2 Plus',220,1300],
+      ['Elegoo Centauri Carbon',120,350],['Elegoo Neptune 4',120,230],['Elegoo Neptune 4 Pro',120,280],['Elegoo Neptune 4 Plus',180,330],['Elegoo Neptune 4 Max',200,430],
+      ['Anycubic Kobra 2',120,220],['Anycubic Kobra 3',120,350],['Anycubic Kobra S1',120,500],
+      ['Prusa MINI+',70,460],['Prusa MK4S',90,900],['Prusa CORE One',100,1100],
+      ['Flashforge Adventurer 5M',120,300],['Flashforge AD5X',130,400],['Sovol SV08',200,580],['Qidi Q1 Pro',150,450],['Snapmaker U1',150,850],
+      ['Otra',120,400]];
+    // El menú de modelos, agrupado por marca
+    const MARCAS_IMP=['Bambu Lab','Creality','Elegoo','Anycubic','Prusa'];
+    function opcionesImp(sel){
+      const g={};IMPRESORAS.slice(0,-1).forEach(([m])=>{const k=MARCAS_IMP.find(b=>m.startsWith(b))||'Otras marcas';(g[k]||(g[k]=[])).push(m);});
+      const op=m=>`<option ${m===sel?'selected':''}>${esc(m)}</option>`;
+      return Object.entries(g).map(([k,l])=>`<optgroup label="${k}">${l.map(op).join('')}</optgroup>`).join('')+op('Otra');
+    }
     const VIDA_H=4000; // horas de uso para pagar la impresora (repuestos incluidos)
     let ob=null;
-    function obAmort(){const p=ob.imp;return Math.round((p.precio/VIDA_H+p.watts/1000*ob.kwh+0.02)*1000)/1000;}
+    const horaMaq=(precio,watts,kwh)=>Math.round((precio/VIDA_H+watts/1000*kwh+0.02)*1000)/1000;
+    function obAmort(){const p=ob.imp;return horaMaq(p.precio,p.watts,ob.kwh);}
     function obPaso(){
       const n=ob.paso,num=`<div class="ob-pasos">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`;
       const f=(id,lbl,v,extra='')=>`<div class="form-group"><label for="${id}">${lbl}</label><input type="text" inputmode="decimal" id="${id}" value="${esc(String(v))}" ${extra}/></div>`;
@@ -3100,9 +3147,10 @@
         <div class="form-group"><label for="ob-wa">WhatsApp del negocio</label><input type="tel" id="ob-wa" maxlength="20" value="${esc(ob.wa)}" placeholder="0412-1234567"/></div>
         <div class="form-group"><label for="ob-color">Color de tu marca</label><div class="taller-color"><input type="color" id="ob-color" value="${ob.color}"/><span>Puedes subir tu logo después en Ajustes</span></div></div>`;}
       if(n===2){titulo='Tu impresora';html=`${num}<div class="settings-desc">Con esto se calcula cuánto te cuesta cada hora de máquina: lo que vale la impresora repartido en ${VIDA_H.toLocaleString('es-VE')} horas de uso, más la luz.</div>
-        <div class="form-group"><label for="ob-imp">Modelo</label><select id="ob-imp" onchange="obImp(this.value)">${IMPRESORAS.map(([m])=>`<option ${m===ob.imp.modelo?'selected':''}>${m}</option>`).join('')}</select></div>
+        <div class="form-group"><label for="ob-imp">Modelo</label><select id="ob-imp" onchange="obImp(this.value)">${opcionesImp(ob.imp.modelo)}</select></div>
+        <div class="form-group"><label for="ob-impn">¿Cómo la llamas? (opcional)</label><input type="text" id="ob-impn" maxlength="30" value="${esc(ob.imp.nombre||'')}" placeholder="Ej: La Negra, Impresora 1…"/></div>
         <div class="two-col">${f('ob-precio','Lo que te costó ($)',ob.imp.precio)}${f('ob-watts','Consumo imprimiendo (W)',ob.imp.watts)}</div>
-        <div class="settings-desc">Los valores son aproximados: cámbialos por los tuyos.</div>`;}
+        <div class="settings-desc">Los valores son aproximados: cámbialos por los tuyos. Si tienes más impresoras, las agregas después en Ajustes → Mis impresoras.</div>`;}
       if(n===3){titulo='Tus costos';html=`${num}
         ${f('ob-fil','Filamento PLA: lo que pagas por kilo ($)',ob.fil)}
         ${f('ob-kwh','Luz: costo por kWh ($)',ob.kwh)}<div class="settings-desc" style="margin-top:-6px">En Venezuela la luz suele ser muy barata; si imprimes con planta eléctrica, súbelo.</div>
@@ -3116,18 +3164,19 @@
       openModal(titulo,html+'<div style="height:6px"></div>',obNext,btn);
       const m=document.getElementById('g-modal');if(m)m.classList.add('ob-modal');
     }
-    window.obImp=m=>{const p=IMPRESORAS.find(x=>x[0]===m)||IMPRESORAS.at(-1);ob.imp={modelo:p[0],watts:p[1],precio:p[2]};
+    window.obImp=m=>{const p=IMPRESORAS.find(x=>x[0]===m)||IMPRESORAS.at(-1);ob.imp={modelo:p[0],watts:p[1],precio:p[2],nombre:String(document.getElementById('ob-impn')?.value||'').trim().slice(0,30)};
       const s=(id,v)=>{const e=document.getElementById(id);if(e)e.value=v;};s('ob-precio',p[2]);s('ob-watts',p[1]);};
     function obLeer(){
       const v=id=>document.getElementById(id)?.value,n=(id,d)=>{const x=pn(v(id));return isNaN(x)||x<0?d:x;};
       if(ob.paso===1){ob.nombre=String(v('ob-nombre')||'').trim().slice(0,40);ob.wa=String(v('ob-wa')||'').trim().slice(0,20);ob.color=okColor(v('ob-color'));}
-      if(ob.paso===2){ob.imp={...ob.imp,precio:n('ob-precio',ob.imp.precio),watts:n('ob-watts',ob.imp.watts)};}
+      if(ob.paso===2){ob.imp={...ob.imp,nombre:String(v('ob-impn')||'').trim().slice(0,30),precio:n('ob-precio',ob.imp.precio),watts:n('ob-watts',ob.imp.watts)};}
       if(ob.paso===3){ob.fil=n('ob-fil',ob.fil);ob.kwh=n('ob-kwh',ob.kwh);ob.mano=n('ob-mano',ob.mano);ob.emp=n('ob-emp',ob.emp);}
       if(ob.paso===4){ob.gan=Math.round(n('ob-gan',ob.gan));ob.err=Math.round(n('ob-err',ob.err));}
     }
     function obNext(){
       obLeer();
       if(ob.paso===1&&ob.nombre.length<2){showToast('Escribe el nombre de tu taller','err');return;}
+      if(ob.paso===1&&nombreAjeno(ob.nombre)){showToast('Ese nombre es de otro negocio: usa el de tu taller','err');return;}
       if(ob.paso===1&&ob.wa&&!waPhone(ob.wa)){showToast('Revisa el número de WhatsApp','err');return;}
       if(ob.paso===3&&!(ob.fil>0)){showToast('Escribe lo que pagas por el filamento','err');return;}
       if(ob.paso<4){ob.paso++;obPaso();return;}
@@ -3149,7 +3198,7 @@
       if(!isAdmin())return;
       const imp=taller.impresora||{};const p=IMPRESORAS.find(x=>x[0]===imp.modelo)||IMPRESORAS[0];
       ob={paso:1,nombre:taller.nombre==='Mi taller'?'':taller.nombre,wa:taller.whatsapp||'',color:okColor(taller.color),
-        imp:{modelo:p[0],watts:imp.watts??p[1],precio:imp.precio??p[2]},kwh:imp.kwh??0.05,
+        imp:{modelo:p[0],nombre:imp.nombre||'',watts:imp.watts??p[1],precio:imp.precio??p[2]},kwh:imp.kwh??0.05,
         fil:Number(cotizCfg.matPrices?.PLA??cotizCfg.costoMat)||20,mano:Number(cotizCfg.mano)||2,emp:Number(cotizCfg.empCosto)||0.3,
         gan:Number(cotizCfg.ganancia)||100,err:Number(cotizCfg.error)||10};
       obPaso();
@@ -3376,7 +3425,7 @@
       const need=allPieces().filter(i=>i.spoolId===sid).reduce((t,i)=>t+(i.gramos||0)*(i.cant||1)*(1+(i.errPct||0)/100),0);
       if(!sp||!(need>0)){el.innerHTML='';return;}
       // si se está editando un pedido ya confirmado, sus gramos ya están descontados de la bobina
-      const mine=((editingQuote?.spoolUse||[]).find(u=>u.id===sid)||{}).g||0;
+      const mine=((findQ(editingQuote?.id)?.spoolUse||[]).find(u=>u.id===sid)||{}).g||0;
       const have=(sp.restante||0)+mine;
       el.innerHTML=have<need?`<span class="neg"><i class="fa-solid fa-triangle-exclamation"></i> <strong>No alcanza:</strong> esta bobina tiene ${Math.round(have)} g y el pedido necesita ${Math.round(need)} g. Faltan ${Math.round(need-have)} g.</span>`
         :have-need<LOW_STOCK?`Alcanza, pero la bobina quedará con solo ${Math.round(have-need)} g.`:'';
@@ -3451,6 +3500,7 @@
         costMat:multi?(gTot>0?sum(i=>i.costMat*i.gramos*i.cant)/gTot:0):c.costMat,
         colchon:r2(sum(i=>i.colchon||0)),   // $ ya cobrados de más por fallas (material + máquina)
         spoolId:multi?'':c.spoolId,dims:multi?'':(c.dims||''),items:multi?P:[],
+        impresoraId:P.every(i=>(i.impresoraId||'')===(c.impresoraId||''))?(c.impresoraId||''):'',
         noPack:!!L.noPack,envio:!!L.envio,fechaEntrega:L.fecha||'',validDays:L.validez,validUntil:Date.now()+L.validez*864e5,
         draft:quoteDraft||{},updatedAt:serverTimestamp()
       };
@@ -3460,13 +3510,11 @@
       if(prev&&isWon(prev)){
         if(auto)return;
         if(!confirm(prev.num+' ya está confirmado. ¿Guardar los cambios?'+(prev.track?' El cliente verá el pedido actualizado en su enlace.':'')))return;
-        const oldTot=qTotRef(prev);
         // mismo precio y cantidad: se respeta el precio que se congeló al confirmar (no se recalcula con la tasa de hoy)
         if(data.cant===(prev.cant||1)&&r2(data.precioUSD)===r2(prev.precioUSD||0)&&prev.refUnit>0)data.refUnit=prev.refUnit;
         data.bcvRate=prev.bcvRate||data.bcvRate;
-        const newTot=data.refUnit*data.cant;
         // lo ya cobrado se mantiene en dinero; cambia solo el porcentaje
-        data.paidFrac=newTot>0?Math.min(1,Math.round((prev.paidFrac||0)*oldTot/newTot*10000)/10000):(prev.paidFrac||0);
+        data.paidFrac=cobradoCon(prev,{...prev,...data});
         // filamento: se devuelve lo descontado antes y se descuenta lo nuevo
         const use={};
         P.forEach(i=>{if(i.spoolId&&spools.some(s=>s.id===i.spoolId))use[i.spoolId]=r2((use[i.spoolId]||0)+(i.gramos||0)*(i.cant||1)*(1+(i.errPct||0)/100));});
@@ -3523,15 +3571,22 @@
       setDirty(false);
       goTab('cotizador');
     };
-    async function qUpdate(id,patch,okMsg){
+    // bobinas: {id: gramos que se suman o restan}. Se guardan junto con el pedido: o pasa todo o no pasa nada
+    async function qUpdate(id,patch,okMsg,bobinas){
       if(!canWrite()){showToast(roMsg(),'err');return false;}
-      try{await updateDoc(qDoc(id),{...patch,updatedAt:serverTimestamp()});if(okMsg)showToast(okMsg);return true;}
+      try{
+        const b=writeBatch(db);
+        b.update(qDoc(id),{...patch,updatedAt:serverTimestamp()});
+        Object.entries(bobinas||{}).forEach(([sid,g])=>{if(g&&spools.some(s=>s.id===sid))b.update(sDoc(sid),{restante:increment(g)});});
+        await b.commit();if(okMsg)showToast(okMsg);return true;}
       catch(_){showToast('No se pudo actualizar el pedido','err');return false;}
     }
+    const cambiando=new Set(); // pedidos cuyo cambio de etapa se está guardando
     window.setQuoteStatus=async(id,st,extra)=>{
       const q=findQ(id);if(!q)return;
       if(!canWrite()){showToast(roMsg(),'err');return;}
-      const patch={status:st,...(extra||{})};
+      if(cambiando.has(id))return; // segundo toque mientras se guarda el primero
+      const patch={status:st,...(extra||{})},bobinas={};
       if(st==='rechazada'){
         const m=prompt('¿Por qué se perdió '+q.num+'?\n1 · Precio alto\n2 · No respondió\n3 · Tiempo de entrega\n4 · Compró en otro lado\n5 · Otro\n\nEscribe el número o el motivo:','2');
         if(m===null)return;
@@ -3550,13 +3605,13 @@
         if(cortas.length&&!confirm('No alcanza el filamento para '+q.num+':\n'+cortas.join('\n')+'\n\n¿Confirmar el pedido de todas formas?'))return;
         patch.spoolUse=Object.entries(use).map(([sid,grams])=>({id:sid,g:grams}));
         patch.spoolUsed=0;
-        patch.spoolUse.forEach(u=>updateDoc(sDoc(u.id),{restante:increment(-u.g)}).catch(()=>{}));
+        patch.spoolUse.forEach(u=>{bobinas[u.id]=-u.g;});
         if(!q.track)patch.track=newToken();
       }
       if(st==='rechazada'){
         // devuelve el filamento a las bobinas
-        (q.spoolUse||[]).forEach(u=>updateDoc(sDoc(u.id),{restante:increment(u.g)}).catch(()=>{}));
-        if(q.spoolUsed&&q.spoolId)updateDoc(sDoc(q.spoolId),{restante:increment(q.spoolUsed)}).catch(()=>{});
+        (q.spoolUse||[]).forEach(u=>{bobinas[u.id]=(bobinas[u.id]||0)+u.g;});
+        if(q.spoolUsed&&q.spoolId)bobinas[q.spoolId]=(bobinas[q.spoolId]||0)+q.spoolUsed;
         patch.spoolUsed=0;patch.spoolUse=[];
       }
       if(st==='enviada'&&!q.sentAt)patch.sentAt=Date.now();
@@ -3570,7 +3625,11 @@
       const STG={imprimiendo:'imprimiendo',empacando:'empacando',lista:'listo'};
       const stageMsg=!autoSend&&STG[st]&&isWon(q)&&WON.indexOf(st)>WON.indexOf(q.status)&&waPhone(q.telefono);
       if(stageMsg&&!auto&&autoMsgOn())window.open(waLink(after,STG[st]),'_blank','noopener');
-      if(!await qUpdate(id,patch,q.num+': '+Q_STATUS[st]))return;
+      // Sin internet el guardado no termina hasta que vuelve la señal, pero el pedido ya cambió en el teléfono: basta un momento
+      cambiando.add(id);setTimeout(()=>cambiando.delete(id),3000);
+      const listo=await qUpdate(id,patch,q.num+': '+Q_STATUS[st],bobinas);
+      cambiando.delete(id);
+      if(!listo)return;
       if(stageMsg&&auto)autoWA(after,STG[st]);
       if(after.track){
         const ok=await pushTrack(after);
@@ -4091,6 +4150,7 @@
       const grupos=[['cobro','dollar-sign','Cobro',/^(payQuote|payFull|sendPago)/],['cliente','comment','Mensajes al cliente',/^(waQuote|sendTrack|pdfQuote|refDialog|applyPrize|toggleNoAuto)/],['entrega','truck','Entrega',/^(setFecha|guideDialog|deliverQuote)/],['pedido','pen','Editar y cambiar etapa',/./]].map(g=>[...g,[]]);
       acts.filter(a=>!nx||!a.includes(`onclick="${nx[0]}"`)).forEach(a=>{const fn=a.match(/onclick="([^"]*)/)[1];grupos.find(g=>g[3].test(fn))[4].push(a);});
       if(w&&st!=='entregada'&&st!=='rechazada')grupos[2][4].push(`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`);
+      if(w&&isWon(q)&&st!=='entregada')grupos[3][4].push(impPedidoHTML(q));
       const nf=nFotos(q),tel=waPhone(q.telefono);
       return `
         <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span>${tel?`<button type="button" class="hoja-x wa" onclick="window.open('https://wa.me/${tel}','_blank','noopener')" aria-label="Escribirle por WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>`:''}<button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
@@ -4267,6 +4327,7 @@
           <div class="kpi"><span>Atrasados</span><strong class="${tarde?'neg':''}">${tarde}</strong></div>
           <div class="kpi"><span>Listos por entregar</span><strong>${listas.length}</strong></div>
         </div>
+        ${impProdHTML()}
         ${cola.length+listas.length===0?'<div class="empty"><i class="fa-solid fa-industry" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en producción.<br>Aparecen aquí cuando apruebas una cotización.</div>':''}
         ${cola.length?'<div class="section-label">Por producir · primero lo que vence antes</div>'+cola.map(orderCard).join(''):''}
         ${listas.length?'<div class="section-label" style="margin-top:14px">Listos: falta entregar o enviar</div>'+listas.map(orderCard).join(''):''}`;
@@ -5400,3 +5461,133 @@ ${JSON.stringify(asstPending())}`;
       [1,2,3].slice(0,nFotos(q)).forEach(k=>deleteDoc(doc(db,'fotos',q.track+(k===1?'':'-'+k))).catch(()=>{}));
       closeModal();showToast('Eliminado');
     };
+
+    // ═════════ MIS IMPRESORAS: modelo, nombre propio y costo por hora de cada máquina del taller ═════════
+    // Se guardan en settings/impresoras. Quien ya eligió la suya en el asistente la ve aquí sin volver a escribirla.
+    function misImpresoras(){
+      if(impresoras)return impresoras;
+      const i=taller.impresora;
+      return i?.modelo?[{id:'imp1',nombre:i.nombre||i.modelo,modelo:i.modelo,watts:i.watts,precio:i.precio,hora:horaMaq(Number(i.precio)||0,Number(i.watts)||0,Number(i.kwh)||0.05)}]:[];
+    }
+    const impDe=id=>id?misImpresoras().find(p=>p.id===id):null;
+    function subscribeImpresoras(){
+      if(unsubImp)unsubImp();
+      impresoras=null;
+      unsubImp=onSnapshot(doc(db,'users',ws,'settings','impresoras'),s=>{
+        impresoras=s.exists()?(s.data().lista||[]).filter(p=>p&&/^[a-z0-9]{3,20}$/.test(p.id||'')):null;
+        if(activeTab==='cotizador')fillImpSelect();
+        else if(activeTab==='orders')render();
+        else if(activeTab==='settings'&&document.getElementById('imp-lista'))document.getElementById('imp-lista').innerHTML=impListaHTML();
+      },()=>{});
+    }
+    async function guardarImpresoras(lista,msj){
+      impresoras=lista;
+      const el=document.getElementById('imp-lista');if(el)el.innerHTML=impListaHTML();
+      try{await setDoc(doc(db,'users',ws,'settings','impresoras'),{lista});showToast(msj);}
+      catch(_){showToast('No se pudo guardar. Revisa tu conexión o tus permisos.','err');}
+    }
+    function impListaHTML(){
+      const l=misImpresoras();
+      return l.length?`<div class="hoy-list">${l.map(p=>`<div class="hoy-it"><span class="hoy-av"><i class="fa-solid fa-print"></i></span><span class="hoy-tx"><b>${esc(p.nombre)}</b><small>${p.modelo&&p.modelo!==p.nombre?esc(p.modelo)+' · ':''}$${(Number(p.hora)||0).toFixed(3).replace('.',',')} por hora</small></span>${isAdmin()?`<button type="button" class="icon-btn" onclick="editImpresora('${esc(p.id)}')" aria-label="Editar ${esc(p.nombre)}"><i class="fa-solid fa-pen"></i></button>`:''}</div>`).join('')}</div>`
+        :'<div class="empty empty--sm">Todavía no has agregado ninguna.</div>';
+    }
+    function impSettingsHTML(){
+      return `<div class="settings-section">
+        <div class="settings-label"><i class="fa-solid fa-print"></i> Mis impresoras</div>
+        <div class="settings-desc">Elige el modelo de cada una y ponle el nombre que quieras. Al cotizar eliges en cuál se imprime y se usa su costo por hora; en Pedidos → Taller → Cola de impresión ves qué tiene cada una.</div>
+        <div id="imp-lista">${impListaHTML()}</div>
+        ${isAdmin()?'<button class="btn-action" style="margin-top:12px" onclick="editImpresora()"><i class="fa-solid fa-plus"></i> Agregar impresora</button>':'<div class="settings-desc" style="margin:10px 0 0">Solo un administrador puede cambiarlas.</div>'}
+      </div>`;
+    }
+    window.editImpresora=id=>{
+      if(!canWrite()||!isAdmin()){showToast(roMsg(),'err');return;}
+      const p=impDe(id),lista=misImpresoras();
+      if(!p&&lista.length>=40){showToast('Llegaste al máximo de 40 impresoras','err');return;}
+      const conocida=p&&IMPRESORAS.some(x=>x[0]===p.modelo),base=IMPRESORAS[0],m=p?(conocida?p.modelo:'Otra'):base[0];
+      const f=(i,lbl,v)=>`<div class="form-group"><label for="${i}">${lbl}</label><input type="text" inputmode="decimal" id="${i}" value="${esc(nv(v))}" oninput="impHora(this.id)"/></div>`;
+      const precio=p?.precio??base[2],watts=p?.watts??base[1];
+      openModal(p?'Editar impresora':'Agregar impresora',`
+        <div class="form-group"><label for="im-modelo">Modelo</label><select id="im-modelo" onchange="impModelo(this.value)">${opcionesImp(m)}</select></div>
+        <div class="form-group" id="im-otro-box" style="${m==='Otra'?'':'display:none'}"><label for="im-otro">¿Cuál es?</label><input type="text" id="im-otro" maxlength="40" value="${esc(m==='Otra'?p?.modelo||'':'')}" placeholder="Marca y modelo"/></div>
+        <div class="form-group"><label for="im-nombre">Nombre</label><input type="text" id="im-nombre" maxlength="30" value="${esc(p?.nombre||'')}" placeholder="Ej: La Negra, Impresora 1…"/></div>
+        <div class="two-col">${f('im-precio','Lo que te costó ($)',precio)}${f('im-watts','Consumo imprimiendo (W)',watts)}</div>
+        ${f('im-hora','Costo por hora de máquina ($)',p?.hora??horaMaq(precio,watts,impKwh()))}
+        <div class="settings-desc" style="margin-top:-4px">Sale del precio repartido en ${VIDA_H.toLocaleString('es-VE')} horas, más la luz. Precio y consumo son aproximados: pon los tuyos, o escribe directo el costo por hora.</div>
+        ${p?`<button type="button" class="btn-ghost" style="width:100%;margin-bottom:10px" onclick="borrarImpresora('${esc(p.id)}')"><i class="fa-solid fa-trash-can"></i> Quitar esta impresora</button>`:''}`,()=>{
+        const v=i=>String(document.getElementById(i).value||'').trim(),n=i=>{const x=pn(v(i));return isNaN(x)||x<0?0:x;};
+        const modelo=v('im-modelo')==='Otra'?v('im-otro').slice(0,40):v('im-modelo');
+        if(!modelo){showToast('Escribe la marca y el modelo','err');return;}
+        let nombre=v('im-nombre').slice(0,30)||modelo.slice(0,30);
+        const otros=lista.filter(x=>x.id!==p?.id).map(x=>x.nombre.toLowerCase());
+        if(otros.includes(nombre.toLowerCase())){
+          if(v('im-nombre')){showToast('Ya tienes una impresora con ese nombre','err');return;}
+          let k=2;while(otros.includes((nombre+' '+k).toLowerCase()))k++;nombre+=' '+k;
+        }
+        const nueva={id:p?.id||newToken().slice(0,10),nombre,modelo,precio:n('im-precio'),watts:n('im-watts'),hora:n('im-hora')};
+        closeModal();
+        guardarImpresoras(p?lista.map(x=>x.id===p.id?nueva:x):[...lista,nueva],nombre+(p?' actualizada ✓':' agregada ✓'));
+      },p?'Guardar':'Agregar');
+    };
+    const impKwh=()=>Number(taller.impresora?.kwh)||0.05;
+    window.impModelo=m=>{
+      const p=IMPRESORAS.find(x=>x[0]===m)||IMPRESORAS.at(-1);
+      document.getElementById('im-otro-box').style.display=m==='Otra'?'':'none';
+      document.getElementById('im-precio').value=nv(p[2]);document.getElementById('im-watts').value=nv(p[1]);impHora();
+    };
+    window.impHora=de=>{
+      if(de==='im-hora')return; // lo escribió a mano
+      const n=i=>pn(document.getElementById(i).value)||0;
+      document.getElementById('im-hora').value=nv(horaMaq(n('im-precio'),n('im-watts'),impKwh()));
+    };
+    window.borrarImpresora=id=>{
+      const p=impDe(id);if(!p||!isAdmin()||!confirm('¿Quitar '+p.nombre+'? Los pedidos que ya se hicieron en ella no cambian.'))return;
+      closeModal();guardarImpresoras(misImpresoras().filter(x=>x.id!==id),p.nombre+' quitada');
+    };
+
+    // ── En el cotizador: elegir impresora pone su costo por hora ──
+    function fillImpSelect(){
+      const sel=document.getElementById('q-impresora');if(!sel)return;
+      const l=misImpresoras(),cur=sel.value||quoteDraft?.['q-impresora']||'';
+      document.getElementById('q-imp-box').style.display=l.length?'':'none';
+      sel.innerHTML='<option value="">Sin elegir (costo general)</option>'+l.map(p=>`<option value="${esc(p.id)}">${esc(p.nombre)}${p.modelo&&p.modelo!==p.nombre?' · '+esc(p.modelo):''}</option>`).join('');
+      if(l.some(p=>p.id===cur))sel.value=cur;
+      impInfo();
+    }
+    function impInfo(){
+      const el=document.getElementById('q-imp-info'),p=impDe(document.getElementById('q-impresora')?.value);
+      if(el)el.textContent=p?'Se cobra a $'+(Number(p.hora)||0).toFixed(3).replace('.',',')+' por hora de máquina.':'';
+    }
+    window.changeImpresora=()=>{
+      const p=impDe(document.getElementById('q-impresora')?.value),el=document.getElementById('q-amort');
+      if(el)el.value=nv(p?p.hora:cotizCfg.amort);
+      impInfo();calcQuote();
+    };
+
+    // ── En cada pedido: en qué impresora va ──
+    function impPedidoHTML(q){
+      const l=misImpresoras();if(!l.length)return '';
+      return `<label class="check-line ord-check">Impresora&nbsp;<select onchange="ponerImpresora('${q.id}',this.value)" aria-label="Impresora de ${esc(q.num||'este pedido')}"><option value="">Sin elegir</option>${l.map(p=>`<option value="${esc(p.id)}" ${p.id===q.impresoraId?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label>`;
+    }
+    window.ponerImpresora=(id,v)=>{const p=impDe(v);return qUpdate(id,{impresoraId:p?p.id:''},p?'Va en '+p.nombre+' ✓':'Sin impresora elegida');};
+
+    // ── En Producción: qué tiene cada impresora y cuándo debería terminar (según el tiempo cotizado) ──
+    function impEstado(p,ahora=Date.now()){
+      const minutos=q=>(q.minutos||0)*(q.cant||1);
+      const act=quotes.filter(q=>q.status==='imprimiendo'&&q.impresoraId===p.id),cola=quotes.filter(q=>q.status==='aprobada'&&q.impresoraId===p.id);
+      const ini=Math.min(...act.map(q=>Number(q.steps?.imprimiendo)||Infinity)),tot=act.reduce((s,q)=>s+minutos(q),0);
+      const fin=isFinite(ini)&&tot>0?ini+tot*6e4:0;
+      return {act,cola,fin,pct:fin?Math.max(0,Math.min(100,Math.round((ahora-ini)/(fin-ini)*100))):0};
+    }
+    function impProdHTML(){
+      const l=misImpresoras();if(!l.length)return '';
+      const hora=t=>{const d=new Date(t),h=d.toLocaleTimeString('es-VE',{hour:'numeric',minute:'2-digit'});return today(d)===today()?'hoy a las '+h:fmtFecha(today(d))+' a las '+h;};
+      const fila=p=>{
+        const e=impEstado(p),pas=e.fin&&e.fin<Date.now();
+        const txt=e.act.length?e.act.map(q=>esc(q.num)+' · '+esc(qLabel(q))).join('<br>'):'Libre';
+        const cuando=!e.act.length?'':e.fin?(pas?'Ya debería haber terminado':'Termina aprox. '+hora(e.fin)):'Sin tiempo cotizado';
+        return `<div class="hoy-it imp-it" ${e.act[0]?`role="button" onclick="openPedido('${e.act[0].id}')"`:''}><span class="hoy-av"><i class="fa-solid fa-print"></i></span><span class="hoy-tx"><b>${esc(p.nombre)}</b><small>${txt}${cuando?'<br>'+cuando:''}${e.cola.length?'<br>Después: '+e.cola.map(q=>esc(q.num)).join(', '):''}</small>${e.fin?`<span class="pay-bar" style="display:block;margin-top:6px"><span class="pay-bar-fill" style="display:block;width:${e.pct}%"></span></span>`:''}</span></div>`;
+      };
+      const sin=quotes.filter(q=>q.status==='imprimiendo'&&!impDe(q.impresoraId)).length;
+      return `<div class="section-label">Tus impresoras</div><div class="hoy-list" style="margin-bottom:8px">${l.map(fila).join('')}</div>
+        <div class="settings-desc" style="margin-bottom:16px">Es un estimado con el tiempo que cotizaste, no una conexión con la máquina.${sin?` Hay ${sin} pedido${sin>1?'s':''} imprimiendo sin impresora elegida: ábrelo${sin>1?'s':''} y elígela en "Editar y cambiar etapa".`:''}</div>`;
+    }

@@ -1364,3 +1364,6 @@ html[data-theme="dark"] .qbar button{background:var(--oro);color:var(--tinta);}
 .ver-marca{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 12px;margin-top:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;}
 .ver-marca b,.ver-marca small{display:block;}.ver-marca small{color:var(--text2);margin-top:2px;}
 .ver-pt{flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;display:grid;place-items:center;border:1px solid rgba(246,241,231,.5);}.ver-pt img{width:70%;height:70%;object-fit:contain;}
+/* Mis impresoras */
+.imp-it .hoy-tx small{display:block;-webkit-line-clamp:unset;white-space:normal;overflow:visible;max-height:none;}
+.ord-check select{flex:1;min-width:0;width:auto;padding:9px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-weight:600;}
