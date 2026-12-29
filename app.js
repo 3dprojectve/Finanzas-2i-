@@ -5838,7 +5838,7 @@ ${JSON.stringify(asstPending())}`;
     const monHTML=()=>ws===OWNER_WS&&isAdmin()?`<div id="imp-mon" style="margin-top:18px">${monDentro()}</div>`:'';
     function monDentro(){
       const t='<div class="settings-label"><i class="fa-solid fa-tower-broadcast"></i> Monitoreo en vivo (prueba)</div>';
-      if(!vivo)return t+'<div class="settings-desc">Muestra aquí el avance real de tus Anycubic y Bambu Lab, sin modo LAN. Necesita el programa "Monitor de impresoras" abierto en una PC.</div><button class="btn-ghost" style="width:100%" onclick="conectarVivo()"><i class="fa-solid fa-link"></i> Conectar monitoreo</button>';
+      if(!vivo)return t+'<div class="settings-desc">Muestra aquí el avance real de tus Anycubic, Bambu Lab y Elegoo Centauri, sin modo LAN. Necesita el programa "Monitor de impresoras" abierto en una PC.</div><button class="btn-ghost" style="width:100%" onclick="conectarVivo()"><i class="fa-solid fa-link"></i> Conectar monitoreo</button>';
       return t+`<div class="settings-desc">${!vivo.at?'Esperando al programa de la PC. Pega allí este código:':vivoFresco()?'Conectado: '+vivos().map(v=>esc(v.n||v.m)+' ('+VIVO_E[v.e].toLowerCase()+')').join(', ')+'.':'Sin señal de la PC. Revisa que el programa siga abierto.'}</div>
         <button class="btn-ghost" style="width:100%" onclick="copiarVivo()"><i class="fa-solid fa-copy"></i> Copiar código</button>
         <button class="btn-ghost" style="width:100%;margin-top:8px" onclick="desconectarVivo()"><i class="fa-solid fa-link-slash"></i> Desconectar</button>`;
@@ -5988,17 +5988,53 @@ ${JSON.stringify(asstPending())}`;
     function rdFuera(){rdV?.destruir();rdL?.remove();rdL=rdV=null;document.getElementById('rd-c')?.classList.remove('ya');}
     const rdColores=i=>{const l=impColores(i);return l.length?`<div class="rd-cs">${l.map(f=>`<div class="${f.on?'on':''}"><i style="--c:${f.c}"></i><b>${esc(f.t)}</b><small>${f.on?'En uso':f.r!==undefined?'Queda '+f.r+' %':''}</small></div>`).join('')}</div>`:`<p class="rd-nc">${i.v?'Esta impresora no está enviando los colores cargados.':'Elige la bobina en el pedido para ver aquí su color.'}</p>`;};
     window.abrirImp=id=>{if(impAbierta!==id)rdFuera();impTab=activeTab;impAbierta=id;dibujarImp();document.querySelector('#imp-hoja .hoja-x')?.focus();};
-    // ── Cámara en vivo (Anycubic): la PC consigue un permiso corto y este teléfono se conecta directo a la impresora ──
+    // ── Cámara en vivo. Anycubic: la PC consigue un permiso corto y este teléfono se conecta directo a la impresora.
+    // Elegoo: su video solo existe en el wifi del taller. La PC manda fotos mientras abre un túnel directo de video; si la red no lo deja, siguen las fotos ──
     const CAM_SDK=['https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.10/AgoraRTC_N-production.js','sha384-Fryxcc/iPzIxW4hBocNoKhgrAirY/sADbjunHrckZ2n33q76zjpXZz6tv0qy9Jsc'];
     let cam=null;
-    const conCamara=i=>!!i.v&&isAdmin()&&/anycubic|kobra/i.test(i.v.m)&&!['apagada','nube'].includes(i.v.e);
+    const conCamara=i=>!!i.v&&isAdmin()&&/anycubic|kobra|elegoo/i.test(i.v.m)&&!['apagada','nube'].includes(i.v.e);
     const camSDK=()=>window.AgoraRTC?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');[s.src,s.integrity]=CAM_SDK;s.crossOrigin='anonymous';s.onload=ok;s.onerror=()=>{s.remove();no(new Error('sdk'));};document.head.appendChild(s);});
     const camFicha=async (id,que='camara')=>'camara'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(vivo.clave+que+id)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,30);
     const camDice=(t,error)=>{const e=document.querySelector('#imp-cam .cam-dice');if(!e)return;e.hidden=!t;e.innerHTML=t?(error?'<i class="fa-solid fa-video-slash"></i>':'<span class="cam-gira"></span>')+`<b>${esc(t)}</b>`+(error?'<button type="button" class="btn-ghost" onclick="verCamara()">Reintentar</button>':''):'';};
     async function camApaga(c){
       if(!c||c.fin)return;c.fin=true;clearTimeout(c.reloj);c.suelta?.();
-      if(c.ref)deleteDoc(c.ref).catch(()=>{});
+      if(c.ref)deleteDoc(c.ref).catch(()=>{});c.suelta2?.();(c.refs||[]).forEach(r=>deleteDoc(r).catch(()=>{}));try{c.pc?.close();}catch(_){}
       try{await c.cli?.leave();}catch(_){}
+    }
+    const CAM_STUN=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
+    // Video directo entre la PC y este teléfono, cifrado. Por la base de datos solo pasa el saludo, en fichas que se borran
+    async function camTunel(c,i,sigue,error){
+      if(!window.RTCPeerConnection)return;
+      const g=doc(db,'monitor',await camFicha(i.v.id,'video'));c.refs=[g];
+      await deleteDoc(g).catch(()=>{});if(!sigue())return;
+      await setDoc(g,{ws,datos:'[]',at:0});
+      c.suelta2=onSnapshot(g,async s=>{
+        let d;try{d=JSON.parse(s.data()?.datos||'[]');}catch(_){return;}
+        if(d.e!=='oferta'||c.pc||!sigue()||!/^[a-f0-9]{24}$/.test(d.n)||typeof d.s!=='string')return;
+        try{
+          const pc=c.pc=new RTCPeerConnection({iceServers:CAM_STUN});
+          pc.ontrack=e=>{
+            const v=document.createElement('video'),z=document.getElementById('cam-video');if(!z||!sigue())return;
+            v.muted=true;v.autoplay=true;v.playsInline=true;v.style.cssText='position:absolute;inset:0;opacity:0';v.srcObject=new MediaStream([e.track]);z.appendChild(v);
+            v.onplaying=()=>{
+              if(!sigue()||c.video)return;c.video=true;clearTimeout(c.reloj);v.style.cssText='';
+              z.innerHTML='';z.appendChild(v);v.play().catch(()=>{});z.insertAdjacentHTML('beforeend','<small class="cam-hora">Video en vivo</small>');camDice('');
+              [c.ref,...c.refs].forEach(r=>r&&deleteDoc(r).catch(()=>{}));
+            };
+            v.play().catch(()=>{});
+          };
+          const corto=()=>{if(c.video&&sigue())error('Se cortó el video. Toca Reintentar para seguir viendo.');};
+          pc.ondatachannel=e=>{e.channel.onclose=corto;};
+          pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState))corto();};
+          await pc.setRemoteDescription({type:'offer',sdp:d.s});
+          await pc.setLocalDescription(await pc.createAnswer());
+          await Promise.race([new Promise(r=>setTimeout(r,4e3)),new Promise(r=>{const m=()=>pc.iceGatheringState==='complete'&&r();pc.onicegatheringstatechange=m;m();})]);
+          if(!sigue())return;
+          const h=doc(db,'monitor',await camFicha(i.v.id+d.n,'resp'));c.refs.push(h);
+          await setDoc(h,{ws,datos:'[]',at:0});if(!sigue()){deleteDoc(h).catch(()=>{});return;}
+          await updateDoc(h,{datos:JSON.stringify({s:pc.localDescription.sdp}),at:Date.now()});
+        }catch(_){}
+      },()=>{});
     }
     window.cerrarCamara=()=>{const c=cam;cam=null;document.getElementById('imp-cam')?.remove();camApaga(c);};
     window.verCamara=async id=>{
@@ -6015,7 +6051,26 @@ ${JSON.stringify(asstPending())}`;
       try{
         c.ref=doc(db,'monitor',await camFicha(i.v.id));
         await deleteDoc(c.ref).catch(()=>{});if(!sigue())return;
+        if(/elegoo/i.test(i.v.m))await camTunel(c,i,sigue,error).catch(()=>{});
+        if(!sigue())return;
         await setDoc(c.ref,{ws,datos:'[]',at:0});
+        if(/elegoo/i.test(i.v.m)){
+          const quita=c.suelta=onSnapshot(c.ref,s=>{
+            if(!sigue())return quita?.();if(c.video)return;
+            let d;try{d=JSON.parse(s.data()?.datos||'[]');}catch(_){return;}
+            if(d.e==='buscando'){camDice('La PC respondió. Pidiendo la imagen a la impresora…');espera('La impresora no mandó imagen. Reintenta en un momento.',40);}
+            else if(d.e==='foto'&&/^[A-Za-z0-9+/=]{100,30000}$/.test(d.j||'')){
+              const v=document.getElementById('cam-video');if(!v)return;
+              if(v.firstElementChild?.tagName!=='IMG')v.insertAdjacentHTML('afterbegin',`<img alt="Cámara de ${esc(i.nombre)}"/><small class="cam-hora"></small>`);
+              v.firstElementChild.src='data:image/jpeg;base64,'+d.j;v.children[1].textContent='Foto de las '+new Date().toLocaleTimeString('es-VE');
+              camDice('');espera('Dejaron de llegar fotos. Puede ser el internet del taller o que se cerró el programa de la PC.',25);
+            }
+            else if(d.e==='fin')error('La cámara se apaga sola a los 3 minutos para no gastar internet.');
+            else if(d.e==='no')error('La impresora dice que no tiene cámara conectada.');
+            else if(d.e==='fallo')error('La impresora no dio la imagen. Cierra su cámara en otros programas y reintenta.');
+          },()=>error('No se pudo abrir la cámara. Revisa tu internet.'));
+          return;
+        }
         const [p]=await Promise.all([new Promise((ok,no)=>{c.suelta=onSnapshot(c.ref,s=>{let d;try{d=JSON.parse(s.data()?.datos||'[]');}catch(_){return;}if(d.e==='buscando'&&paso==='pc'){paso='nube';camDice('La PC respondió. Pidiendo el video a Anycubic…');espera('Anycubic tardó demasiado en dar el video. Reintenta en un momento.',45);}else if(d.e==='ok')ok(d);else if(d.e==='no')no(new Error('no'));else if(d.e==='fallo')no(new Error('fallo'));},no);}),camSDK()]);
         c.suelta();deleteDoc(c.ref).catch(()=>{});
         if(!sigue())return;

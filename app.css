@@ -1488,7 +1488,7 @@ html[data-theme="dark"] .ip-rel{background:rgba(255,255,255,.06);border-color:tr
 #imp-cam{position:fixed;inset:0;z-index:4000;background:#050706;color:#fff;display:flex;flex-direction:column;}
 #imp-cam .cam-h{display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px;}.cam-h span{flex:1;min-width:0;}.cam-h b{display:block;font-size:17px;}.cam-h small{color:#b9c4bd;font-size:13.5px;overflow-wrap:anywhere;}
 #imp-cam .hoja-x{background:rgba(255,255,255,.14);color:#fff;border-color:transparent;}
-.cam-v{position:relative;flex:1;min-height:0;}#cam-video{position:absolute;inset:0;}#cam-video video{width:100%;height:100%;object-fit:contain;}
+.cam-v{position:relative;flex:1;min-height:0;}#cam-video{position:absolute;inset:0;}#cam-video video,#cam-video img{width:100%;height:100%;object-fit:contain;}#cam-video .cam-hora{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 16px);text-align:center;color:#b9c4bd;font-size:13.5px;}.cam-dice{background:#0b100ecc;}
 .cam-dice{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:0 34px;text-align:center;}.cam-dice[hidden]{display:none;}.cam-dice b{font-size:16px;font-weight:600;line-height:1.45;max-width:340px;}.cam-dice i{font-size:30px;color:#b9c4bd;}
 #imp-cam .cam-dice .btn-ghost{color:#fff;border-color:rgba(255,255,255,.35);background:none;width:auto;padding:0 22px;}
 .cam-gira{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.22);border-top-color:#fff;animation:camgira .9s linear infinite;}@keyframes camgira{to{transform:rotate(360deg);}}
