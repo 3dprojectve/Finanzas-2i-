@@ -5580,7 +5580,7 @@ ${JSON.stringify(asstPending())}`;
     function fotoModelo(m){
       const k=String(m||'').toLowerCase().replace(/\+/g,'plus').replace(/[^a-z0-9]/g,'');
       const f=k&&['','bambulab','anycubic','creality'].map(x=>x+k).find(x=>IMP_FOTOS.has(x));
-      return f?f+'.webp?v=2':'';
+      return f?f+'.webp?v=3':'';
     }
     // Si una foto no carga (no se subió o no hay señal), queda el dibujo en vez de una imagen rota
     document.addEventListener('error',e=>{const c=e.target.tagName==='IMG'&&e.target.closest('.ip-esc');if(c)c.innerHTML=impDibujo({modelo:'',v:null});},true);
