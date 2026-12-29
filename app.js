@@ -1,5 +1,5 @@
     import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
-    import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,sendEmailVerification,updatePassword,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+    import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,sendEmailVerification,updatePassword,updateProfile,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
     import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocFromCache,getDocs,setDoc,updateDoc,where,increment,runTransaction,writeBatch}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
     const FB_CONFIG={
@@ -26,7 +26,7 @@
     const ROLES={admin:'Administrador',editor:'Editor',viewer:'Solo lectura'};
     const ROLE_DESC={admin:'Todo: registrar, borrar, cambiar tasas y gestionar usuarios',editor:'Registrar movimientos y cotizar; no borra ni cambia ajustes',viewer:'Solo ver y cotizar; no registra nada'};
     // Registro en curso (para no crear un espacio propio a quien se está uniendo), nombre de usuario propio y código de invitación
-    let signingUp=false,myUsername='',inviteCode;
+    let signingUp=false,myUsername='',miFicha='',inviteCode;
     const isAdmin=()=>role==='admin';
     let planInfo=null; // ficha del taller en /talleres (plan y vencimiento); 3dproject no tiene
     const planVencido=()=>!!(planInfo&&Number(planInfo.vence)>0&&Number(planInfo.vence)<Date.now());
@@ -528,7 +528,7 @@
     function setRole(r){role=r;document.body.dataset.role=r;}
     function stopSession(){
       [unsubTxs,unsubMember,unsubMembers].forEach(u=>{if(u)u();});
-      stopOrders();unsubTxs=unsubMember=unsubMembers=null;membersWs=null;ws=null;allTxs=[];members=[];rulesReady=false;setRole('admin');myUsername='';inviteCode=undefined;
+      stopOrders();unsubTxs=unsubMember=unsubMembers=null;membersWs=null;ws=null;allTxs=[];members=[];rulesReady=false;setRole('admin');myUsername=miFicha='';inviteCode=undefined;
     }
     let tabInicial=(()=>{try{const t=new URLSearchParams(location.search).get('tab');return ['orders','tasks','cotizador','settings'].includes(t)?t:'';}catch(_){return '';}})();
     function enterWorkspace(newWs,newRole){
@@ -566,7 +566,9 @@
         }
         const r=m.workspace===user.uid?'admin':(ROLES[m.role]?m.role:'viewer');
         try{localStorage.setItem(key,JSON.stringify({workspace:m.workspace,role:r}));}catch(_){}
+        const nom=String(m.name||''),otro=nom!==miFicha;miFicha=nom;
         enterWorkspace(m.workspace,r);
+        if(otro&&activeTab==='dashboard')render();
         loadMyUsername();
         if(activeTab==='settings'&&!document.getElementById('members-list')&&isAdmin())renderSettings();
       },()=>{
@@ -619,6 +621,19 @@
       const r=btn.closest('.member-actions')?.querySelector('select')?.value||'viewer';
       updateMember(id,{active:true,pending:false,role:ROLES[r]?r:'viewer'});
     };
+
+    // ── Nombre propio, para el saludo: vive en el perfil de cada cuenta (no toca las reglas de Firebase) ──
+    const miNombre=()=>String(currentUser?.displayName||miFicha||'').trim().slice(0,40);
+    window.editNombre=()=>openModal('¿Cómo te llamas?',`<div class="settings-desc">Así te saluda la app al entrar. Cada persona de tu equipo tiene el suyo.</div><div class="form-group"><label for="mi-nom">Tu nombre</label><input type="text" id="mi-nom" value="${esc(miNombre())}" placeholder="Ej: María" maxlength="40" autocomplete="given-name" autocapitalize="words"/></div>`,async()=>{
+      const n=document.getElementById('mi-nom').value.replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,40);
+      if(!n){showToast('Escribe tu nombre','err');return;}
+      try{await updateProfile(currentUser,{displayName:n});}catch(_){showToast('No se pudo guardar. Revisa tu internet.','err');return;}
+      closeModal();render();showToast('Listo, '+firstName(n)+' ✓');
+    },'Guardar');
+    function saludoHTML(){
+      const h=new Date().getHours(),s=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches',n=firstName(miNombre());
+      return `<div class="home-hello"><h1>${s}${n?`, <button type="button" onclick="editNombre()" aria-label="${esc(n)}, cambiar mi nombre">${esc(n)}</button>`:''}</h1><p>${esc(new Date().toLocaleDateString('es-VE',{weekday:'long',day:'numeric',month:'long'}))}${n?'':' <button type="button" class="hello-n" onclick="editNombre()">Dinos tu nombre</button>'}</p></div>`;
+    }
 
     // ── Nombre de usuario: /usernames/{usuario} → correo, para poder entrar sin escribir el correo ──
     const validUser=u=>/^[a-z0-9._-]{3,20}$/.test(u);
@@ -1445,37 +1460,70 @@
     // Meta de ventas del mes: lo confirmado en Pedidos contra lo que quieres vender
     const metaVentas=()=>Number(cotizCfg.metaVentas??(es3dp()?900:0))||0;
     const ventasMes=()=>{const n=new Date(),en=d=>d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();return r2(quotes.filter(q=>isWon(q)&&en(q.approvedAt?new Date(q.approvedAt):qDate(q))).reduce((s,q)=>s+qTotRef(q),0));};
-    // El logo del taller se imprime en 3D, capa por capa. Cada taller ve el suyo; si no ha subido uno, sus iniciales.
-    // Se descarga cuando la pantalla ya está lista, y se reutiliza el mismo lienzo cada vez que Inicio se redibuja.
-    let lzLienzo=null,lzCtl=null,lzCarga=false,lzLogo='';
-    const logoHTML=()=>'<div class="lz" id="lz" aria-hidden="true"></div>';
+    // ── El taller en miniatura: cada pedido está en su sitio y las impresoras muestran lo que hacen de verdad ──
+    // Al entrar se imprime primero el logo del taller (o sus iniciales) y luego aparece la miniatura. El lienzo se reutiliza en cada redibujo.
+    let mod3d=null,mtL=null,mtV=null,mtCarga=false,logoYa=false,lzCarga=false;
+    const carga3d=()=>mod3d||=import('./taller3d.js?v='+APP_VERSION).catch(e=>{mod3d=null;throw e;});
+    const sinMov=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
     const cargaImg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src;});
-    // Pone el logo actual; si no se le puede sacar una figura (p. ej. todo blanco), usa las iniciales
-    async function lzPoner(){
-      const src=window.LOGO_3DP;if(!lzCtl||src===lzLogo)return;lzLogo=src;
-      let va=false;
-      for(const s of [src,iniciales()]){try{const im=await cargaImg(s);if(src!==lzLogo||!lzCtl)return;if(lzCtl.poner(im)){va=true;break;}}catch(_){}}
-      if(!va)throw 0;
+    const tallerHTML=()=>`<div class="mt${mtCarga==='no'?' sin':''}" id="mt" role="group" aria-label="Tu taller ahora">${logoYa?'':'<div class="lz" id="lz" aria-hidden="true"></div>'}<div class="mt-e" id="mt-e"></div></div>`;
+    // Lo que se está imprimiendo, listo para dibujarlo en 3D
+    function imp3d(i,fino){
+      const r=(n,k)=>n===undefined?0:Math.round(n/k)*k,vis=['apagada','sinsenal'].includes(i.e);
+      return {id:i.id,e:i.e,cubo:esCubo(i.modelo),pct:i.e==='libre'?0:fino?i.pct||0:r(i.pct||0,5),tb:vis?0:r(i.v?.tb,10),tc:vis?0:r(i.v?.tc,5),colores:impColores(i).map(c=>({c:c.c,on:!!c.on}))};
     }
-    const lzFuera=()=>{lzCarga=navigator.onLine?'no':false;const c=document.getElementById('lz');if(c){c.innerHTML='';c.classList.add('sin');}};
-    function montaLogo(){
-      const caja=document.getElementById('lz');if(!caja)return;
-      if(lzCarga==='no'){caja.classList.add('sin');return;}
-      if(lzLienzo){caja.appendChild(lzLienzo);lzPoner().catch(lzFuera);return;}
-      if(lzCarga)return;lzCarga=true;
-      const va=async()=>{
-        try{
-          const m=await import('./pieza.js?v='+APP_VERSION),l=document.createElement('canvas'),c=document.getElementById('lz');
-          lzCarga=false;if(!c)return;
-          c.appendChild(l);
-          const ctl=m.montarLogo(l,{quieta:matchMedia('(prefers-reduced-motion:reduce)').matches,alListo(){l.classList.add('ya');}});
-          if(!ctl)throw 0;
-          lzLienzo=l;lzCtl=ctl;lzLogo='';
-          l.addEventListener('webglcontextlost',()=>{ctl.destruir();l.remove();if(lzLienzo===l)lzLienzo=lzCtl=null;});
-          await lzPoner();
-        }catch(_){lzFuera();}
+    const mtImps=()=>impTodas().map((i,k)=>[i,k]).sort((a,b)=>impTrabaja(b[0])-impTrabaja(a[0])||a[1]-b[1]).map(x=>x[0]).slice(0,3);
+    function mtEstado(){
+      const n=s=>quotes.filter(q=>q.status===s).length;
+      return {color:okColor(taller.color),nombre:String(taller.nombre||'Mi taller').slice(0,24),listos:Math.min(6,n('lista')),empaque:n('empacando')?1:0,cobrar:Math.min(4,orderAlerts().nCobrar),imps:mtImps().map(i=>imp3d(i))};
+    }
+    function mtEtiquetas(){
+      const e=document.getElementById('mt-e'),p=mtV?.puntos();if(!e||!p)return;
+      const n=s=>quotes.filter(q=>q.status===s).length,li=n('lista'),em=n('empacando'),co=orderAlerts().nCobrar,l=mtImps(),uno=l.length===1;
+      const et=(q,txt,fn,cl='')=>`<button type="button" class="mt-b ${cl}" style="left:${Math.max(13,Math.min(q[0],cl[0]==='i'?70:87)).toFixed(1)}%;top:${Math.max(6,q[1]).toFixed(1)}%" onclick="${fn}">${txt}</button>`;
+      // Cada impresora se toca directamente; la etiqueta dice lo que pasa con todas
+      const zona=(i,k)=>p.imps[k]?`<button type="button" class="mt-z" style="left:${p.imps[k].centro[0].toFixed(1)}%;top:${p.imps[k].centro[1].toFixed(1)}%" onclick="abrirImp('${esc(i.id)}')" aria-label="Ver ${esc(i.nombre)}"></button>`:'';
+      const imp=()=>{
+        if(!l.length)return '';
+        const t=l.filter(impTrabaja),mal=l.filter(i=>['apagada','sinsenal','detenida'].includes(i.e)),i=t[0]||mal[0]||l[0],total=impTodas().filter(impTrabaja).length;
+        const txt=total>1?total+' imprimiendo':t.length?esc((firstName(i.q?.cliente)||i.pieza||i.nombre).slice(0,16))+(i.pct!==undefined?` ${i.pct} %`:''):mal.length?(uno?'':esc(i.nombre.slice(0,14))+': ')+impEst(i).toLowerCase():uno?impEst(i):'Impresoras libres';
+        return et(p.letrero,(t.length?'<i class="mt-on"></i>':'')+txt,uno||total<2&&(t.length||mal.length)?`abrirImp('${esc(i.id)}')`:"setOrdersView('impresoras')",'i'+(t.length?' on':mal.length?' mal':''));
       };
-      window.requestIdleCallback?requestIdleCallback(va,{timeout:1500}):setTimeout(va,300);
+      e.innerHTML=l.map(zona).join('')+imp()+(li?et(p.repisa,li===1?'1 listo':li+' listos',"setOrdersView('estados')"):'')+(em?et(p.empaque,em+' en empaque',"setOrdersView('estados')",'ab'):'')+(co?et(p.mostrador,co+' por cobrar',"setOrdersFilter('cobrar');setOrdersView('pedidos')",'ab on'):'');
+    }
+    const mtFuera=()=>{mtCarga=navigator.onLine?'no':false;mtV?.destruir();mtL?.remove();mtL=mtV=null;document.getElementById('mt')?.classList.add('sin');};
+    const quitaLogo=()=>{const c=document.getElementById('lz');if(!c)return;c.classList.add('fuera');setTimeout(()=>c.remove(),500);};
+    function montaTaller(){
+      const caja=document.getElementById('mt');if(!caja)return;
+      if(!logoYa){montaLogo();return;}
+      if(mtCarga==='no'){caja.classList.add('sin');quitaLogo();return;}
+      if(mtL){caja.prepend(mtL);mtV.poner(mtEstado());if(mtV.listo())quitaLogo();mtEtiquetas();return;}
+      if(mtCarga)return;mtCarga=true;
+      carga3d().then(async m=>{
+        await document.fonts?.load?.('800 40px "Plus Jakarta Sans"').catch(()=>{});
+        mtCarga=false;const c=document.getElementById('mt');if(!c||mtL)return;
+        const l=document.createElement('canvas');l.className='mt-l';l.setAttribute('aria-hidden','true');c.prepend(l);
+        const v=m.montarTaller(l,{quieta:sinMov(),alListo(){l.classList.add('ya');quitaLogo();},alFallar(){if(mtV===v){v.destruir();l.remove();mtL=mtV=null;}}});
+        if(!v)throw 0;
+        mtL=l;mtV=v;v.alMedir=mtEtiquetas;v.poner(mtEstado());mtEtiquetas();
+      }).catch(()=>{mtFuera();quitaLogo();});
+    }
+    // El logo se imprime una vez por entrada; si algo falla o tarda, se pasa directo al taller
+    function montaLogo(){
+      const sigue=()=>{if(logoYa)return;logoYa=true;montaTaller();};
+      if(sinMov()){sigue();return;}
+      if(lzCarga){const c=document.getElementById('lz');if(c&&lzCarga.nodeType)c.appendChild(lzCarga);return;}
+      lzCarga=true;setTimeout(sigue,9000);
+      (async()=>{
+        const m=await import('./pieza.js?v='+APP_VERSION),l=document.createElement('canvas'),c=document.getElementById('lz');
+        if(!c||logoYa){sigue();return;}
+        c.appendChild(l);lzCarga=l;
+        const ctl=m.montarLogo(l,{dura:3.6,alListo(){l.classList.add('ya');},alTerminar(){sigue();setTimeout(()=>{ctl.destruir();l.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();},4000);}});
+        if(!ctl)throw 0;
+        // Si al logo no se le puede sacar una figura (p. ej. todo blanco), se usan las iniciales
+        for(const s of [window.LOGO_3DP,iniciales()]){try{if(ctl.poner(await cargaImg(s)))return;}catch(_){}}
+        throw 0;
+      })().catch(sigue);
     }
     window.abrirMov=t=>{openForm();document.querySelector(`#tx-modal .type-btn[data-v="${t}"]`)?.click();};
     function metaHTML(){
@@ -1538,13 +1586,11 @@
       const catRows=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
       const catMax=catRows.length?catRows[0][1]:0;
 
-      const a=orderAlerts(),hr=now.getHours();
-      const saludo=hr<12?'Buenos días':hr<19?'Buenas tardes':'Buenas noches';
-      const hoyTxt=now.toLocaleDateString('es-VE',{weekday:'long',day:'numeric',month:'short'}).replace('.','');
+      const a=orderAlerts();
       const perTxt={todo:'Todo el historial',mes:'Este mes',anterior:'Mes pasado',ano:'Este año'}[dashPeriod];
       const nTx=allTxs.length;
       document.getElementById('main-content').innerHTML=`
-        <div class="home-hello">${saludo} · <b>${esc(hoyTxt)}</b></div>
+        ${saludoHTML()}
         ${planBannerHTML()}
         ${vistaSeg()}
         <div class="hero">
@@ -1554,7 +1600,7 @@
               ${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===dashPeriod?'selected':''}>${v}</option>`).join('')}
             </select><i class="fa-solid fa-chevron-down"></i></label>
           </div>
-          ${logoHTML()}
+          ${tallerHTML()}
           <div class="hero-big">${utilidad<0?'−':''}$${fmt(Math.abs(utilidad))}</div>
           <div class="hero-bs">Bs. ${fmt(utilidad*bcvRate)} a tasa BCV, sin inversión ni pago a socios</div>
           ${metaHTML()}
@@ -1604,7 +1650,7 @@
             <div class="month-row month-row--hl"><span>Utilidad estimada</span><strong class="${mIn-mOpex>=0?'pos':'neg'}">$${fmt(mIn-mOpex)}</strong></div>
           </div>
         </details>`;
-      montaLogo();
+      montaTaller();
     }
 
     // ── "Para hoy" en Inicio: lo que toca hacer, cada uno con su botón ──
@@ -2588,6 +2634,7 @@
             <div><div class="user-email">${esc(currentUser?.email||'')}</div><div class="user-role">${ROLES[role]||''} · ${esc(BIZ.name)}</div>
               ${currentUser?.metadata?.lastSignInTime?`<div class="user-role">Último ingreso: ${new Date(currentUser.metadata.lastSignInTime).toLocaleString('es-VE',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:''}</div>
           </div>
+          <button type="button" class="btn-ghost" style="width:100%;margin-bottom:10px" onclick="editNombre()"><i class="fa-solid fa-hand"></i> ${miNombre()?'Te saludamos como '+esc(firstName(miNombre())):'Dinos tu nombre para saludarte'}</button>
           <details class="pw-box">
             <summary><i class="fa-solid fa-at"></i> Nombre de usuario</summary>
             <div class="settings-desc">Con un nombre de usuario puedes entrar sin escribir tu correo completo.</div>
@@ -5728,17 +5775,20 @@ ${JSON.stringify(asstPending())}`;
 
     // ═════════ MONITOREO EN VIVO: lo manda un programa en la PC del taller (solo lectura, sin modo LAN) ═════════
     // Por ahora es una prueba de 3dproject. Todo lo que llega se trata como texto ajeno: se valida y se escapa.
-    const VIVO_E={imprimiendo:'Imprimiendo',pausada:'En pausa',preparando:'Preparando',ocupada:'Ocupada',libre:'Libre',terminada:'Terminó',apagada:'Apagada o sin internet',detenida:'Se detuvo'};
+    const VIVO_E={imprimiendo:'Imprimiendo',pausada:'En pausa',preparando:'Preparando',ocupada:'Ocupada',libre:'Libre',terminada:'Terminó',apagada:'Apagada o sin internet',detenida:'Se detuvo',nube:'Sin datos de la marca'};
     const vivos=()=>vivo?.lista||[];
     const vivoFresco=()=>!!vivo&&Date.now()-vivo.at<8*6e4;
     // La última impresión que terminó: [segundo en que acabó, minutos que duró o 0 si no se sabe, archivo]
     const leerUltima=u=>Array.isArray(u)&&u[0]>17e8&&u[0]<4e9?{fin:Math.round(u[0])*1000,min:u[1]>0&&u[1]<60000?Math.round(u[1]):0,a:String(u[2]||'').slice(0,60)}:null;
+    const leerSeg=t=>t>17e8&&t<4e9?Math.round(t)*1000:0;
+    const leerEv=l=>(Array.isArray(l)?l:[]).filter(x=>Array.isArray(x)&&leerSeg(x[0])&&['ini','fin','det','pau','off','on'].includes(x[1])).slice(-8).map(x=>({t:leerSeg(x[0]),q:x[1],n:Math.max(-1,Math.min(99999,Math.round(Number(x[2])||0))),x:String(x[3]||'').slice(0,60)}));
+    const leerTemps=l=>(Array.isArray(l)?l:[]).filter(x=>Array.isArray(x)&&x.length===3&&x.every(n=>typeof n==='number'&&isFinite(n)&&n>=0)).slice(-40).map(x=>[x[0],Math.min(500,x[1]),Math.min(200,x[2])]);
     function leerVivo(clave,d){
       let l=[];try{l=JSON.parse(d.datos||'[]');}catch(_){}
       const n=(v,max)=>typeof v==='number'&&isFinite(v)?Math.max(0,Math.min(max,Math.round(v))):undefined;
       l=(Array.isArray(l)?l:[]).filter(v=>v&&/^[a-f0-9]{12}$/.test(v.id)&&VIVO_E[v.e]).slice(0,20)
         .map(v=>({id:v.id,n:String(v.n||'').slice(0,40),m:String(v.m||'').slice(0,40),e:v.e,a:String(v.a||'').slice(0,60),p:n(v.p,100),r:n(v.r,60000),tb:n(v.tb,500),tc:n(v.tc,200),tbo:n(v.tbo,500),tco:n(v.tco,200),tt:n(v.tt,200),c:n(v.c,99999),ct:n(v.ct,99999),v:n(v.v,4),
-          u:leerUltima(v.u),s:typeof v.s==='number'&&v.s<0&&v.s>-120?Math.round(v.s):undefined,x:/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(v.x)?v.x:'',
+          u:leerUltima(v.u),vt:n(v.vt,100),cs:leerSeg(v.cs),ev:leerEv(v.ev),h:leerTemps(v.h),o:Array.isArray(v.o)?{t:leerSeg(v.o[0]),p:v.o[1]>=0&&v.o[1]<=100?Math.round(v.o[1]):-1,a:String(v.o[2]||'').slice(0,60)}:null,s:typeof v.s==='number'&&v.s<0&&v.s>-120?Math.round(v.s):undefined,x:/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(v.x)?v.x:'',
           f:(Array.isArray(v.f)?v.f:[]).filter(f=>Array.isArray(f)&&/^[0-9A-F]{6}$/.test(f[0])).slice(0,16).map(f=>({c:'#'+f[0],t:String(f[1]||'').slice(0,12),r:n(f[2],100),on:f[3]===1}))}));
       return {clave,at:Number(d.at)||0,lista:l};
     }
@@ -5757,20 +5807,28 @@ ${JSON.stringify(asstPending())}`;
     function pintarVivo(){
       const a=document.getElementById('imp-prod');if(a)a.innerHTML=impProdDentro();
       const c=document.getElementById('imp-panel');if(c)c.innerHTML=impPanelDentro();
-      const h=document.getElementById('imp-ahora');if(h)h.innerHTML=impAhoraHTML();
+      const h=document.getElementById('imp-ahora');if(h){h.innerHTML=impAhoraHTML();montaTaller();}
       dibujarImp();
       const b=document.getElementById('imp-mon');if(b)b.innerHTML=monDentro();
     }
-    setInterval(()=>{if(vivo&&!document.hidden)pintarVivo();},6e4);
+    let pcAvisada=0;
+    setInterval(()=>{
+      if(!vivo)return;
+      // La PC dejó de mandar datos con algo imprimiendo: se avisa una sola vez
+      if(vivo.at&&!vivoFresco()&&pcAvisada!==vivo.at&&Date.now()-vivo.at<36e5&&vivos().some(v=>v.e==='imprimiendo')){pcAvisada=vivo.at;notify('Se perdió la señal del taller','La PC del monitor dejó de enviar datos: puede ser la luz, el internet o que se cerró el programa.','imp-pc');}
+      if(!document.hidden)pintarVivo();
+    },6e4);
     function subscribeVivo(){
       if(unsubVivo)unsubVivo();
       vivo=null;unsubVivo=null;
       if(ws!==OWNER_WS)return;
       unsubVivo=onSnapshot(query(collection(db,'monitor'),where('ws','==',ws)),s=>{
-        const antes=vivo,d=s.docs[0];vivo=d?leerVivo(d.id,d.data()):null;
+        const antes=vivo,d=s.docs.find(x=>!x.id.startsWith('camara'));vivo=d?leerVivo(d.id,d.data()):null;
         // Avisa cuando una impresora que estaba trabajando termina
         if(antes&&vivo)vivos().forEach(v=>{const x=antes.lista.find(o=>o.id===v.id);const p=misImpresoras().find(o=>vivoDe(o)===v),nom=p?p.nombre:v.n||v.m;if(!x||x.e===v.e)return;
           if(v.e==='terminada')notify(nom+' terminó de imprimir',v.a||'Ya puedes retirar la pieza.','imp-'+v.id);
+          else if(v.e==='apagada'&&v.o?.p>=0)notify(nom+' se desconectó mientras imprimía','Iba por el '+v.o.p+' %. Puede ser la luz o el internet.','imp-'+v.id);
+          else if(x.e==='apagada'&&x.o?.p>=0&&v.e!=='nube')notify(nom+' volvió a conectarse',evTexto(v.ev.filter(o=>o.q==='on').slice(-1)[0])[1]||'Revisa cómo quedó la pieza.','imp-'+v.id);
           else if(v.e==='detenida'||v.e==='pausada')notify(nom+(v.e==='pausada'?' está en pausa':' se detuvo'),v.x?'Código '+v.x+'. Revísala.':v.a||'Revísala.','imp-'+v.id);});
         pintarVivo();
       },()=>{});
@@ -5809,18 +5867,26 @@ ${JSON.stringify(asstPending())}`;
       const l=misImpresoras(),de=(p,v)=>{
         const s=p?impEstado(p):{act:[],cola:[],fin:0,pct:0},en=!!v&&vivoFresco(),q=s.act[0]||null;
         const e=en?v.e:v?'sinsenal':q?'imprimiendo':'libre',pct=en?(v.e==='terminada'?100:v.p):q&&s.fin&&!v?s.pct:undefined;
-        return {id:p?p.id:'v'+v.id,foto:p?.foto,nombre:p?p.nombre:v.n||v.m,modelo:p?p.modelo:v.m,v:en?v:null,e,q,cola:s.cola,pct,
+        return {id:p?p.id:'v'+v.id,foto:p?.foto,nombre:p?p.nombre:v.n||v.m,modelo:p?p.modelo:v.m,v:en?v:null,ult:v||null,e,q,cola:s.cola,pct,
           pieza:en?(v.a||(q&&v.e!=='libre'?qLabel(q):'')):q?qLabel(q):'',
           fin:en?(v.r&&v.e==='imprimiendo'?vivo.at+v.r*6e4:0):!v&&s.fin||0,falta:en?(v.r||0):!v&&s.fin?Math.max(0,Math.round((s.fin-Date.now())/6e4)):0};
       };
       return [...l.map(p=>de(p,vivoDe(p))),...vivos().filter(v=>!l.some(p=>vivoDe(p)===v)).map(v=>de(null,v))];
     }
-    const impEst=i=>i.e==='sinsenal'?'Sin señal':i.e==='apagada'?'Apagada':VIVO_E[i.e];
+    const impEst=i=>i.e==='sinsenal'?'Sin señal':i.e==='apagada'?'Desconectada':i.e==='nube'?'Sin datos':VIVO_E[i.e];
     const impTrabaja=i=>['imprimiendo','pausada','preparando','ocupada'].includes(i.e);
-    const impGrupo=i=>impTrabaja(i)?'trabajando':i.e==='apagada'||i.e==='sinsenal'?'apagadas':'libres';
+    const impGrupo=i=>impTrabaja(i)?'trabajando':['apagada','sinsenal','nube'].includes(i.e)?'apagadas':'libres';
+    const esCubo=m=>/x1|x2|p1|p2|h2|k1|k2|kobra s|centauri|core|q1|q2|plus4|adventurer|guider/i.test(m||'');
+    // Colores cargados: los que manda la impresora o, si no está conectada, el de la bobina elegida en el pedido
+    const COLORES=[['blanc','#f4f1ea'],['negr','#1d1f20'],['gris','#8b9094'],['plat','#b9bec2'],['roj','#cf2f2b'],['vino','#7c2338'],['naranj','#ee7a24'],['amarill','#f2c62f'],['dorad','#c79a3b'],['verde','#2f8f4e'],['turques','#25a7a5'],['celest','#6bb7e6'],['azul','#2458c4'],['morad','#6b3fa0'],['lila','#a98bd1'],['violet','#6b3fa0'],['rosa','#ee8fb0'],['fucsia','#d6267e'],['marr','#6d4527'],['beige','#dcc6a0'],['piel','#e6b997'],['crema','#f0e3c4']];
+    function impColores(i){
+      if(i.v?.f.length)return i.v.f;
+      const s=i.q?.spoolId&&spools.find(x=>x.id===i.q.spoolId),n=String(s?.name||'').toLowerCase(),c=COLORES.find(c=>n.includes(c[0]));
+      return c?[{c:c[1],t:s.name,on:1}]:[];
+    }
     // Dibujo de la máquina: la pieza crece con el avance
     function impDibujo(i){
-      const cubo=/x1|x2|p1|p2|h2|k1|k2|kobra s|centauri|core|q1|q2|plus4|adventurer|guider/i.test(i.modelo||''),p=i.pct===undefined?0:i.pct,alto=Math.round(34*p/100),y=78-alto,c=i.v?.f.find(f=>f.on)?.c||'var(--pieza)';
+      const cubo=esCubo(i.modelo),p=i.pct===undefined?0:i.pct,alto=Math.round(34*p/100),y=78-alto,c=i.v?.f.find(f=>f.on)?.c||'var(--pieza)';
       return `<svg class="ip-dib" viewBox="0 0 100 100" aria-hidden="true">
         ${cubo?'<rect x="10" y="8" width="80" height="84" rx="9" class="ip-c"/><rect x="18" y="20" width="64" height="62" rx="5" class="ip-h"/>':'<rect x="12" y="84" width="76" height="9" rx="4" class="ip-c"/><path d="M20 86V14h60v72" class="ip-l"/>'}
         <path d="M22 ${Math.max(24,y-13)}h56" class="ip-l ip-l2"/><path d="M45 ${Math.max(18,y-19)}h10v11l-5 6-5-6z" class="ip-b"/>
@@ -5832,7 +5898,7 @@ ${JSON.stringify(asstPending())}`;
       const v=i.v;
       return `<button type="button" class="ip ip--${i.e}${grande?' ip-gde':''}" onclick="abrirImp('${esc(i.id)}')">${impEscena(i)}
         <span class="ip-cu"><span class="ip-top"><b>${esc(i.nombre)}</b><em>${impEst(i)}</em></span>
-          <span class="ip-pz">${esc(i.pieza||(i.e==='sinsenal'?'Revisa el programa de la PC':i.e==='apagada'?'Sin conexión':i.e==='detenida'?'La impresión no terminó':i.e==='ocupada'||i.e==='preparando'?'Trabajando':i.e==='terminada'?'Retira la pieza':'Lista para imprimir'))}</span>
+          <span class="ip-pz">${esc(i.pieza||(i.e==='sinsenal'?'Revisa el programa de la PC':i.e==='apagada'?(i.v?.o?.t?'Sin conexión desde '+horaCorta(i.v.o.t):'Sin conexión')+(i.v?.o?.p>=0?', iba por '+i.v.o.p+' %':''):i.e==='nube'?'La marca no está enviando datos':i.e==='detenida'?'La impresión no terminó':i.e==='ocupada'||i.e==='preparando'?'Trabajando':i.e==='terminada'?'Retira la pieza':'Lista para imprimir'))}</span>
           ${impNum(i)}
           <small class="ip-sub">${[v?.c&&v.ct?`Capa ${v.c}/${v.ct}`:'',i.fin&&i.fin>Date.now()?'Termina '+horaFin(i.fin):'',!v&&i.q?'Estimado':'',v?.x?'Revísala: '+v.x:''].filter(Boolean).join(' · ')}</small>
           ${v&&(v.tb!==undefined||v.f.length)?`<span class="ip-pie">${impTemp('fa-temperature-half','Boquilla',v.tb,v.tbo)}${impTemp('fa-square','Cama',v.tc,v.tco)}<span class="ip-cs">${v.f.map(f=>`<i class="${f.on?'on':''}" style="background:${f.c}" title="${esc(f.t)}"></i>`).join('')}</span></span>`:''}
@@ -5840,7 +5906,7 @@ ${JSON.stringify(asstPending())}`;
     }
     // En Inicio: lo que se está imprimiendo ahora mismo
     function impAhoraHTML(){
-      const l=impTodas().filter(impTrabaja),f=impFinTodos(3);if(!l.length)return f;
+      const l=impTodas().filter(impTrabaja),f=impCortesHTML()+impFinTodos(3);if(!l.length)return f;
       return f+`<div class="home-sec"><h3>Imprimiendo ahora</h3><button type="button" onclick="setOrdersView('impresoras')">Ver todas</button></div><div class="ip-ahora">${l.slice(0,3).map(i=>`<button type="button" class="ip ip--${i.e}" onclick="setOrdersView('impresoras')">${impEscena(i)}<span class="ip-cu"><span class="ip-pz">${esc(i.pieza||i.nombre)}</span><small class="ip-sub">${esc(i.nombre)} · ${i.falta?'falta '+fmtMin(i.falta):impEst(i).toLowerCase()}${!i.v?' (estimado)':''}</small>${i.pct!==undefined?`<span class="ip-bar"><i style="width:${i.pct}%"></i></span>`:''}</span></button>`).join('')}</div>`;
     }
     function impPanelHTML(){return `<div id="imp-panel">${impPanelDentro()}</div>`;}
@@ -5854,25 +5920,140 @@ ${JSON.stringify(asstPending())}`;
         <div class="settings-desc" style="margin:12px 0">${vivo?.at?'Último dato: '+(Date.now()-vivo.at<9e4?'hace un momento':'hace '+fmtMin(Math.round((Date.now()-vivo.at)/6e4)))+'.':''}${est?' Donde dice "Estimado" se usa el tiempo que cotizaste, no la máquina.':''}</div>
         ${isAdmin()?`<button class="btn-ghost" style="width:100%" onclick="irAjuste('Mis impresoras')"><i class="fa-solid fa-gear"></i> Agregar o conectar impresoras</button>`:''}`;
     }
-    window.abrirImp=id=>{impAbierta=id;dibujarImp();document.querySelector('#imp-hoja .hoja-x')?.focus();};
-    window.cerrarImp=()=>{impAbierta=null;document.getElementById('imp-hoja')?.remove();};
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&impAbierta)cerrarImp();});
+    // ── Conexión, temperaturas e historial de cada máquina ──
+    const horaCorta=t=>{const d=new Date(t);return (today(d)===today()?'las ':fmtFecha(today(d)).replace(/\.$/,'')+' a las ')+d.toLocaleTimeString('es-VE',{hour:'numeric',minute:'2-digit'}).replace(/\s/g,'\u00a0');};
+    // Desde lejos, sin luz y sin internet se ven igual. Se deduce comparando con las demás y con cómo volvió
+    function impCon(i){
+      const v=i.v;
+      if(!v)return i.e==='sinsenal'
+        ?{c:'mal',ic:'plug-circle-xmark',t:'Sin señal desde '+(vivo?.at?horaCorta(vivo.at):'hace rato'),s:'La PC del monitor dejó de enviar datos: está apagada, sin luz, sin internet o se cerró el programa.'+(i.ult&&i.ult.e!=='libre'?' Lo último que se vio: '+VIVO_E[i.ult.e].toLowerCase()+(i.ult.p!==undefined?' '+i.ult.p+' %':'')+'.':'')}
+        :{c:'gris',ic:'link-slash',t:'Sin monitoreo en vivo',s:'El avance es un estimado con el tiempo que cotizaste.'};
+      if(v.e==='nube')return {c:'med',ic:'cloud',t:(/bambu/i.test(v.m)?'Bambu Lab':'Anycubic')+' no responde',s:'La nube de la marca no está entregando datos. La impresora puede estar trabajando normal.'};
+      if(v.e==='apagada'){
+        const o=v.o||{t:0,p:-1,a:''},otras=vivos().filter(x=>x!==v&&x.e!=='nube'),juntas=otras.length&&otras.every(x=>x.e==='apagada'&&x.o?.t&&o.t&&Math.abs(x.o.t-o.t)<6*6e4);
+        return {c:'mal',ic:'plug-circle-xmark',t:o.t?'Desconectada desde '+horaCorta(o.t):'Desconectada',
+          s:(o.p>=0?'Iba por el '+o.p+' %'+(o.a?' de '+o.a:'')+'. ':'')+(juntas?'Se desconectaron todas casi a la vez: lo más probable es que se fue la luz o el internet del taller.':otras.some(x=>x.e!=='apagada')?'Las demás siguen conectadas, así que es solo esta: está apagada o perdió el wifi.':'Puede estar apagada, sin luz o sin internet.')};
+      }
+      return {c:'bien',ic:'wifi',t:'Conectada',s:[Date.now()-vivo.at<9e4?'Datos de hace un momento':'Datos de hace '+fmtMin(Math.round((Date.now()-vivo.at)/6e4)),v.cs?'conectada desde '+horaCorta(v.cs):''].filter(Boolean).join(', ')};
+    }
+    const conHTML=i=>{const c=impCon(i);return `<div class="ip-con ip-con--${c.c}"><i class="fa-solid fa-${c.ic}"></i><span><b>${esc(c.t)}</b><small>${esc(c.s)}</small></span></div>`;};
+    function impCortesHTML(){
+      return impTodas().filter(i=>(i.v?.e==='apagada'&&i.v.o?.p>=0&&Date.now()-i.v.o.t<864e5)||(i.e==='sinsenal'&&i.ult?.e==='imprimiendo'&&Date.now()-vivo.at<864e5)).slice(0,3)
+        .map(i=>`<div class="ip-corte" role="button" tabindex="0" onclick="setOrdersView('impresoras');abrirImp('${esc(i.id)}')"><b>${esc(i.nombre)}</b>${conHTML(i)}</div>`).join('');
+    }
+    // Reloj de temperatura: arco con lo actual y una marca donde debe llegar
+    function impReloj(n,a,b,max){
+      if(a===undefined)return '';
+      const L=172.8,f=x=>Math.max(0,Math.min(1,x/max)),ang=(150+240*f(b||0))*Math.PI/180;
+      const e=b?(a<b-5?'Calentando':a>b+8?'Bajando':'En su punto'):a>50?'Enfriando':'Fría';
+      return `<div class="ip-rel ip-rel--${b?(a<b-5?'sube':'ok'):a>50?'baja':'fria'}"><svg viewBox="0 0 100 84" aria-hidden="true"><path d="M14.3 70.6A41.25 41.25 0 1 1 85.7 70.6" class="r0"/><path d="M14.3 70.6A41.25 41.25 0 1 1 85.7 70.6" class="r1" style="stroke-dasharray:${(L*f(a)).toFixed(1)} 400"/>${b?`<circle cx="${(50+41.25*Math.cos(ang)).toFixed(1)}" cy="${(50+41.25*Math.sin(ang)).toFixed(1)}" r="3.6" class="r2"/>`:''}</svg><b>${a}°</b><small>${n}</small><em>${e}${b?' · '+b+'°':''}</em></div>`;
+    }
+    function impGrafica(h){
+      if(h.length<3)return '';
+      const x0=h[0][0],x1=h[h.length-1][0],mx=Math.max(60,...h.map(p=>Math.max(p[1],p[2])))*1.08;if(x1<=x0)return '';
+      const l=k=>h.map(p=>((p[0]-x0)/(x1-x0)*300).toFixed(1)+','+(88-p[k]/mx*82).toFixed(1)).join(' '),hr=m=>new Date(m*6e4).toLocaleTimeString('es-VE',{hour:'numeric',minute:'2-digit'});
+      return `<div class="section-label">Temperatura de la última hora</div><div class="ip-gra"><svg viewBox="0 0 300 92" preserveAspectRatio="none" role="img" aria-label="Boquilla y cama en la última hora"><path d="M0 88H300M0 47H300M0 6H300" class="g0"/><polyline points="${l(1)}" class="g1"/><polyline points="${l(2)}" class="g2"/></svg><div class="ip-gra-p"><span>${hr(x0)}</span><span class="k1">Boquilla</span><span class="k2">Cama</span><span>${hr(x1)}</span></div></div>`;
+    }
+    // [icono, texto] de cada cosa que pasó
+    const evTexto=e=>{
+      const de=e?.x&&!['red','luz'].includes(e.x)?' '+e.x:'';
+      return !e?['','']:{ini:['play','Empezó'+(de||' una impresión')],fin:['check','Terminó'+(de||' de imprimir')+(e.n>0?', tardó '+fmtMin(e.n):'')],det:['circle-stop','Se detuvo'+de+(e.n>0?' en '+e.n+' %':'')],pau:['pause','En pausa'+(e.n>0?' en '+e.n+' %':'')],
+        off:['plug-circle-xmark','Se desconectó'+(e.n>=0?' mientras imprimía, en '+e.n+' %':'')],
+        on:['plug-circle-check','Volvió'+(e.n>0?' después de '+fmtMin(e.n):'')+(e.x==='red'?'. Solo falló el internet: siguió imprimiendo':e.x==='luz'?'. Perdió la impresión: probablemente se apagó':'')]}[e.q];
+    };
+    const impHistoria=v=>v?.ev?.length?`<div class="section-label">Lo que ha pasado</div><div class="ip-his">${[...v.ev].sort((a,b)=>b.t-a.t).map(e=>{const [ic,t]=evTexto(e);return `<div class="ip-his--${e.q}"><i class="fa-solid fa-${ic}"></i><span>${esc(t)}</span><small>${esc(horaCorta(e.t).replace(/^las /,''))}</small></div>`;}).join('')}</div>`:'';
+    // ── Render digital: la impresora por dentro, con su calor y sus colores ──
+    let rdL=null,rdV=null,rdCarga=false,impTab='';
+    function rdEtiquetas(i){
+      const e=document.getElementById('rd-e'),p=rdV?.puntos(),v=i.v;if(!e||!p)return;
+      const et=(q,izq,n,a)=>a===undefined?'':`<i class="rd-l" style="top:${q[1].toFixed(1)}%;${izq?`left:60px;right:${(100-q[0]).toFixed(1)}%`:`left:${q[0].toFixed(1)}%;right:60px`}"></i><span class="rd-t ${izq?'iz':'de'}" style="top:${q[1].toFixed(1)}%"><b>${a}°</b><small>${n}</small></span>`;
+      e.innerHTML=v&&!['apagada','nube'].includes(v.e)?et(p.boquilla,true,'Boquilla',v.tb)+et(p.cama,false,'Cama',v.tc):'';
+    }
+    function montaRender(i){
+      const c=document.getElementById('rd-c');if(!c||rdCarga==='no')return;
+      const e={color:okColor(taller.color),...imp3d(i,true)};
+      if(rdL){c.prepend(rdL);c.classList.add('ya');rdV.poner(e);rdEtiquetas(i);return;}
+      if(rdCarga)return;rdCarga=true;
+      carga3d().then(m=>{
+        rdCarga=false;const c=document.getElementById('rd-c'),i=impTodas().find(x=>x.id===impAbierta);if(!c||!i||rdL)return;
+        const l=document.createElement('canvas');l.className='rd-cv';l.setAttribute('aria-hidden','true');c.prepend(l);
+        const v=m.montarImpresora(l,{quieta:sinMov(),alListo(){document.getElementById('rd-c')?.classList.add('ya');},alFallar(){if(rdV===v)rdFuera();}});
+        if(!v){l.remove();rdCarga='no';return;}
+        rdL=l;rdV=v;v.alMedir=()=>{const x=impTodas().find(x=>x.id===impAbierta);if(x)rdEtiquetas(x);};
+        v.poner({color:okColor(taller.color),...imp3d(i,true)});rdEtiquetas(i);
+      }).catch(()=>{rdCarga=false;});
+    }
+    function rdFuera(){rdV?.destruir();rdL?.remove();rdL=rdV=null;document.getElementById('rd-c')?.classList.remove('ya');}
+    const rdColores=i=>{const l=impColores(i);return l.length?`<div class="rd-cs">${l.map(f=>`<div class="${f.on?'on':''}"><i style="--c:${f.c}"></i><b>${esc(f.t)}</b><small>${f.on?'En uso':f.r!==undefined?'Queda '+f.r+' %':''}</small></div>`).join('')}</div>`:`<p class="rd-nc">${i.v?'Esta impresora no está enviando los colores cargados.':'Elige la bobina en el pedido para ver aquí su color.'}</p>`;};
+    window.abrirImp=id=>{if(impAbierta!==id)rdFuera();impTab=activeTab;impAbierta=id;dibujarImp();document.querySelector('#imp-hoja .hoja-x')?.focus();};
+    // ── Cámara en vivo (Anycubic): la PC consigue un permiso corto y este teléfono se conecta directo a la impresora ──
+    const CAM_SDK=['https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.24.10/AgoraRTC_N-production.js','sha384-Fryxcc/iPzIxW4hBocNoKhgrAirY/sADbjunHrckZ2n33q76zjpXZz6tv0qy9Jsc'];
+    let cam=null;
+    const conCamara=i=>!!i.v&&isAdmin()&&/anycubic|kobra/i.test(i.v.m)&&!['apagada','nube'].includes(i.v.e);
+    const camSDK=()=>window.AgoraRTC?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');[s.src,s.integrity]=CAM_SDK;s.crossOrigin='anonymous';s.onload=ok;s.onerror=()=>{s.remove();no(new Error('sdk'));};document.head.appendChild(s);});
+    const camFicha=async id=>'camara'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(vivo.clave+'camara'+id)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,30);
+    const camDice=(t,error)=>{const e=document.querySelector('#imp-cam .cam-dice');if(!e)return;e.hidden=!t;e.innerHTML=t?(error?'<i class="fa-solid fa-video-slash"></i>':'<span class="cam-gira"></span>')+`<b>${esc(t)}</b>`+(error?'<button type="button" class="btn-ghost" onclick="verCamara()">Reintentar</button>':''):'';};
+    async function camApaga(c){
+      if(!c||c.fin)return;c.fin=true;clearTimeout(c.reloj);c.suelta?.();
+      if(c.ref)deleteDoc(c.ref).catch(()=>{});
+      try{await c.cli?.leave();}catch(_){}
+    }
+    window.cerrarCamara=()=>{const c=cam;cam=null;document.getElementById('imp-cam')?.remove();camApaga(c);};
+    window.verCamara=async id=>{
+      id=id||cam?.id;const i=impTodas().find(x=>x.id===id);
+      if(!i||!vivo||!conCamara(i)){cerrarCamara();showToast('La impresora no está conectada en este momento','err');return;}
+      cerrarCamara();
+      const c=cam={id,fin:false},sigue=()=>cam===c&&!c.fin,error=t=>{if(sigue()){camDice(t,true);camApaga(c);}};
+      const h=document.createElement('div');h.id='imp-cam';h.setAttribute('role','dialog');h.setAttribute('aria-modal','true');h.setAttribute('aria-label','Cámara de '+i.nombre);
+      h.innerHTML=`<div class="cam-h"><span><b>${esc(i.nombre)}</b><small>${esc(i.pieza||impEst(i).replace(/<[^>]+>/g,''))}</small></span><button type="button" class="hoja-x" onclick="cerrarCamara()" aria-label="Cerrar cámara"><i class="fa-solid fa-xmark"></i></button></div><div class="cam-v"><div id="cam-video"></div><div class="cam-dice" role="status"></div></div>`;
+      document.body.appendChild(h);camDice('Encendiendo la cámara…');
+      // Aparte de pedir permiso, si nadie contesta es que la PC tiene el programa cerrado o la versión anterior
+      c.reloj=setTimeout(()=>error('La PC del monitor no respondió. Revisa que tenga abierto el programa actualizado.'),35e3);
+      try{
+        c.ref=doc(db,'monitor',await camFicha(i.v.id));
+        await deleteDoc(c.ref).catch(()=>{});if(!sigue())return;
+        await setDoc(c.ref,{ws,datos:'[]',at:0});
+        const [p]=await Promise.all([new Promise((ok,no)=>{c.suelta=onSnapshot(c.ref,s=>{let d;try{d=JSON.parse(s.data()?.datos||'[]');}catch(_){return;}if(d.e==='ok')ok(d);else if(d.e==='no')no(new Error('no'));else if(d.e==='fallo')no(new Error('fallo'));},no);}),camSDK()]);
+        c.suelta();deleteDoc(c.ref).catch(()=>{});
+        if(!sigue())return;
+        camDice('Conectando con la impresora…');
+        AgoraRTC.setLogLevel(4);
+        const cli=c.cli=AgoraRTC.createClient({mode:'live',codec:'h264',role:'audience'});
+        if(p.clave)cli.setEncryptionConfig(p.modo||'aes-128-gcm2',p.clave,Uint8Array.from(atob(p.sal),x=>x.charCodeAt(0)));
+        cli.on('user-published',async(u,m)=>{
+          if(m!=='video')return;
+          try{await cli.subscribe(u,m);if(!sigue())return;clearTimeout(c.reloj);u.videoTrack.play('cam-video',{fit:'contain'});camDice('');}catch(_){error('No se pudo abrir el video.');}
+        });
+        cli.on('user-unpublished',(u,m)=>{if(m==='video'&&sigue())error('La impresora dejó de enviar video.');});
+        await cli.join(p.app,p.canal,p.pase,p.uid);
+      }catch(e){error(e?.message==='no'?'Esta impresora no entrega video por la nube de Anycubic.':e?.message==='sdk'?'No se pudo cargar el video. Revisa tu internet.':e?.code==='permission-denied'?'Tu cuenta no puede abrir la cámara.':'Anycubic no abrió la cámara. Cierra su app si la tienes abierta y reintenta.');}
+    };
+    // Al salir de la app se corta, para no gastar tus datos
+    document.addEventListener('visibilitychange',()=>{if(document.hidden&&cam)cerrarCamara();});
+    window.cerrarImp=()=>{impAbierta=null;rdFuera();document.getElementById('imp-hoja')?.remove();};
+    document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(cam)cerrarCamara();else if(impAbierta)cerrarImp();});
     function dibujarImp(){
       if(!impAbierta)return;
       const i=impTodas().find(x=>x.id===impAbierta);let h=document.getElementById('imp-hoja');
-      if(!i||activeTab!=='orders'){cerrarImp();return;}
+      if(!i||activeTab!==impTab){cerrarImp();return;}
       if(!h){h=document.createElement('div');h.id='imp-hoja';h.className='hoja-fondo';h.addEventListener('click',e=>{if(e.target===h)cerrarImp();});document.body.appendChild(h);}
-      const v=i.v,y=h.firstElementChild?.scrollTop||0,d=(n,t)=>t?`<div><small>${n}</small><b>${t}</b></div>`:'',g=(a,b)=>a===undefined?'':a+' °C'+(b?` <span class="ip-obj">/ ${b}</span>`:'');
-      const datos=[d('Boquilla',g(v?.tb,v?.tbo)),d('Cama',g(v?.tc,v?.tco)),d('Cámara',g(v?.tt)),d('Capa',v?.c&&v.ct?v.c+' de '+v.ct:''),d('Velocidad',v?.v?VEL[v.v]:''),d('Señal wifi',v?.s?(v.s>-60?'Buena':v.s>-75?'Regular':'Débil'):'')].join('');
+      const v=i.v,y=h.firstElementChild?.scrollTop||0,d=(n,t)=>t?`<div><small>${n}</small><b>${t}</b></div>`:'',rel=v?impReloj('Boquilla',v.tb,v.tbo,300)+impReloj('Cama',v.tc,v.tco,120)+impReloj('Cámara',v.tt,0,70):'';
+      const datos=[d('Capa',v?.c&&v.ct?v.c+' de '+v.ct:''),d('Velocidad',v?.v?VEL[v.v]:''),d('Ventilador',v?.vt?v.vt+' %':''),d('Señal wifi',v?.s?(v.s>-60?'Buena':v.s>-75?'Regular':'Débil'):'')].join('');
       h.innerHTML=`<div class="hoja" role="dialog" aria-modal="true" aria-label="${esc(i.nombre)}">
-        <div class="hoja-h"><div class="ped-t" style="flex:1;min-width:0"><b>${esc(i.nombre)}</b><small style="display:block;color:var(--text2)">${esc(i.modelo||'')}</small></div><button type="button" class="hoja-x" onclick="cerrarImp()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
-        <div class="ip ip--${i.e} ip-gde ip-gr">${impEscena(i)}<span class="ip-cu"><span class="ip-top"><b>${esc(i.pieza||'Sin trabajo')}</b><em>${impEst(i)}</em></span>
-          ${impNum(i)}
-          ${i.fin&&i.fin>Date.now()?`<small class="ip-sub">Termina ${horaFin(i.fin)}${v?'':' (estimado)'}</small>`:''}${v?.x?`<small class="ip-sub">Código de aviso ${v.x}: míralo en la pantalla de la impresora.</small>`:''}</span></div>
+        <div class="hoja-h"><span class="imp-av rd-foto">${impEscena(i)}</span><div class="ped-t" style="flex:1;min-width:0"><b>${esc(i.nombre)}</b><small style="display:block;color:var(--text2)">${esc(i.modelo||'')}</small></div><button type="button" class="hoja-x" onclick="cerrarImp()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="rd rd--${i.e}">
+          <div class="rd-h"><em>${impEst(i)}</em>${conCamara(i)?`<button type="button" class="ip-ver" onclick="verCamara('${esc(i.id)}')"><i class="fa-solid fa-video"></i> Ver cámara</button>`:''}</div>
+          <div class="rd-c" id="rd-c"><div class="rd-e" id="rd-e"></div></div>
+          <div class="rd-b"><b>${esc(i.pieza||(impTrabaja(i)?'Pieza en curso':'Sin trabajo'))}</b>${impNum(i)}
+          ${i.fin&&i.fin>Date.now()?`<small>Termina ${horaFin(i.fin)}${v?'':' (estimado)'}</small>`:''}${v?.x?`<small>Código de aviso ${v.x}: míralo en la pantalla de la impresora.</small>`:''}</div>
+          ${rdColores(i)}
+        </div>
+        ${conHTML(i)}
+        ${rel?`<div class="section-label">Temperatura ahora</div><div class="ip-rels">${rel}</div>`:''}${v?impGrafica(v.h):''}
         ${datos?`<div class="section-label">Estado</div><div class="hoja-dos">${datos}</div>`:''}
-        ${v?.f.length?`<div class="section-label">Filamento cargado</div><div class="ip-ams">${v.f.map(f=>`<div class="${f.on?'on':''}"><span style="background:${f.c}"></span><b>${esc(f.t)}</b><small>${f.on?'En uso':f.r!==undefined?f.r+'%':'&nbsp;'}</small></div>`).join('')}</div>`:''}
         ${i.q||i.cola.length?`<div class="section-label">Pedidos en esta impresora</div><div class="hoy-list">${[i.q,...i.cola].filter(Boolean).map((q,k)=>`<div class="hoy-it" role="button" tabindex="0" onclick="cerrarImp();openPedido('${q.id}')"><span class="hoy-tx"><b>${esc(q.num)} · ${esc(q.cliente||'')}</b><small>${k===0&&i.q?'Imprimiendo':'Después'} · ${esc(qLabel(q))}</small></span></div>`).join('')}</div>`:''}
-        ${!v?`<div class="settings-desc" style="margin-top:12px">${i.e==='sinsenal'?'No llegan datos del programa de la PC. Revisa que esté abierto y con internet.':'Esta impresora no está conectada en vivo.'}</div>`:''}
+        ${impHistoria(v||i.ult)}
       </div>`;
       h.firstElementChild.scrollTop=y;
+      montaRender(i);
     }

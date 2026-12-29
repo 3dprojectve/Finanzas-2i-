@@ -163,7 +163,7 @@ void main(){
   sal=o*uAlfa;
 }`;
 
-export function montarLogo(lienzo, { quieta = false, alListo = () => {} } = {}) {
+export function montarLogo(lienzo, { quieta = false, dura = 8.5, alListo = () => {}, alTerminar = null } = {}) {
     const gl = lienzo.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: 'low-power' });
     if (!gl) return null;
     const comp = (t, c) => { const s = gl.createShader(t); gl.shaderSource(s, c); gl.compileShader(s); return s; };
@@ -177,7 +177,7 @@ export function montarLogo(lienzo, { quieta = false, alListo = () => {} } = {}) 
     const tex = i => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b); return t; };
     tex(0); tex(1); gl.uniform1i(U.uSd, 0); gl.uniform1i(U.uCo, 1);
 
-    const IMPRIME = 8.5, LUCE = 9, SALE = .7, VUELTAS = 5;
+    const IMPRIME = dura, LUCE = 9, SALE = .7, VUELTAS = 5;
     let A = null, geo = null, fase = 'imprime', t = 0, reloj = 0, vueltas = 0, antes = 0, cuadro = 0, vivo = true, visible = true, listo = false;
     let giroX = 0, vel = 0, arrastra = false, px = 0, nx = 0, calidad = 1, lento = 0, asp = 1;
     // Tamaño de la pieza según el espacio: el logo siempre entra completo
@@ -219,6 +219,7 @@ export function montarLogo(lienzo, { quieta = false, alListo = () => {} } = {}) 
         if (real > .034 && real < .5) { if (++lento > 10 && calidad > .4) { calidad *= .8; lento = 0; } } else if (lento > 0) lento -= .5;
         t += dt; reloj += dt;
         if (fase === 'imprime' && t >= IMPRIME) { fase = 'luce'; t = 0; }
+        else if (fase === 'luce' && alTerminar && t > 1.2) { const f = alTerminar; alTerminar = null; f(); }
         else if (fase === 'luce' && t >= LUCE && !arrastra && vueltas < VUELTAS - 1) { fase = 'sale'; t = 0; }
         else if (fase === 'sale' && t >= SALE) { fase = 'imprime'; t = 0; vueltas++; }
         if (!arrastra) { giroX += vel * dt; vel *= Math.exp(-dt * 2.4); giroX *= Math.exp(-dt * .5); }
