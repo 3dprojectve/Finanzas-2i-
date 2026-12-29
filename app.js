@@ -5528,13 +5528,15 @@ ${JSON.stringify(asstPending())}`;
       const i=taller.impresora;
       return i?.modelo?[{id:'imp1',nombre:i.nombre||i.modelo,modelo:i.modelo,watts:i.watts,precio:i.precio,hora:horaMaq(Number(i.precio)||0,Number(i.watts)||0,Number(i.kwh)||0.05)}]:[];
     }
-    // Foto real del modelo (carpeta impresoras/) o la que suba el taller. Los créditos están en impresoras/CREDITOS.txt
+    // Foto real del modelo (archivos .webp junto a la app) o la que suba el taller. Créditos en CREDITOS-FOTOS.txt
     const IMP_FOTOS=new Set('anycubickobra2max anycubickobra2neo anycubickobra2pro anycubickobra3 anycubickobra3max anycubickobra3maxv2 anycubickobra3v2 anycubickobras1 anycubickobras1max anycubickobrax bambulaba1 bambulaba1mini bambulaba2l bambulabh2c bambulabh2d bambulabh2dpro bambulabh2s bambulabh3c bambulabp1p bambulabp1s bambulabp2s bambulabp3c bambulabx1 bambulabx1carbon bambulabx1e bambulabx2d crealityender3v3 crealityender3v3ke crealityender3v3se crealityender3v4 crealityk1 crealityk1c crealityk1max crealityk2 crealityk2plus crealityk2pro crealitysparkxi7 elegoocentauri elegoocentauri2 elegoocentauricarbon elegoocentauricarbon2 elegooneptune4pro flashforgead5x flashforgecreator5 flashforgecreator5pro prusamk4s qidiq2 snapmakeru1 sovolsv08max'.split(' '));
     function fotoModelo(m){
       const k=String(m||'').toLowerCase().replace(/\+/g,'plus').replace(/[^a-z0-9]/g,'');
       const f=k&&['','bambulab','anycubic','creality'].map(x=>x+k).find(x=>IMP_FOTOS.has(x));
-      return f?'impresoras/'+f+'.webp?v=1':'';
+      return f?f+'.webp?v=2':'';
     }
+    // Si una foto no carga (no se subió o no hay señal), queda el dibujo en vez de una imagen rota
+    document.addEventListener('error',e=>{const c=e.target.tagName==='IMG'&&e.target.closest('.ip-esc');if(c)c.innerHTML=impDibujo({modelo:'',v:null});},true);
     const okFotoImp=f=>/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{100,60000}$/.test(f||'')?f:'';
     function impEscena(i){
       const p=okFotoImp(i.foto),f=p||fotoModelo(i.modelo);

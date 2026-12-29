@@ -1,0 +1,4 @@
+Fotos de producto de cada fabricante, tomadas de los archivos de perfiles de Bambu Studio (github.com/bambulab/BambuStudio)
+y OrcaSlicer (github.com/OrcaSlicer/OrcaSlicer), ambos proyectos con licencia AGPL-3.0. Se recortaron y pasaron a WebP.
+Las marcas y las imagenes pertenecen a sus duenos: Anycubic, Bambu Lab, Creality, Elegoo, Flashforge, Prusa, Qidi, Snapmaker y Sovol.
+Se usan solo para reconocer el modelo de cada maquina; no significa que esas marcas respalden esta aplicacion.
