@@ -30,8 +30,8 @@ function paleta(marca) {
     const l = Math.max(.17, Math.min(.46, h.l)), mat = {}, M = (c, x) => new T.MeshLambertMaterial({ color: c, side: T.DoubleSide, ...x });
     const to = (l, s = 1) => M(new T.Color().setHSL(h.h, Math.min(1, h.s * s), l, T.SRGBColorSpace));
     return {
-        pared: to(l + .13, 1.05), pared2: to(l + .08, 1.05), piso: to(l + .25, .95), mueble: to(.86, .9), claro: to(.74, .9), osc2: to(Math.max(.13, l * .62), 1.1), oscuro: to(.1, .9),
-        crema: M('#fbf3e2'), dor: M('#f6dc9a'), planta: [0, 1, 2].map(i => to(.42 + i * .09, 1.3)),
+        pared: M('#f1e8d6'), pared2: M('#e9dec9'), piso: M('#cfa673'), mueble: M('#fffaf0'), claro: M('#cbbfa9'), osc2: to(l), oscuro: M('#1b1d1d'), rotulo: to(l),
+        crema: M('#fbf3e2'), dor: M('#f6dc9a'), planta: ['#5f7a4a','#6f8a55','#7f9a62'].map(c => M(c)),
         color: c => mat[c] ||= M(c), brillo: (c, e, f) => M(c, { emissive: new T.Color(e), emissiveIntensity: f }),
     };
 }
@@ -108,7 +108,7 @@ function impresora(p, S, i, fino) {
 function letrero(p, S, texto) {
     const c = document.createElement('canvas'), x = c.getContext('2d'), f = '800 150px "Plus Jakarta Sans",system-ui,sans-serif'; x.font = f;
     const w = Math.ceil(x.measureText(texto).width) + 24; c.width = w; c.height = 210; x.font = f; x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(texto, 12, 108);
-    const t = new T.CanvasTexture(c); t.anisotropy = 4; const e = Math.min(1.35, 8.2 * 210 / w), m = p.dor.clone(); m.map = t; m.alphaTest = .5; const g = new T.PlaneGeometry(e * w / 210, e);
+    const t = new T.CanvasTexture(c); t.anisotropy = 4; const e = Math.min(1.35, 8.2 * 210 / w), m = p.rotulo.clone(); m.map = t; m.alphaTest = .5; const g = new T.PlaneGeometry(e * w / 210, e);
     for (let i = 0; i < 9; i++) { const o = new T.Mesh(g, m); o.position.set(.3, 5.1, -4.97 + i * .024); o.castShadow = o.receiveShadow = true; S.add(o); }
     return () => { t.dispose(); m.dispose(); g.dispose(); };
 }

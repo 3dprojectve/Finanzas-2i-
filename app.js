@@ -5822,7 +5822,8 @@ ${JSON.stringify(asstPending())}`;
       if(unsubVivo)unsubVivo();
       vivo=null;unsubVivo=null;
       if(ws!==OWNER_WS)return;
-      unsubVivo=onSnapshot(query(collection(db,'monitor'),where('ws','==',ws)),s=>{
+      ordenes=[];const w=ws,noOrd=onSnapshot(doc(db,'users',ws,'settings','ordenes'),s=>{if(w===ws){ordenes=leerOrdenes(s.data()?.lista);dibujarImp();}},()=>{});
+      const noVivo=onSnapshot(query(collection(db,'monitor'),where('ws','==',ws)),s=>{
         const antes=vivo,d=s.docs.find(x=>!x.id.startsWith('camara'));vivo=d?leerVivo(d.id,d.data()):null;
         // Avisa cuando una impresora que estaba trabajando termina
         if(antes&&vivo)vivos().forEach(v=>{const x=antes.lista.find(o=>o.id===v.id);const p=misImpresoras().find(o=>vivoDe(o)===v),nom=p?p.nombre:v.n||v.m;if(!x||x.e===v.e)return;
@@ -5832,6 +5833,7 @@ ${JSON.stringify(asstPending())}`;
           else if(v.e==='detenida'||v.e==='pausada')notify(nom+(v.e==='pausada'?' está en pausa':' se detuvo'),v.x?'Código '+v.x+'. Revísala.':v.a||'Revísala.','imp-'+v.id);});
         pintarVivo();
       },()=>{});
+      unsubVivo=()=>{noVivo();noOrd();};
     }
     const monHTML=()=>ws===OWNER_WS&&isAdmin()?`<div id="imp-mon" style="margin-top:18px">${monDentro()}</div>`:'';
     function monDentro(){
@@ -5991,7 +5993,7 @@ ${JSON.stringify(asstPending())}`;
     let cam=null;
     const conCamara=i=>!!i.v&&isAdmin()&&/anycubic|kobra/i.test(i.v.m)&&!['apagada','nube'].includes(i.v.e);
     const camSDK=()=>window.AgoraRTC?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');[s.src,s.integrity]=CAM_SDK;s.crossOrigin='anonymous';s.onload=ok;s.onerror=()=>{s.remove();no(new Error('sdk'));};document.head.appendChild(s);});
-    const camFicha=async id=>'camara'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(vivo.clave+'camara'+id)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,30);
+    const camFicha=async (id,que='camara')=>'camara'+[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(vivo.clave+que+id)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,30);
     const camDice=(t,error)=>{const e=document.querySelector('#imp-cam .cam-dice');if(!e)return;e.hidden=!t;e.innerHTML=t?(error?'<i class="fa-solid fa-video-slash"></i>':'<span class="cam-gira"></span>')+`<b>${esc(t)}</b>`+(error?'<button type="button" class="btn-ghost" onclick="verCamara()">Reintentar</button>':''):'';};
     async function camApaga(c){
       if(!c||c.fin)return;c.fin=true;clearTimeout(c.reloj);c.suelta?.();
@@ -6008,15 +6010,16 @@ ${JSON.stringify(asstPending())}`;
       h.innerHTML=`<div class="cam-h"><span><b>${esc(i.nombre)}</b><small>${esc(i.pieza||impEst(i).replace(/<[^>]+>/g,''))}</small></span><button type="button" class="hoja-x" onclick="cerrarCamara()" aria-label="Cerrar cámara"><i class="fa-solid fa-xmark"></i></button></div><div class="cam-v"><div id="cam-video"></div><div class="cam-dice" role="status"></div></div>`;
       document.body.appendChild(h);camDice('Encendiendo la cámara…');
       // Aparte de pedir permiso, si nadie contesta es que la PC tiene el programa cerrado o la versión anterior
-      c.reloj=setTimeout(()=>error('La PC del monitor no respondió. Revisa que tenga abierto el programa actualizado.'),35e3);
+      const espera=(t,s)=>{clearTimeout(c.reloj);c.reloj=setTimeout(()=>error(t),s*1e3);};let paso='pc';
+      espera('La PC del monitor no respondió. En esa PC, cierra la ventana ABRIR MONITOR y ábrela de nuevo.',35);
       try{
         c.ref=doc(db,'monitor',await camFicha(i.v.id));
         await deleteDoc(c.ref).catch(()=>{});if(!sigue())return;
         await setDoc(c.ref,{ws,datos:'[]',at:0});
-        const [p]=await Promise.all([new Promise((ok,no)=>{c.suelta=onSnapshot(c.ref,s=>{let d;try{d=JSON.parse(s.data()?.datos||'[]');}catch(_){return;}if(d.e==='ok')ok(d);else if(d.e==='no')no(new Error('no'));else if(d.e==='fallo')no(new Error('fallo'));},no);}),camSDK()]);
+        const [p]=await Promise.all([new Promise((ok,no)=>{c.suelta=onSnapshot(c.ref,s=>{let d;try{d=JSON.parse(s.data()?.datos||'[]');}catch(_){return;}if(d.e==='buscando'&&paso==='pc'){paso='nube';camDice('La PC respondió. Pidiendo el video a Anycubic…');espera('Anycubic tardó demasiado en dar el video. Reintenta en un momento.',45);}else if(d.e==='ok')ok(d);else if(d.e==='no')no(new Error('no'));else if(d.e==='fallo')no(new Error('fallo'));},no);}),camSDK()]);
         c.suelta();deleteDoc(c.ref).catch(()=>{});
         if(!sigue())return;
-        camDice('Conectando con la impresora…');
+        paso='video';camDice('Conectando con la impresora…');espera('Anycubic dio el permiso, pero la impresora no mandó video. Mira si su cámara está activada en la app de Anycubic.',30);
         AgoraRTC.setLogLevel(4);
         const cli=c.cli=AgoraRTC.createClient({mode:'live',codec:'h264',role:'audience'});
         if(p.clave)cli.setEncryptionConfig(p.modo||'aes-128-gcm2',p.clave,Uint8Array.from(atob(p.sal),x=>x.charCodeAt(0)));
@@ -6026,7 +6029,58 @@ ${JSON.stringify(asstPending())}`;
         });
         cli.on('user-unpublished',(u,m)=>{if(m==='video'&&sigue())error('La impresora dejó de enviar video.');});
         await cli.join(p.app,p.canal,p.pase,p.uid);
-      }catch(e){error(e?.message==='no'?'Esta impresora no entrega video por la nube de Anycubic.':e?.message==='sdk'?'No se pudo cargar el video. Revisa tu internet.':e?.code==='permission-denied'?'Tu cuenta no puede abrir la cámara.':'Anycubic no abrió la cámara. Cierra su app si la tienes abierta y reintenta.');}
+      }catch(e){error(e?.message==='no'?'Esta impresora no entrega video por la nube de Anycubic.':e?.message==='sdk'?'No se pudo cargar el video. Revisa tu internet.':e?.code==='permission-denied'?'Tu cuenta no puede abrir la cámara.':paso==='video'?'El servidor de video no dejó entrar'+(e?.code?' ('+e.code+')':'')+'. Mándale una captura de esto a quien te ayuda con la app.':'Anycubic no abrió la cámara. Cierra su app si la tienes abierta y reintenta.');}
+    };
+    // ── Órdenes (Anycubic): pausar, reanudar y cancelar. Solo valen en el momento: la PC contesta con un número de un solo uso ──
+    const ORD={pausar:['Pausar','pause',['imprimiendo'],'quedó en pausa','¿Pausar la impresión?'],
+      reanudar:['Reanudar','play',['pausada'],'sigue imprimiendo','¿Reanudar la impresión? Revisa por la cámara que la pieza esté bien pegada.'],
+      cancelar:['Cancelar impresión','stop',['imprimiendo','pausada','preparando'],'canceló la impresión','¿Cancelar la impresión? La pieza se pierde y no se puede continuar después.']};
+    let orden=null,ordenes=[];
+    const conOrden=(i,q)=>!!i?.v&&isAdmin()&&vivoFresco()&&/anycubic|kobra/i.test(i.v.m)&&ORD[q][2].includes(i.v.e);
+    function ordHTML(i){
+      const o=orden?.id===i.id?orden:null;
+      if(o&&!o.fin)return `<div class="rd-o"><p role="status"><span class="cam-gira"></span>${esc(o.txt)}</p></div>`;
+      const b=Object.keys(ORD).filter(q=>conOrden(i,q)).map(q=>`<button type="button" class="rd-o--${q}" onclick="ordenar('${esc(i.id)}','${q}')"${orden&&!orden.fin?' disabled':''}><i class="fa-solid fa-${ORD[q][1]}"></i> ${ORD[q][0]}</button>`).join('');
+      return o||b?`<div class="rd-o">${o?`<p role="status" class="${o.ok?'':'mal'}">${esc(o.txt)}</p>`:''}${b}</div>`:'';
+    }
+    const ordHistoria=i=>{const l=ordenes.filter(o=>o.imp===i.v?.id).slice(0,6);return l.length?`<div class="section-label">Órdenes desde la app</div><div class="ip-his">${l.map(o=>`<div><i class="fa-solid fa-${ORD[o.q][1]}"></i><span>${esc(ORD[o.q][0]+(o.a?' '+o.a:'')+' · '+o.quien+(o.r==='hecho'?'':o.r==='no'?' (no se hizo)':' (sin confirmar)'))}</span><small>${esc(horaCorta(o.t).replace(/^las /,''))}</small></div>`).join('')}</div>`:'';};
+    const leerOrdenes=l=>(Array.isArray(l)?l:[]).filter(o=>o&&Object.hasOwn(ORD,o.q)&&o.t>17e11).slice(0,40).map(o=>({t:Number(o.t),q:o.q,imp:String(o.imp||''),a:String(o.a||'').slice(0,60),quien:String(o.quien||'').slice(0,60),r:String(o.r||'')}));
+    window.ordenar=async(id,q)=>{
+      const i=impTodas().find(x=>x.id===id);
+      if(!Object.hasOwn(ORD,q)||!vivo||(orden&&!orden.fin))return;
+      if(!conOrden(i,q)){showToast('La impresora ya no está en ese estado','err');return;}
+      if(!confirm(`${ORD[q][4]}\n\n${i.nombre}${i.v.a?' · '+i.v.a:''}`))return;
+      const v=i.v,o=orden={id,q,fin:false,txt:'Hablando con la PC del monitor…'},refs=[];let reloj,suelta=()=>{},mandada=false;
+      const dice=t=>{o.txt=t;dibujarImp();};
+      // Pone una ficha y espera a que la PC conteste algo que sirva
+      const pedir=(nombre,seg,lee)=>new Promise((ok,no)=>{
+        const ref=doc(db,'monitor',nombre);refs.push(ref);
+        const plazo=s=>{clearTimeout(reloj);reloj=setTimeout(()=>no(new Error('tarde')),s*1e3);};plazo(seg);
+        (async()=>{
+          await deleteDoc(ref).catch(()=>{});if(o.tarde)return;
+          await setDoc(ref,{ws,datos:'[]',at:0});
+          suelta();suelta=onSnapshot(ref,s=>{let d;try{d=JSON.parse(s.data()?.datos||'[]');}catch(_){return;}const r=lee(d,plazo);if(r)ok(r);},no);
+        })().catch(no);
+      });
+      let r='',t='';
+      try{
+        const p=await pedir(await camFicha(v.id,'orden'),40,d=>['lista','fallo'].includes(d.e)&&d);
+        if(p.e==='fallo'){r='no';t='Anycubic no respondió. No se hizo nada; reintenta en un momento.';}
+        else if(!/^[a-f0-9]{24}$/.test(p.n)||!ORD[q][2].includes(p.s)||String(p.a||'')!==v.a){r='no';t='La impresora cambió desde el último dato. No se hizo nada; revisa cómo está.';}
+        else{
+          dice('Mandando la orden a la impresora…');mandada=true;
+          const f=await pedir(await camFicha(v.id+p.n,q),30,(d,plazo)=>{if(d.e==='recibida'){o.recibida=true;plazo(75);dice('La PC la recibió. Esperando a la impresora…');}return ['hecho','enviada','cambio','no','duda'].includes(d.e)&&d;});
+          r=f.e==='cambio'?'no':f.e;
+          t={hecho:`Listo: ${i.nombre} ${ORD[q][3]}.`,enviada:'Anycubic aceptó la orden, pero la impresora no la ha confirmado. Mírala por la cámara.',cambio:'La impresora cambió justo antes. No se hizo nada.',no:'Anycubic no aceptó la orden. No se hizo nada.',duda:'Se cortó la conexión y no se sabe si la orden llegó. Mira la impresora antes de repetirla.'}[f.e];
+        }
+      }catch(e){
+        r=mandada?'duda':'no';
+        t=e?.code==='permission-denied'?'Tu cuenta no puede dar órdenes a la impresora.':mandada?'No se sabe si la orden llegó. Mira la impresora antes de repetirla.':e?.message==='tarde'?'La PC del monitor no respondió y no se hizo nada. En esa PC, cierra ABRIR MONITOR y ábrelo de nuevo.':'No se pudo mandar la orden. Revisa tu internet.';
+      }
+      o.tarde=true;clearTimeout(reloj);suelta();refs.forEach(x=>deleteDoc(x).catch(()=>{}));
+      Object.assign(o,{fin:true,ok:r==='hecho',txt:t});dibujarImp();if(impAbierta!==id)showToast(t,o.ok?undefined:'err');
+      if(mandada){ordenes=[{t:Date.now(),q,imp:v.id,a:v.a,quien:miNombre()||currentUser?.email||'Alguien del equipo',r},...ordenes].slice(0,40);setDoc(doc(db,'users',ws,'settings','ordenes'),{lista:ordenes}).catch(()=>{});dibujarImp();}
+      setTimeout(()=>{if(orden===o){orden=null;dibujarImp();}},3e4);
     };
     // Al salir de la app se corta, para no gastar tus datos
     document.addEventListener('visibilitychange',()=>{if(document.hidden&&cam)cerrarCamara();});
@@ -6046,13 +6100,14 @@ ${JSON.stringify(asstPending())}`;
           <div class="rd-c" id="rd-c"><div class="rd-e" id="rd-e"></div></div>
           <div class="rd-b"><b>${esc(i.pieza||(impTrabaja(i)?'Pieza en curso':'Sin trabajo'))}</b>${impNum(i)}
           ${i.fin&&i.fin>Date.now()?`<small>Termina ${horaFin(i.fin)}${v?'':' (estimado)'}</small>`:''}${v?.x?`<small>Código de aviso ${v.x}: míralo en la pantalla de la impresora.</small>`:''}</div>
+          ${ordHTML(i)}
           ${rdColores(i)}
         </div>
         ${conHTML(i)}
         ${rel?`<div class="section-label">Temperatura ahora</div><div class="ip-rels">${rel}</div>`:''}${v?impGrafica(v.h):''}
         ${datos?`<div class="section-label">Estado</div><div class="hoja-dos">${datos}</div>`:''}
         ${i.q||i.cola.length?`<div class="section-label">Pedidos en esta impresora</div><div class="hoy-list">${[i.q,...i.cola].filter(Boolean).map((q,k)=>`<div class="hoy-it" role="button" tabindex="0" onclick="cerrarImp();openPedido('${q.id}')"><span class="hoy-tx"><b>${esc(q.num)} · ${esc(q.cliente||'')}</b><small>${k===0&&i.q?'Imprimiendo':'Después'} · ${esc(qLabel(q))}</small></span></div>`).join('')}</div>`:''}
-        ${impHistoria(v||i.ult)}
+        ${ordHistoria(i)}${impHistoria(v||i.ult)}
       </div>`;
       h.firstElementChild.scrollTop=y;
       montaRender(i);
