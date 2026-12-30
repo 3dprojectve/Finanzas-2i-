@@ -1125,6 +1125,7 @@
       if(activeTab==='cotizador'&&tab!=='cotizador')autoSaveQuote(); // salir del cotizador no pierde nada
       if(tab==='cotizador'&&activeTab!=='cotizador')qPaso=1;
       if(tab==='settings')ajAbierto=ajPedido;ajPedido='';
+      if(activeTab!==tab)document.getElementById('main-content').scrollTop=0; // cada pestaña empieza arriba
       activeTab=tab;
       document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='history'?'orders':tab==='converter'?'dashboard':tab)));
       render();
@@ -1557,6 +1558,8 @@
     const mtFuera=()=>{mtCarga=navigator.onLine?'no':false;mtV?.destruir();mtL?.remove();mtL=mtV=null;document.getElementById('mt')?.classList.add('sin');};
     const quitaLogo=()=>{const c=document.getElementById('lz');if(!c)return;c.classList.add('fuera');setTimeout(()=>c.remove(),500);};
     function montaTaller(){
+      const gj=document.getElementById('gj');
+      if(gj){gjPone();if(!logoYa){montaLogo();return;}gj.classList.remove('espera');quitaLogo();return;}
       const caja=document.getElementById('mt');if(!caja)return;
       if(!logoYa){montaLogo();return;}
       if(mtCarga==='no'){caja.classList.add('sin');quitaLogo();return;}
@@ -1592,7 +1595,7 @@
     function metaHTML(){
       const v=ventasMes(),m=metaVentas(),p=m>0?Math.round(v/m*100):0;
       if(!m)return isAdmin()?'<button type="button" class="hero-meta" onclick="editMeta()">Pon una meta de ventas para el mes</button>':'';
-      return `<button type="button" class="hero-meta" onclick="editMeta()" aria-label="Meta de ventas del mes: ${p} %. Tocar para cambiarla"><span class="hero-bar"><i style="width:${Math.min(100,p)}%"></i></span><span class="hero-ml"><span>Ventas del mes: $${fmt(v)} de $${fmt(m)}</span><b>${p} %</b></span></button>`;
+      return `<button type="button" class="hero-meta" onclick="editMeta()" aria-label="Meta de ventas del mes: ${p} %. Tocar para cambiarla"><span class="hero-ml"><span>Ventas del mes: $${fmt(v)} de $${fmt(m)}</span><b>${p} %</b></span><span class="hero-bar"><i style="width:${Math.min(100,p)}%"></i></span></button>`;
     }
     window.editMeta=()=>{
       if(!isAdmin())return;
@@ -1614,12 +1617,77 @@
       const max=Math.max(1,...ms.map(m=>Math.abs(m.g)));
       return `<div class="hero-barras" role="img" aria-label="Ganancia por mes: ${ms.map(m=>m.l+' $'+fmt(m.g)).join(', ')}">${ms.map(m=>`<span class="${m.g<0?'neg':''}"><i style="height:${Math.max(4,Math.round(Math.abs(m.g)/max*34))}px"></i>${m.l}</span>`).join('')}</div>`;
     }
+    // ── La semana: cada día dice cuántas entregas tiene; al tocarlo se ven ──
+    let diaSel='';
+    const entregas=d=>quotes.filter(q=>q.fechaEntrega===d&&isWon(q)&&q.status!=='entregada');
+    const enDias=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return d;};
+    function semanaHTML(){
+      const on=diaSel||today();
+      return `<div class="sem" role="tablist" aria-label="Tu semana">${[0,1,2,3,4,5,6].map(n=>{const d=enDias(n),k=today(d),c=entregas(k).length;return `<button type="button" role="tab" data-d="${k}" aria-selected="${k===on}" class="${k===on?'on':''}" onclick="verDia('${k}')" aria-label="${esc(d.toLocaleDateString('es-VE',{weekday:'long',day:'numeric'}))}, ${c===1?'1 entrega':c+' entregas'}"><small>${n?d.toLocaleDateString('es-VE',{weekday:'short'}).replace('.','').slice(0,3):'Hoy'}</small><b>${d.getDate()}</b><i class="${c?'hay':''}"></i></button>`;}).join('')}</div>`;
+    }
+    const entregaRow=q=>{const p=qPend(q)*qTotRef(q);return `<div class="hoy-it" role="button" tabindex="0" onclick="openPedido('${q.id}')"><div class="hoy-av hoy-av--e"><i class="fa-solid fa-box"></i></div><div class="hoy-tx"><b>Entregar a ${esc(firstName(q.cliente||'')||q.cliente||'el cliente')}</b><small>${esc(qLabel(q))}, ${stName(q.status,q.envio).toLowerCase()}${p>0.009?', faltan $'+fmt(p):', pagado'}</small></div><i class="fa-solid fa-chevron-right hoy-go"></i></div>`;};
+    function diaHTML(){
+      if(!diaSel||diaSel===today()||![1,2,3,4,5,6].some(n=>today(enDias(n))===diaSel)){diaSel='';return paraHoyHTML();}
+      const l=entregas(diaSel),t=new Date(diaSel+'T12:00:00').toLocaleDateString('es-VE',{weekday:'long',day:'numeric',month:'long'});
+      return `<div class="home-sec"><h3 class="may">${esc(t)}</h3></div><div class="hoy-list">${l.length?l.map(entregaRow).join(''):'<div class="hoy-it"><div class="hoy-av"><i class="fa-regular fa-calendar"></i></div><div class="hoy-tx"><b>Sin entregas</b><small>Ponle fecha a un pedido y aparece aquí</small></div></div>'}</div>`;
+    }
+    window.verDia=d=>{diaSel=d;const e=document.getElementById('dia');if(!e)return;e.innerHTML=diaHTML();document.querySelectorAll('.sem button').forEach(b=>{const on=b.dataset.d===(diaSel||today());b.classList.toggle('on',on);b.setAttribute('aria-selected',on);});};
     function enTallerHTML(){
       const l=quotes.filter(q=>IN_PROD.includes(q.status)).sort((a,b)=>(a.fechaEntrega||'9999').localeCompare(b.fechaEntrega||'9999'));
       if(!l.length)return '';
       return `<div class="home-sec"><h3>En el taller</h3><button type="button" onclick="setOrdersView('estados')">Ver todo</button></div>
         <div class="rail">${l.slice(0,6).map(q=>`<button type="button" onclick="openPedido('${q.id}')">${capasHTML(q)}<b>${esc(qLabel(q))}</b><small>${stName(q.status,q.envio)}${q.fechaEntrega?', '+(isLate(q)?'atrasado':'para el '+diaCorto(q.fechaEntrega)):''}</small></button>`).join('')}</div>`;
     }
+
+    let ganAbierta=false;
+    window.ganToggle=v=>{ganAbierta=v;};
+    // ── Inicio "Garaje": la impresora en grande con lo que hace ahora; se desliza para ver las demás ──
+    let gjSel='';
+    const gjOrden=()=>impTodas().map((i,k)=>[i,k]).sort((a,b)=>impTrabaja(b[0])-impTrabaja(a[0])||a[1]-b[1]).map(x=>x[0]).slice(0,12);
+    const gjTit=i=>{
+      const c=i.q&&firstName(i.q.cliente),s=i.v?.o;
+      return `<b>${esc(i.nombre)}</b><small>${impEst(i)}${impTrabaja(i)&&(c||i.pieza)?', '+esc(c?'lo de '+c:i.pieza):i.e==='apagada'&&s?.t?' desde '+horaCorta(s.t):''}</small>`;
+    };
+    function gjPie(i){
+      const v=i.v,ok=v&&!['apagada','sinsenal','nube'].includes(i.e),con=i.pct!==undefined&&i.e!=='libre';
+      const t=[ok&&v.tb!==undefined?`<span>Boquilla <b>${v.tb}°</b></span>`:'',ok&&v.tc!==undefined?`<span>Cama <b>${v.tc}°</b></span>`:''].join(''),cs=impColores(i);
+      return `${t||cs.length?`<span class="gj-d">${t}${cs.length?`<span class="ip-cs">${cs.map(f=>`<i class="${f.on?'on':''}" style="background:${f.c}" title="${esc(f.t)}"></i>`).join('')}</span>`:''}</span>`:''}
+        ${con?`<span class="gj-n"><b>${i.pct} %</b><small>${i.e==='imprimiendo'&&i.fin>Date.now()?'Termina '+horaFin(i.fin)+(v?'':' (estimado)'):i.e==='terminada'?'Retira la pieza':i.falta?'Falta '+fmtMin(i.falta):impEst(i)}</small></span><span class="gj-b"><i style="width:${i.pct}%"></i></span>`
+          :`<span class="gj-n"><small>${i.e==='libre'?'Lista para imprimir'+(i.cola.length?', '+i.cola.length+' en cola':''):i.e==='sinsenal'?'Revisa el programa de la PC':i.e==='nube'?'La marca no está enviando datos':i.e==='detenida'?'La impresión no terminó':'Toca para ver los detalles'}</small></span>`}`;
+    }
+    function gjAcc(i){
+      const id=i&&esc(i.id),l=[['calculator','Cotizar',"goTab('cotizador')"],['hand-holding-dollar','Cobrar',"setOrdersFilter('cobrar');setOrdersView('pedidos')"]];
+      if(i&&conCamara(i))l.push(['video','Cámara',`verCamara('${id}')`]);
+      if(i)for(const q of ['pausar','reanudar'])if(conOrden(i,q))l.push([ORD[q][1],ORD[q][0],`abrirImp('${id}');ordenar('${id}','${q}')`]);
+      l.push(['arrows-rotate','Convertir',"goTab('converter')"],['clock-rotate-left','Historial',"goTab('history')"],['chart-simple','Reportes',"setOrdersView('reportes')"]);
+      return l.map(([ic,t,fn])=>`<button type="button" onclick="${fn}"><i class="fa-solid fa-${ic}"></i>${t}</button>`).join('');
+    }
+    const gjUna=l=>l.find(i=>i.id===gjSel)||l[0];
+    function garajeHTML(){
+      const l=gjOrden(),s=gjUna(l);
+      if(!s)return `<div class="gj-mt">${tallerHTML()}</div>${isAdmin()?`<button type="button" class="gj-pon" onclick="irAjuste('Mis impresoras')">Agrega tu impresora para verla aquí</button>`:''}<div class="gj-acc" id="gj-acc">${gjAcc()}</div>`;
+      return `<section class="gj${logoYa?'':' espera'}" id="gj" aria-label="Tus impresoras">${logoYa?'':'<div class="lz" id="lz" aria-hidden="true"></div>'}
+        <div class="gj-r" id="gj-r" onscroll="gjMueve()">${l.map(i=>`<button type="button" class="gj-s ip--${i.e}" data-id="${esc(i.id)}" onclick="abrirImp(this.dataset.id)"><span class="gj-t">${gjTit(i)}</span><span class="gj-f">${impEscena(i)}</span><span class="gj-p">${gjPie(i)}</span></button>`).join('')}</div>
+        ${l.length>1?`<div class="gj-pts" id="gj-pts" aria-hidden="true">${l.map(i=>`<i class="${i===s?'on':''}"></i>`).join('')}</div>`:''}</section>
+        <div class="gj-acc" id="gj-acc">${gjAcc(s)}</div>`;
+    }
+    // Deja a la vista la impresora que se estaba mirando
+    function gjPone(){const r=document.getElementById('gj-r'),k=r?[...r.children].findIndex(e=>e.dataset.id===gjSel):-1;if(k>0)r.scrollLeft=r.children[k].offsetLeft-r.children[0].offsetLeft;}
+    window.gjMueve=()=>{
+      const r=document.getElementById('gj-r');if(!r?.clientWidth||r.children.length<2)return;
+      const k=Math.max(0,Math.min(r.children.length-1,Math.round(r.scrollLeft/(r.children[1].offsetLeft-r.children[0].offsetLeft)))),id=r.children[k].dataset.id;
+      if(id===(gjSel||r.children[0].dataset.id))return;
+      gjSel=id;[...document.getElementById('gj-pts').children].forEach((p,n)=>p.classList.toggle('on',n===k));
+      document.getElementById('gj-acc').innerHTML=gjAcc(gjOrden().find(i=>i.id===id));
+    };
+    // Datos nuevos de la impresora: solo cambian los textos, para no cortar el deslizamiento ni parpadear la foto
+    function gjVivo(){
+      const r=document.getElementById('gj-r'),l=gjOrden();
+      if(!r||l.length!==r.children.length||l.some(i=>![...r.children].some(e=>e.dataset.id===i.id)))return !!document.getElementById('gj-acc')&&(r||l.length)?render():0;
+      for(const e of r.children){const i=l.find(x=>x.id===e.dataset.id);e.className='gj-s ip--'+i.e;e.querySelector('.gj-t').innerHTML=gjTit(i);e.querySelector('.gj-p').innerHTML=gjPie(i);}
+      document.getElementById('gj-acc').innerHTML=gjAcc(gjUna(l));
+    }
+    const gjMini=()=>gjOrden().map(i=>`<button type="button" class="ip--${i.e}" onclick="abrirImp('${esc(i.id)}')">${impEscena(i)}<span><b>${esc(i.nombre)}</b><em>${impTrabaja(i)&&i.pct!==undefined?i.pct+' %':impEst(i)}</em></span><span class="gj-b"><i style="width:${impTrabaja(i)?i.pct||0:0}%"></i></span></button>`).join('');
 
     function renderDashboard(){
       if(dashVista==='cajas'&&cajasOn()){renderCajasView();return;}
@@ -1656,32 +1724,26 @@
         ${saludoHTML()}
         ${planBannerHTML()}
         ${vistaSeg()}
-        <div class="hero">
-          <div class="hero-top">
-            <span>Ganancia${dashPeriod==='mes'?' de '+esc(now.toLocaleDateString('es-VE',{month:'long'})):dashPeriod==='todo'?' total':''}</span>
-            <label class="hero-per"><select onchange="setPeriod(this.value)" aria-label="Período del resumen">
-              ${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===dashPeriod?'selected':''}>${v}</option>`).join('')}
-            </select><i class="fa-solid fa-chevron-down"></i></label>
-          </div>
-          ${tallerHTML()}
-          <div class="hero-big">${utilidad<0?'−':''}$${fmt(Math.abs(utilidad))}</div>
-          <div class="hero-bs">Bs. ${fmt(utilidad*bcvRate)} a tasa BCV, sin inversión ni pago a socios</div>
-          ${metaHTML()}
-          ${barrasMesHTML()}
-        </div>
-        <div class="tres">
-          <div><small>Entró</small><b>$${fmt(income)}</b></div>
-          <div><small>Salió</small><b>$${fmt(expense)}</b></div>
-          <button type="button" onclick="setOrdersFilter('cobrar');setOrdersView('pedidos')"><small>Te deben</small><b>$${fmt(a.porCobrar)}</b></button>
-        </div>
-        <div class="rap">
-          <button type="button" onclick="goTab('cotizador')">Cotizar</button>
-          <button type="button" onclick="goTab('converter')">Convertir</button>
-          <button type="button" onclick="goTab('history')">Historial</button>
-          <button type="button" onclick="setOrdersView('reportes')">Reportes</button>
-        </div>
+        ${garajeHTML()}
         <div id="imp-ahora">${impAhoraHTML()}</div>
-        ${paraHoyHTML()}
+        <div class="gf">
+          <details id="gf-gan" ${ganAbierta?'open':''} ontoggle="ganToggle(this.open)">
+            <summary><span>Ganancia${dashPeriod==='mes'?' de '+esc(now.toLocaleDateString('es-VE',{month:'long'})):dashPeriod==='todo'?' total':', '+esc(perTxt.toLowerCase())}</span><b>${utilidad<0?'−':''}$${fmt(Math.abs(utilidad))}</b><i class="fa-solid fa-chevron-right"></i></summary>
+            <div class="gf-c">
+              <label class="hero-per"><select onchange="setPeriod(this.value)" aria-label="Período del resumen">
+                ${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===dashPeriod?'selected':''}>${v}</option>`).join('')}
+              </select><i class="fa-solid fa-chevron-down"></i></label>
+              <div class="hero-bs">Bs. ${fmt(utilidad*bcvRate)} a tasa BCV, sin inversión ni pago a socios</div>
+              <div class="gf-2"><span>Entró<b>$${fmt(income)}</b></span><span>Salió<b>$${fmt(expense)}</b></span></div>
+              ${barrasMesHTML()}
+            </div>
+          </details>
+          ${metaHTML()}
+          <button type="button" onclick="setOrdersFilter('cobrar');setOrdersView('pedidos')"><span>Te deben</span><b>$${fmt(a.porCobrar)}</b><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+        ${semanaHTML()}
+        <div id="dia">${diaHTML()}</div>
+        ${misImpresoras().length?`<div class="ag" id="ag-home">${agendaHTML()}</div>`:''}
         ${enTallerHTML()}
         <div class="home-sec"><h3>Últimos movimientos</h3>${nTx?`<button type="button" onclick="goTab('history')">Historial</button>`:''}</div>
         <div class="tx-list">
@@ -1730,7 +1792,8 @@
         else if(kind==='recordar')rows.push(row('fa-regular fa-clock','r',c+' no responde',n+' · '+esc(txt),wa('Recordar',`remindOne('${q.id}','recordar',this)`)));
         else rows.push(row('fa-solid fa-file-invoice-dollar','r','Enviar cotización a '+c,n+' · '+esc(txt),wa('Enviar',`remindOne('${q.id}','enviar',this)`)));
       });
-      const pl=(n,u,v)=>n+' '+(n!==1?v:u);
+      const pl=(n,u,v)=>n+' '+(n!==1?v:u),vis=new Set(rl.slice(0,3).map(r=>r.q.id));
+      entregas(today()).filter(q=>!vis.has(q.id)).forEach(q=>rows.push(entregaRow(q)));
       if(todos.length)rows.push(row('fa-solid fa-microphone-lines','r',pl(todos.length,'tarea pendiente','tareas pendientes'),'Dictadas, de la web o de WhatsApp',null,`goTab('tasks')`));
       if(a.pagos)rows.push(row('fa-solid fa-receipt','c',pl(a.pagos,'pago reportado','pagos reportados'),'Revísalo y regístralo',null,`goTab('orders')`));
       if(a.aprobadas)rows.push(row('fa-solid fa-circle-check','r',pl(a.aprobadas,'cotización aprobada','cotizaciones aprobadas'),'Falta que la confirmes',null,`goTab('orders')`));
@@ -1840,7 +1903,24 @@
           <div class="cotiz-form-card">
             <div id="edit-banner-slot">${editingBanner()}</div>
             <section class="paso" data-p="1" aria-label="Pieza">
-              <div class="form-group q-imp" id="q-imp-box" style="display:none"><div id="q-imp-foto"></div><div class="q-imp-t"><label for="q-impresora">Se imprime en</label><select id="q-impresora" onchange="changeImpresora()" style="-webkit-appearance:none"></select><div class="rate-info" id="q-imp-info"></div></div></div>
+              <div class="bq" id="bq" data-c="gramos">
+                <label class="bq-n"><input type="text" id="q-pieza" placeholder="Nombre de la pieza" value="Pieza Personalizada" oninput="calcQuote()" onfocus="if(this.value==='Pieza Personalizada')this.select()" aria-label="Nombre de la pieza"/><i class="fa-solid fa-pen" aria-hidden="true"></i></label>
+                <div class="bq-p" id="bq-p"><small id="d-lbl">Precio para el cliente</small><b id="d-price">$0,00</b><small id="d-bs"></small></div>
+                <div class="bq-c">
+                  <label data-c="gramos"><span>Gramos</span><input type="number" inputmode="decimal" id="q-gramos" value="25" min="1" oninput="calcQuote()"/></label>
+                  <div data-c="tiempo"><span>Tiempo</span><span class="bq-t"><input type="number" inputmode="numeric" id="q-horas" value="1" min="0" oninput="calcQuote()" aria-label="Horas"/><i>h</i><input type="number" inputmode="numeric" id="q-minutos" value="30" min="0" max="59" oninput="calcQuote()" aria-label="Minutos"/></span></div>
+                  <label data-c="cant"><span>Piezas</span><input type="number" inputmode="numeric" id="q-cant" value="1" min="1" oninput="calcQuote()"/></label>
+                  <button type="button" data-c="ganancia" aria-label="Ganancia"><span>Ganas</span><b><span id="q-ganancia-val">100</span> %</b></button>
+                </div>
+                <div class="bq-g"><label for="q-ganancia">Desliza o escribe tu ganancia</label><input type="range" id="q-ganancia" min="10" max="400" value="100" class="q-rango" oninput="document.getElementById('q-ganancia-val').textContent=this.value;saveCotizCfg();calcQuote()"/></div>
+              <div class="form-group bq-mat"><label>Material</label>
+                <select id="q-material" class="mat-sel" onchange="changeMaterial()" style="-webkit-appearance:none">
+                  <option>PLA</option><option>PETG</option><option>ABS</option><option>TPU</option>
+                </select>
+                <div class="mat-pills" id="mat-pills" role="radiogroup" aria-label="Material"></div>
+              </div>
+                <div class="bq-k" role="group" aria-label="Teclado de números"><button type="button" onclick="bqTecla('1')">1</button><button type="button" onclick="bqTecla('2')">2</button><button type="button" onclick="bqTecla('3')">3</button><button type="button" onclick="bqTecla('4')">4</button><button type="button" onclick="bqTecla('5')">5</button><button type="button" onclick="bqTecla('6')">6</button><button type="button" onclick="bqTecla('7')">7</button><button type="button" onclick="bqTecla('8')">8</button><button type="button" onclick="bqTecla('9')">9</button><button type="button" onclick="bqTecla(',')" id="bq-coma" aria-label="Coma">,</button><button type="button" onclick="bqTecla('0')">0</button><button type="button" onclick="bqTecla('b')" aria-label="Borrar"><i class="fa-solid fa-delete-left"></i></button></div>
+              </div>
               ${piecesHTML()}
               <div class="file-drop" id="file-drop" onclick="document.getElementById('gfile').click()"
               ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')"
@@ -1849,24 +1929,14 @@
               <div><strong>Sube el archivo 3D</strong><span id="file-drop-sub">STL, 3MF o G-code: llena los gramos y el tiempo</span></div>
               <input type="file" id="gfile" accept=".gcode,.gco,.g,.3mf,.stl" hidden onclick="event.stopPropagation()" onchange="loadPrintFile(this.files[0]);this.value=''"/>
             </div>
+              <div class="form-group"><label>Bobina a usar</label><select id="q-spool" onchange="changeSpool()" style="-webkit-appearance:none"><option value="">Sin bobina (precio manual)</option></select><div class="rate-info" id="q-spool-warn"></div></div>
+              <div class="form-group q-imp" id="q-imp-box" style="display:none"><div id="q-imp-foto"></div><div class="q-imp-t"><label for="q-impresora">Se imprime en</label><select id="q-impresora" onchange="changeImpresora()" style="-webkit-appearance:none"></select><div class="rate-info" id="q-imp-info"></div></div></div>
+              <div class="ag" id="q-agenda" hidden></div>
               <div class="tpl-row">
               <select id="tpl-select" onchange="useTemplate(this.value)" style="-webkit-appearance:none" aria-label="Plantillas"><option value="">Plantillas: elige un producto guardado…</option></select>
               <button class="btn-ghost" onclick="saveTemplate()" title="Guardar esta pieza como plantilla" aria-label="Guardar como plantilla"><i class="fa-solid fa-bookmark"></i></button>
               <button class="btn-ghost" onclick="manageTemplates()" title="Ver y eliminar plantillas" aria-label="Administrar plantillas"><i class="fa-solid fa-list-ul"></i></button>
             </div>
-              <div class="form-group"><label>Nombre de la pieza</label><input type="text" id="q-pieza" placeholder="Ej: Engranaje" value="Pieza Personalizada" oninput="calcQuote()"/></div>
-              <div class="cotiz-num"><div class="form-group"><label>Gramos</label><input type="number" id="q-gramos" value="25" min="1" oninput="calcQuote()"/></div><div class="form-group"><label>Horas</label><input type="number" id="q-horas" value="1" min="0" oninput="calcQuote()"/></div><div class="form-group"><label>Min</label><input type="number" id="q-minutos" value="30" min="0" max="59" oninput="calcQuote()"/></div><div class="form-group"><label>Cantidad</label><input type="number" id="q-cant" value="1" min="1" oninput="calcQuote()"/></div></div>
-              <div class="form-group"><label>Material</label>
-                <select id="q-material" class="mat-sel" onchange="changeMaterial()" style="-webkit-appearance:none">
-                  <option>PLA</option><option>PETG</option><option>ABS</option><option>TPU</option>
-                </select>
-                <div class="mat-pills" id="mat-pills" role="radiogroup" aria-label="Material"></div>
-              </div>
-              <div class="form-group"><label>Bobina a usar</label><select id="q-spool" onchange="changeSpool()" style="-webkit-appearance:none"><option value="">Sin bobina (precio manual)</option></select><div class="rate-info" id="q-spool-warn"></div></div>
-              <div class="form-group">
-                <label class="q-gan" for="q-ganancia"><span>Tu ganancia</span><b><strong id="q-ganancia-val">100</strong> %</b></label>
-                <input type="range" id="q-ganancia" min="10" max="400" value="100" class="q-rango" oninput="document.getElementById('q-ganancia-val').textContent=this.value;saveCotizCfg();calcQuote()"/>
-              </div>
               <details class="plega" id="pl-costos"><summary><span><b>Costos de mi taller</b><small id="pl-costos-sub">Se guardan para la próxima vez</small></span><i class="fa-solid fa-chevron-right"></i></summary><div class="plega-c"><div class="cotiz-row-2"><div class="form-group"><label>Costo material ($/kg)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-costoMat" value="25.00" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/></div><div class="form-group">
                 <label>Amortización impresora ($/hr) <span class="cotiz-tip" title="Precio impresora / vida util en horas + electricidad + desgaste. Ej: $300 / 3000h = $0.10 + $0.02 elec + $0.02 desgaste = $0.14/hr">?</span></label>
                 <input type="text" inputmode="decimal" autocomplete="off" id="q-amort" value="0.15" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/>
@@ -2030,6 +2100,7 @@
           <button type="button" id="qb-btn" onclick="qPasoActual()<3?irPaso(qPasoActual()+1):saveQuote()">Siguiente</button>
         </div>`;
 
+      montaTeclado();
       applyCotizCfg();
       fillSpoolSelect();
       fillImpSelect();
@@ -2277,6 +2348,60 @@
       if(box.innerHTML!==html)box.innerHTML=html;
     }
     window.pickMat=v=>{const sel=document.getElementById('q-material');if(!sel||sel.value===v)return;sel.value=v;changeMaterial();};
+    // ── Teclado del cotizador: se toca un dato y se escribe con las teclas grandes. El tiempo se escribe corrido: 1 3 0 es 1 h 30 ──
+    let bqNuevo=true,bqTxt='',bqPuesto='',bqOjo=null;
+    const bqVale=()=>['q-gramos','q-horas','q-minutos','q-cant','q-ganancia'].map(i=>document.getElementById(i).value).join('|');
+    const bqCual=()=>document.getElementById('bq').dataset.c;
+    function bqElige(k){
+      const b=document.getElementById('bq');if(!b)return;
+      if(b.dataset.c==='tiempo'&&k!=='tiempo')bqOrdena();
+      if(k!=='ganancia')syncCotizLabels();
+      b.dataset.c=k;bqNuevo=true;bqTxt='';
+      b.querySelectorAll('.bq-c>*').forEach(e=>e.classList.toggle('on',e.dataset.c===k));
+      document.getElementById('bq-coma').disabled=k!=='gramos';
+    }
+    // 0 h 90 pasa a 1 h 30
+    function bqOrdena(){
+      const h=document.getElementById('q-horas'),m=document.getElementById('q-minutos'),v=pn(m.value)||0;
+      if(v>59){h.value=(pn(h.value)||0)+Math.floor(v/60);m.value=v%60;h.dispatchEvent(new Event('input',{bubbles:true}));}
+    }
+    window.bqTecla=t=>{
+      const k=bqCual(),avisa=e=>e.dispatchEvent(new Event('input',{bubbles:true}));
+      if(bqVale()!==bqPuesto)bqNuevo=true; // el valor cambió por otro lado (un archivo, el asistente): se empieza de nuevo
+      if(bqNuevo){bqTxt=t==='b'&&k!=='tiempo'?String(k==='ganancia'?document.getElementById('q-ganancia').value:document.getElementById('q-'+k).value).replace('.',','):t==='b'?String(+document.getElementById('q-horas').value||'')+String(document.getElementById('q-minutos').value||0).padStart(2,'0'):'';bqNuevo=false;}
+      if(t==='b')bqTxt=bqTxt.slice(0,-1);
+      else if(t===','){if(!bqTxt.includes(','))bqTxt=(bqTxt||'0')+',';}
+      else if(bqTxt.replace(',','').length<({gramos:6,tiempo:5,cant:4,ganancia:3})[k])bqTxt=(bqTxt==='0'?'':bqTxt)+t;
+      if(k==='tiempo'){
+        const h=document.getElementById('q-horas'),m=document.getElementById('q-minutos');
+        h.value=Number(bqTxt.slice(0,-2))||0;m.value=Number(bqTxt.slice(-2))||0;avisa(h);
+      }else if(k==='ganancia'){
+        const g=document.getElementById('q-ganancia');g.value=Math.max(10,Math.min(400,Number(bqTxt)||10));avisa(g);
+        document.getElementById('q-ganancia-val').textContent=bqTxt||'0'; // lo escrito; al salir queda el valor que vale
+      }else{const e=document.getElementById('q-'+k);e.value=bqTxt.replace(',','.').replace(/\.$/,'');avisa(e);}
+      bqPuesto=bqVale();
+    };
+    function montaTeclado(){
+      const b=document.getElementById('bq'),tactil=matchMedia('(pointer:coarse)').matches&&innerWidth<760;
+      b.querySelectorAll('.bq-c>*').forEach(e=>{
+        e.addEventListener('pointerdown',()=>bqElige(e.dataset.c));
+        e.addEventListener('focusin',()=>{if(bqCual()!==e.dataset.c)bqElige(e.dataset.c);});
+        e.querySelectorAll('input').forEach(i=>{if(tactil)i.inputMode='none';i.addEventListener('keydown',()=>{bqNuevo=true;});}); // en el teléfono no sale el teclado del sistema
+      });
+      b.querySelector('button[data-c="ganancia"]').addEventListener('click',()=>{if(!tactil)document.getElementById('q-ganancia').focus();});
+      document.getElementById('q-minutos').addEventListener('change',bqOrdena);
+      bqElige('gramos');
+      // Con el precio a la vista la barra de abajo solo lleva el botón; al bajar vuelve a mostrarlo
+      bqOjo?.disconnect();bqOjo=new IntersectionObserver(l=>document.getElementById('q-bar')?.classList.toggle('sola',l[l.length-1].isIntersecting),{threshold:.6});bqOjo.observe(document.getElementById('bq-p'));
+    }
+    // ¿Cuándo la imprimes? Las horas de cada impresora con esta pieza puesta en el primer hueco
+    function pintaCuando(){
+      const c=document.getElementById('q-agenda');if(!c)return;
+      const v=i=>pn(document.getElementById(i)?.value)||0;
+      const min=Math.round((v('q-horas')*60+v('q-minutos'))*Math.max(1,v('q-cant')))+quoteItems.reduce((s,i)=>s+(i.minutos||0)*(i.cant||1),0);
+      const h=min>0?agendaHTML(min,document.getElementById('q-impresora')?.value||''):'';
+      c.hidden=!h;c.innerHTML=h;
+    }
     // Precio siempre a la vista abajo en el teléfono
     function syncQuoteBar(){
       syncMatPills();
@@ -2294,7 +2419,10 @@
       const gan=num($('q-gan-usd')?.textContent)*(enLote?Number(cant)||1:1);
       $('qb-sub').textContent=(div?'En divisas':bs)+' · te quedan $'+fmt(gan);
       const s=(i,x)=>{const e=$(i);if(e)e.textContent=x;};
-      const g=$('q-ganancia');if(g)g.style.setProperty('--p',((g.value-g.min)/(g.max-g.min)*100).toFixed(1)+'%');
+      s('d-lbl',$('qb-lbl').textContent);s('d-price',$('qb-price').textContent);s('d-bs',(div?'En divisas':bs)+', te quedan $'+fmt(gan));
+      $('bq-p').classList.toggle('largo',$('d-price').textContent.length>8);
+      const g=$('q-ganancia');g.style.setProperty('--p',((g.value-g.min)/(g.max-g.min)*100).toFixed(1)+'%');
+      pintaCuando();
       s('pl-costos-sub','Filamento $'+fmt(pn($('q-costoMat').value)||0)+'/kg, máquina $'+fmt(pn($('q-amort').value)||0)+'/h, '+$('q-error').value+' % de fallas');
       const ex=[['argolla','argolla'],['nfc','NFC'],['pintura','pintura']].filter(([k])=>$('x-'+k)?.checked).map(k=>k[1]);
       s('pl-extras-sub',(ex.length?ex.join(', ')+' y ':'')+($('q-noempaque').checked?'sin empaque':(ex.length?'empaque':'Empaque')+' $'+fmt(pn($('q-emp-costo').value)||0)));
@@ -4169,7 +4297,8 @@
       document.getElementById('main-content').innerHTML=`
         <div class="page-title" style="margin-bottom:6px">Pedidos</div>
         ${ordersSeg(ordersView)}
-        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='impresoras'?impPanelHTML():ordersView==='trabajos'?bancoHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
+        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='impresoras'?impPanelHTML():ordersView==='trabajos'?bancoHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?`<div class="gj-mt">${tallerHTML()}</div>`+(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):(ordersSearch?'':`<div class="gj-mini" id="gj-mini">${gjMini()}</div>`)+ordersListHTML()}`;
+      if(ordersView==='estados')montaTaller();
       drawPedido();
     }
     function ordersKpis(){
@@ -4223,7 +4352,7 @@
     }
     function pedRow(q){
       const a=nextAct(q),[txt,mal]=pedEstado(q);
-      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small>${q.detalle?`<small class="ped-det">${esc(q.detalle)}</small>`:''}<small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
+      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):''}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}</small>${q.detalle?`<small class="ped-det">${esc(q.detalle)}</small>`:''}<small class="ped-est ${mal?'mal':''}">${esc(txt)}</small>${isWon(q)?capasHTML(q):''}</span></button><span class="ped-d"><b>$${fmt(qTotRef(q))}</b>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</span></div>`;
     }
     function ordersListHTML(){
       const filters=[['activos','En curso'],['cobrar','Por cobrar'],['cerrados','Cerrados'],['todos','Todos']];
@@ -5660,7 +5789,7 @@ ${JSON.stringify(asstPending())}`;
       unsubImp=onSnapshot(doc(db,'users',ws,'settings','impresoras'),s=>{
         impresoras=s.exists()?(s.data().lista||[]).filter(p=>p&&/^[a-z0-9]{3,20}$/.test(p.id||'')):null;
         if(activeTab==='cotizador')fillImpSelect();
-        else if(activeTab==='orders')render();
+        else if(activeTab==='orders'||activeTab==='dashboard')render();
         else if(activeTab==='settings'&&document.getElementById('imp-lista'))document.getElementById('imp-lista').innerHTML=impListaHTML();
       },()=>{});
     }
@@ -5759,6 +5888,7 @@ ${JSON.stringify(asstPending())}`;
     }
     function impInfo(){
       const el=document.getElementById('q-imp-info'),p=impDe(document.getElementById('q-impresora')?.value);
+      pintaCuando();
       const fo=document.getElementById('q-imp-foto');if(fo)fo.innerHTML=p?impEscena(p):'<span class="ip-esc"><i class="fa-solid fa-print"></i></span>';
       if(el)el.textContent=p?'Se cobra a $'+(Number(p.hora)||0).toFixed(3).replace('.',',')+' por hora de máquina.':'Elige una para usar su costo por hora.';
     }
@@ -5870,7 +6000,8 @@ ${JSON.stringify(asstPending())}`;
     function pintarVivo(){
       const a=document.getElementById('imp-prod');if(a)a.innerHTML=impProdDentro();
       const c=document.getElementById('imp-panel');if(c)c.innerHTML=impPanelDentro();
-      const h=document.getElementById('imp-ahora');if(h){h.innerHTML=impAhoraHTML();montaTaller();}
+      const h=document.getElementById('imp-ahora');if(h){h.innerHTML=impAhoraHTML();const g=document.getElementById('ag-home');if(g)g.innerHTML=agendaHTML();gjVivo();if(document.getElementById('mt'))montaTaller();}
+      const m=document.getElementById('gj-mini');if(m){const x=m.scrollLeft;m.innerHTML=gjMini();m.scrollLeft=x;}
       dibujarImp();
       const b=document.getElementById('imp-mon');if(b)b.innerHTML=monDentro();
     }
@@ -5969,11 +6100,32 @@ ${JSON.stringify(asstPending())}`;
           ${v&&(v.tb!==undefined||v.f.length)?`<span class="ip-pie">${impTemp('fa-temperature-half','Boquilla',v.tb,v.tbo)}${impTemp('fa-square','Cama',v.tc,v.tco)}<span class="ip-cs">${v.f.map(f=>`<i class="${f.on?'on':''}" style="background:${f.c}" title="${esc(f.t)}"></i>`).join('')}</span></span>`:''}
         </span></button>`;
     }
-    // En Inicio: lo que se está imprimiendo ahora mismo
-    function impAhoraHTML(){
-      const l=impTodas().filter(impTrabaja),f=impCortesHTML()+impFinTodos(3);if(!l.length)return f;
-      return f+`<div class="home-sec"><h3>Imprimiendo ahora</h3><button type="button" onclick="setOrdersView('impresoras')">Ver todas</button></div><div class="ip-ahora">${l.slice(0,3).map(i=>`<button type="button" class="ip ip--${i.e}" onclick="setOrdersView('impresoras')">${impEscena(i)}<span class="ip-cu"><span class="ip-pz">${esc(i.pieza||i.nombre)}</span><small class="ip-sub">${esc(i.nombre)} · ${i.falta?'falta '+fmtMin(i.falta):impEst(i).toLowerCase()}${!i.v?' (estimado)':''}</small>${i.pct!==undefined?`<span class="ip-bar"><i style="width:${i.pct}%"></i></span>`:''}</span></button>`).join('')}</div>`;
+    // ── Las horas de cada impresora: lo que imprime, lo que sigue y, si se está cotizando, dónde cabe la pieza nueva (min) ──
+    function agendaImps(){
+      const ya=Date.now(),dur=q=>(q.minutos||0)*(q.cant||1)*6e4;
+      return impTodas().map(i=>{
+        const b=[];let t=ya,sabe=true;
+        if(impTrabaja(i)){if(i.fin>ya){t=i.fin;b.push({a:ya,z:t,k:'ya',n:i.pieza||i.nombre,q:i.q});}else{sabe=false;b.push({a:ya,z:0,k:'ya',n:i.pieza||i.nombre,q:i.q});}}
+        for(const q of [...i.cola].filter(q=>q.id!==editingQuote?.id&&dur(q)>0).sort((a,c)=>(a.fechaEntrega||'9999').localeCompare(c.fechaEntrega||'9999'))){if(sabe)b.push({a:t,z:t+dur(q),k:'cola',n:qLabel(q),q});t+=dur(q);}
+        return {i,b,libre:t,sabe};
+      });
     }
+    function agendaHTML(min=0,elegida=''){
+      const ya=Date.now(),l=agendaImps();if(!l.length)return '';
+      let frase='';
+      if(min){
+        const fuera=x=>['apagada','sinsenal','detenida','nube'].includes(x.i.e)?1:0,op=l.filter(x=>x.sabe);
+        const m=elegida?op.find(x=>x.i.id===elegida):[...op].sort((a,b)=>fuera(a)-fuera(b)||a.libre-b.libre)[0];
+        if(m){const z=m.libre+min*6e4;m.b.push({a:m.libre,z,k:'nueva',n:'Esta pieza'});frase=`${m.libre>ya?'Después de lo que tiene, sale':'Si la pones ya, sale'} de ${esc(m.i.nombre)} <b>${horaFin(z)}</b>`;}
+        else frase='Esa impresora está ocupada y no dice a qué hora termina.';
+      }
+      const H=36e5,max=Math.max(ya+8*H,...l.flatMap(x=>x.b.map(b=>b.z))),n=[8,12,24,48,96,168].find(h=>ya+h*H>=max)||Math.ceil((max-ya)/864e5)*24,fin=ya+n*H,x=t=>Math.max(0,Math.min(100,(t-ya)/(fin-ya)*100));
+      const et=k=>{const d=new Date(ya+k*n*H/4);return k?n>24?d.toLocaleDateString('es-VE',{weekday:'short',day:'numeric'}).replace(/[.,]/g,''):d.toLocaleTimeString('es-VE',{hour:'numeric'}).replace(/\s/g,' ').replace(/a\. m\./,'am').replace(/p\. m\./,'pm'):'Ahora';};
+      const vis=l.sort((a,b)=>b.b.some(q=>q.k==='nueva')-a.b.some(q=>q.k==='nueva')).slice(0,6);
+      return `<div class="ag-h"><b>${min?'¿Cuándo la imprimes?':'Tus impresoras por horas'}</b>${min?'':`<button type="button" onclick="setOrdersView('produccion')">Ver cola</button>`}</div><div class="ag-g"><span></span><span class="ag-t">${[0,1,2,3].map(k=>`<i>${et(k)}</i>`).join('')}</span>${vis.map(r=>`<span class="ag-n">${esc(r.i.nombre)}</span><span class="ag-b">${r.b.map(b=>{const w=b.z?x(b.z)-x(b.a):26,s=`left:${x(b.a).toFixed(1)}%;width:${Math.max(w,2).toFixed(1)}%`,d=esc(b.n)+(b.z?', hasta '+horaFin(b.z):'');return b.q?`<button type="button" class="ag-${b.k}${b.z?'':' sin'}" style="${s}" title="${d}" aria-label="${d}" onclick="${min?'void 0':`openPedido('${b.q.id}')`}">${w>24?esc(firstName(b.q.cliente||'')||b.n):''}</button>`:`<span class="ag-${b.k}${b.z?'':' sin'}" style="${s}" title="${d}">${w>24?b.k==='nueva'?'Esta':esc(b.n):''}</span>`;}).join('')||'<em>Libre</em>'}</span>`).join('')}</div>${frase?`<p>${frase}</p>`:''}`;
+    }
+    // En Inicio: cortes de luz y piezas que ya terminaron (lo que imprime se ve en grande arriba)
+    const impAhoraHTML=()=>impCortesHTML()+impFinTodos(3);
     function impPanelHTML(){return `<div id="imp-panel">${impPanelDentro()}</div>`;}
     function impPanelDentro(){
       const l=impTodas(),ord={trabajando:0,libres:1,apagadas:2},n=g=>l.filter(i=>impGrupo(i)===g).length;
