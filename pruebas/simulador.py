@@ -6,7 +6,7 @@ sal=os.path.abspath(sys.argv[2])+'/'
 import shutil
 s=open(src+'index.html',encoding='utf-8').read()
 os.makedirs(sal,exist_ok=True)
-for f in ['app.css','pieza.js','logo-3dp.png','logo-3dp-icon.png','version.json','manifest.webmanifest','icono-192.png','icono-180.png','icono-512.png','seguimiento.html']:
+for f in ['app.css','pieza.js','taller3d.js','three-r170.min.js','logo-3dp.png','logo-3dp-icon.png','version.json','manifest.webmanifest','icono-192.png','icono-180.png','icono-512.png','seguimiento.html']:
     shutil.copy(src+f,sal+f)
 code=open(src+'app.js',encoding='utf-8').read()
 body=re.sub(r'import\s*\{[^}]*\}\s*from\s*"[^"]+";','',code)
@@ -31,6 +31,8 @@ const __fotos=window.__fotos={};const getDoc=async r=>{const f=r&&__fotos[r.path
 const __at=r=>{const p=r.path.split('/'),id=p.pop(),col=p[p.length-1];return col==='transactions'||col==='quotes'?[__db[col],id,p.join('/')]:null};
 let __n=0;
 const addDoc=async(c,d)=>{__db.log.push(['add',c.path,d]);const col=c.path.split('/').pop();if(__db[col]&&col!=='log'){__db[col]['a'+(++__n)]=d;__emit(c.path);}return{id:'a'+__n}};
+const GoogleAuthProvider=class{static credential(){return{}}addScope(){}setCustomParameters(){}};const OAuthProvider=class{static credential(){return{}}addScope(){}setCustomParameters(){}};const browserPopupRedirectResolver=async()=>({});const sendEmailVerification=async()=>({});const signInWithPopup=async()=>({});const updateCurrentUser=async()=>({});const updateProfile=async()=>({});const browserLocalPersistence={type:'browserLocalPersistence'};const browserSessionPersistence={type:'browserSessionPersistence'};const indexedDBLocalPersistence={type:'indexedDBLocalPersistence'};
+const writeBatch=()=>{const l=[];return{update:(r,d)=>l.push([r,d]),set:(r,d)=>l.push([r,d]),delete(){},commit:async()=>{for(const [r,d] of l)await updateDoc(r,d)}}};
 const setDoc=async(r,d)=>{if(r.path.startsWith('fotos/')||r.path.endsWith('/taller-antes'))__fotos[r.path]=d;__db.log.push(['set',r.path,d]);const s=__at(r);if(s){s[0][s[1]]=d;__emit(s[2]);}};
 const updateDoc=async(r,d)=>{__db.log.push(['update',r.path,d]);const s=__at(r);if(s){s[0][s[1]]={...s[0][s[1]],...d};__emit(s[2]);}};
 const deleteDoc=async r=>{__db.log.push(['delete',r.path]);const s=__at(r);if(s){delete s[0][s[1]];__emit(s[2]);}};

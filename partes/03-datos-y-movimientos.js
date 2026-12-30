@@ -8,13 +8,24 @@
       },()=>{});
     }
 
-    // Qué parte de un pedido (0 a 1) cubre un movimiento. Los antiguos no la tienen guardada: se calcula.
+    // Qué parte de un pedido (0 a 1) cubre un movimiento. Se calcula siempre con el dinero del pago y el precio
+    // actual del pedido: así, si el pedido se edita, los pagos viejos siguen valiendo lo que son.
     let editingTx=null;
     const r4=n=>Math.round(n*1e4)/1e4;
     function fracFor(usd,currency,q){const tot=currency==='Bs'?qTotRef(q):qTotDiv(q);return tot>0?usd/tot:0;}
     function txFrac(tx,q){
-      if(typeof tx.quoteFrac==='number')return tx.quoteFrac;
       return tx.type==='Ingreso'?fracFor(tx.amount||0,tx.currency,q):0;
+    }
+    // Lo cobrado de un pedido sin contar un pago (el que se edita o se borra). El resto es lo que se marcó
+    // como cobrado sin un movimiento que lo respalde; menos de 0,2 % es solo redondeo de la tasa.
+    function pagosDe(q){return allTxs.filter(t=>t.quoteId===q.id);}
+    function sinRespaldo(q){const r=(q.paidFrac||0)-Math.min(1,pagosDe(q).reduce((s,t)=>s+txFrac(t,q),0));return r>0.002?r:0;}
+    function cobradoSin(q,txId){return pagosDe(q).filter(t=>t.id!==txId).reduce((s,t)=>s+txFrac(t,q),0)+sinRespaldo(q);}
+    // Al cambiar el precio de un pedido: el mismo dinero, sobre el total nuevo
+    function cobradoCon(prev,nuevo){
+      const a=qTotRef(prev),b=qTotRef(nuevo);if(!(b>0))return prev.paidFrac||0;
+      const f=r4(Math.min(1,pagosDe(prev).reduce((s,t)=>s+txFrac(t,nuevo),0)+sinRespaldo(prev)*a/b));
+      return f>0.999?1:f;
     }
     function setPaid(q,paidFrac){
       if(paidFrac>0.999)paidFrac=1; // el redondeo de la tasa no deja centavos pendientes
@@ -91,12 +102,7 @@
       const q=qid?findQ(qid):null;
       let paid=null;
       if(q){
-        const prev=old?txFrac(old,q):0;
-        const same=old&&old.type===type&&old.currency===currency&&Math.abs((old.amount||0)-amountUSD)<0.005;
-        const next=type!=='Ingreso'?0:same?prev:fracFor(amountUSD,currency,q);
-        const base=Math.max(0,(q.paidFrac||0)-prev);
-        paid=r4(Math.min(1,base+next));
-        data.quoteFrac=r4(paid-base);
+        paid=r4(Math.min(1,cobradoSin(q,old?.id)+(type==='Ingreso'?fracFor(amountUSD,currency,q):0)));
       }
       try{
         if(old)await updateDoc(doc(db,'users',ws,'transactions',old.id),{...data,editedAt:serverTimestamp(),editedBy:currentUser.email||''});
@@ -135,11 +141,12 @@
       const q=tx.quoteId?findQ(tx.quoteId):null;
       const sinUsar=(tx.bobinas||[]).map(b=>spools.find(s=>s.id===b)).filter(s=>s&&(s.restante||0)>=(s.peso||0)-0.5);
       if(!confirm('¿Eliminar este movimiento?\n'+(tx.concept||'')+' · $'+fmt(tx.amount||0)+(q?'\nTambién se descuenta de lo cobrado en '+q.num+'.':'')+(sinUsar.length?'\nTambién se quitan del inventario '+sinUsar.length+' bobina'+(sinUsar.length>1?'s':'')+' sin usar.':'')))return;
+      const queda=q?r4(Math.min(1,cobradoSin(q,id))):0; // antes de borrarlo
       try{await deleteDoc(doc(db,'users',ws,'transactions',id));}
       catch(_){showToast('No se pudo eliminar','err');return;}
       if(desdeForm)closeForm();
       sinUsar.forEach(s=>deleteDoc(sDoc(s.id)).catch(()=>{}));
-      if(q){const f=txFrac(tx,q);if(f)setPaid(q,r4(Math.max(0,(q.paidFrac||0)-f)));}
+      if(q&&queda!==(q.paidFrac||0))setPaid(q,queda);
       // El comprobante del cliente vuelve a quedar pendiente de revisar
       if(tx.proofId)updateDoc(doc(db,'comprobantes',tx.proofId),{estado:'nuevo'}).catch(()=>{});
       showToast('Eliminado');
@@ -150,6 +157,7 @@
       if(activeTab==='cotizador'&&tab!=='cotizador')autoSaveQuote(); // salir del cotizador no pierde nada
       if(tab==='cotizador'&&activeTab!=='cotizador')qPaso=1;
       if(tab==='settings')ajAbierto=ajPedido;ajPedido='';
+      if(activeTab!==tab)document.getElementById('main-content').scrollTop=0; // cada pestaña empieza arriba
       activeTab=tab;
       document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===(tab==='history'?'orders':tab==='converter'?'dashboard':tab)));
       render();
@@ -230,7 +238,7 @@
     // Copia completa de todo lo que guarda la app, en un solo archivo
     window.exportBackup=()=>{
       const data={app:'3dproject.ve Finanzas',version:APP_VERSION,fecha:new Date().toISOString(),
-        movimientos:allTxs,pedidos:quotes,bobinas:spools,ajustes:{cobro:cobroCfg,cotizador:cotizCfg}};
+        movimientos:allTxs,pedidos:quotes,bobinas:spools,ajustes:{cobro:cobroCfg,cotizador:cotizCfg,impresoras:misImpresoras()}};
       downloadBlob('Respaldo_'+slugTaller()+'_'+today()+'.json',new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
       try{localStorage.setItem('3dp-backup-at',new Date().toISOString());}catch(_){}
       showToast('Respaldo descargado ✓');
@@ -329,6 +337,6 @@
     function showToast(msg,type='ok'){
       const t=document.getElementById('toast');
       t.textContent=msg;t.className='toast show'+(type==='err'?' err':'');
-      setTimeout(()=>t.className='toast',3000);
+      clearTimeout(t._fin);t._fin=setTimeout(()=>t.className='toast',msg.length>60?5500:3000); // los largos duran más
     }
 

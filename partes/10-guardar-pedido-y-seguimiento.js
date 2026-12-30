@@ -58,6 +58,7 @@
         costMat:multi?(gTot>0?sum(i=>i.costMat*i.gramos*i.cant)/gTot:0):c.costMat,
         colchon:r2(sum(i=>i.colchon||0)),   // $ ya cobrados de más por fallas (material + máquina)
         spoolId:multi?'':c.spoolId,dims:multi?'':(c.dims||''),items:multi?P:[],
+        impresoraId:P.every(i=>(i.impresoraId||'')===(c.impresoraId||''))?(c.impresoraId||''):'',
         noPack:!!L.noPack,envio:!!L.envio,fechaEntrega:L.fecha||'',validDays:L.validez,validUntil:Date.now()+L.validez*864e5,
         draft:quoteDraft||{},updatedAt:serverTimestamp()
       };
@@ -67,13 +68,11 @@
       if(prev&&isWon(prev)){
         if(auto)return;
         if(!confirm(prev.num+' ya está confirmado. ¿Guardar los cambios?'+(prev.track?' El cliente verá el pedido actualizado en su enlace.':'')))return;
-        const oldTot=qTotRef(prev);
         // mismo precio y cantidad: se respeta el precio que se congeló al confirmar (no se recalcula con la tasa de hoy)
         if(data.cant===(prev.cant||1)&&r2(data.precioUSD)===r2(prev.precioUSD||0)&&prev.refUnit>0)data.refUnit=prev.refUnit;
         data.bcvRate=prev.bcvRate||data.bcvRate;
-        const newTot=data.refUnit*data.cant;
         // lo ya cobrado se mantiene en dinero; cambia solo el porcentaje
-        data.paidFrac=newTot>0?Math.min(1,Math.round((prev.paidFrac||0)*oldTot/newTot*10000)/10000):(prev.paidFrac||0);
+        data.paidFrac=cobradoCon(prev,{...prev,...data});
         // filamento: se devuelve lo descontado antes y se descuenta lo nuevo
         const use={};
         P.forEach(i=>{if(i.spoolId&&spools.some(s=>s.id===i.spoolId))use[i.spoolId]=r2((use[i.spoolId]||0)+(i.gramos||0)*(i.cant||1)*(1+(i.errPct||0)/100));});
@@ -130,15 +129,64 @@
       setDirty(false);
       goTab('cotizador');
     };
-    async function qUpdate(id,patch,okMsg){
+    // Repetir: una cotización nueva con las mismas piezas y los costos de hoy. El pedido original no se toca
+    window.repetirPedido=id=>{
+      const q=findQ(id);if(!q)return;
+      if(!canWrite()){showToast(roMsg(),'err');return;}
+      const desc=!!(q.premio||q.referido);let aMano=false;
+      const base=isMulti(q)?q.items:[q];
+      const pon=i=>{
+        const m=i.minutos||0,o=i.draft&&Object.keys(i.draft).length?{...i.draft}:{'q-pieza':i.pieza||'','q-cant':String(i.cant||1),'q-gramos':nv(i.gramos||0),'q-horas':String(Math.floor(m/60)),'q-minutos':String(Math.round(m%60)),'q-material':String(i.material||'PLA').split(' / ')[0]};
+        SHARED_FIELDS.forEach(k=>delete o[k]);
+        // Lo que cuesta hoy, no lo que costaba aquel día
+        ['q-mano','q-emp-costo','q-error','x-argolla-precio','x-nfc-precio','x-pintura-costo'].forEach(k=>delete o[k]);
+        const s=spools.find(x=>x.id===o['q-spool']),p=impDe(o['q-impresora']);
+        if(!s)delete o['q-spool'];if(!p)delete o['q-impresora'];
+        o['q-costoMat']=Number(s&&s.peso>0?s.costo/s.peso*1000:cotizCfg.matPrices?.[o['q-material']]??cotizCfg.costoMat).toFixed(2);
+        o['q-amort']=nv(p?p.hora:cotizCfg.amort);
+        // El premio o el descuento por recomendado era solo para aquel pedido
+        if(desc)delete o['q-manual'];else if(pn(o['q-manual'])>0)aMano=true;
+        return {...o,...com};
+      };
+      const com={};
+      ['q-modo','q-noempaque','q-entrega','q-divisas','q-detalle'].forEach(k=>{if(q.draft&&k in q.draft)com[k]=q.draft[k];});
+      Object.assign(com,{'q-cliente':/^cliente particular$/i.test(q.cliente||'')?'':q.cliente||'','q-telefono':q.telefono||'','q-detalle':q.detalle||'','q-entrega':!!q.envio,'q-noempaque':!!q.noPack,'q-divisas':!!q.div});
+      setItems([]);setEditing(null);
+      // Cada pieza pasa por el formulario para que su precio salga con las cuentas de hoy
+      base.forEach((i,k)=>{
+        setDraft(pon(i));
+        if(k)renderCotizador();else goTab('cotizador');
+        if(k<base.length-1)setItems([...quoteItems,currentItem()||i]);
+      });
+      if(base.length>1)renderCotizador();
+      irPaso(1);setDirty(true);
+      showToast('Copia de '+q.num+' con los costos de hoy. '+(aMano?'El precio lo habías puesto a mano: revísalo.':desc?'Sin el descuento de aquella vez.':'Revísala y guárdala.'));
+    };
+    // bobinas: {id: gramos que se suman o restan}. Se guardan junto con el pedido: o pasa todo o no pasa nada
+    async function qUpdate(id,patch,okMsg,bobinas){
       if(!canWrite()){showToast(roMsg(),'err');return false;}
-      try{await updateDoc(qDoc(id),{...patch,updatedAt:serverTimestamp()});if(okMsg)showToast(okMsg);return true;}
+      try{
+        const b=writeBatch(db);
+        b.update(qDoc(id),{...patch,updatedAt:serverTimestamp()});
+        Object.entries(bobinas||{}).forEach(([sid,g])=>{if(g&&spools.some(s=>s.id===sid))b.update(sDoc(sid),{restante:increment(g)});});
+        await b.commit();if(okMsg)showToast(okMsg);return true;}
       catch(_){showToast('No se pudo actualizar el pedido','err');return false;}
     }
+    const cambiando=new Set(); // pedidos cuyo cambio de etapa se está guardando
     window.setQuoteStatus=async(id,st,extra)=>{
       const q=findQ(id);if(!q)return;
       if(!canWrite()){showToast(roMsg(),'err');return;}
-      const patch={status:st,...(extra||{})};
+      if(cambiando.has(id))return; // segundo toque mientras se guarda el primero
+      if(st==='imprimiendo'&&!extra&&!impDe(q.impresoraId)){
+        const l=misImpresoras();
+        if(l.length===1)extra={impresoraId:l[0].id};else if(l.length){elegirImp(q);return;}
+      }
+      const patch={status:st,...(extra||{})},bobinas={};
+      // Al salir de impresión queda anotado cuánto tardó la máquina
+      if(q.status==='imprimiendo'&&['empacando','lista'].includes(st)){
+        const t=impTermino(q);
+        if(t&&!t.est)patch.impReal=impSuma(q,t);else if(q.impReal)patch.impReal={...q.impReal,parcial:true};
+      }
       if(st==='rechazada'){
         const m=prompt('¿Por qué se perdió '+q.num+'?\n1 · Precio alto\n2 · No respondió\n3 · Tiempo de entrega\n4 · Compró en otro lado\n5 · Otro\n\nEscribe el número o el motivo:','2');
         if(m===null)return;
@@ -157,13 +205,13 @@
         if(cortas.length&&!confirm('No alcanza el filamento para '+q.num+':\n'+cortas.join('\n')+'\n\n¿Confirmar el pedido de todas formas?'))return;
         patch.spoolUse=Object.entries(use).map(([sid,grams])=>({id:sid,g:grams}));
         patch.spoolUsed=0;
-        patch.spoolUse.forEach(u=>updateDoc(sDoc(u.id),{restante:increment(-u.g)}).catch(()=>{}));
+        patch.spoolUse.forEach(u=>{bobinas[u.id]=-u.g;});
         if(!q.track)patch.track=newToken();
       }
       if(st==='rechazada'){
         // devuelve el filamento a las bobinas
-        (q.spoolUse||[]).forEach(u=>updateDoc(sDoc(u.id),{restante:increment(u.g)}).catch(()=>{}));
-        if(q.spoolUsed&&q.spoolId)updateDoc(sDoc(q.spoolId),{restante:increment(q.spoolUsed)}).catch(()=>{});
+        (q.spoolUse||[]).forEach(u=>{bobinas[u.id]=(bobinas[u.id]||0)+u.g;});
+        if(q.spoolUsed&&q.spoolId)bobinas[q.spoolId]=(bobinas[q.spoolId]||0)+q.spoolUsed;
         patch.spoolUsed=0;patch.spoolUse=[];
       }
       if(st==='enviada'&&!q.sentAt)patch.sentAt=Date.now();
@@ -177,7 +225,11 @@
       const STG={imprimiendo:'imprimiendo',empacando:'empacando',lista:'listo'};
       const stageMsg=!autoSend&&STG[st]&&isWon(q)&&WON.indexOf(st)>WON.indexOf(q.status)&&waPhone(q.telefono);
       if(stageMsg&&!auto&&autoMsgOn())window.open(waLink(after,STG[st]),'_blank','noopener');
-      if(!await qUpdate(id,patch,q.num+': '+Q_STATUS[st]))return;
+      // Sin internet el guardado no termina hasta que vuelve la señal, pero el pedido ya cambió en el teléfono: basta un momento
+      cambiando.add(id);setTimeout(()=>cambiando.delete(id),3000);
+      const listo=await qUpdate(id,patch,q.num+': '+Q_STATUS[st],bobinas);
+      cambiando.delete(id);
+      if(!listo)return;
       if(stageMsg&&auto)autoWA(after,STG[st]);
       if(after.track){
         const ok=await pushTrack(after);
@@ -346,10 +398,10 @@
     // Entrega: se piden los datos reales para que la app aprenda
     window.deliverQuote=id=>{
       const q=findQ(id);if(!q)return;
-      const est=(q.real?.min)??(q.minutos||0)*(q.cant||1);
+      const cot=(q.minutos||0)*(q.cant||1),med=q.impReal?.min>0&&!q.impReal.parcial?q.impReal.min:0,est=(q.real?.min)??(med||cot);
       openModal('Entregar '+q.num,`
         <div class="settings-desc">Con estos datos reales la app ajusta tus próximas cotizaciones.</div>
-        <div class="form-group"><label>Tiempo real de impresión (minutos, todo el pedido)</label><input type="number" id="dl-min" min="0" value="${est}"/><div class="rate-info">Cotizado: ${fmtMin(est)}</div></div>
+        <div class="form-group"><label>Tiempo real de impresión (minutos, todo el pedido)</label><input type="number" id="dl-min" min="0" value="${est}"/><div class="rate-info">${med?`Lo midió la impresora: ${fmtMin(med)}. `:''}Cotizado: ${fmtMin(cot)}</div></div>
         <div class="form-group"><label>Filamento perdido en fallas (gramos)</label><input type="number" id="dl-waste" min="0" value="0"/><div class="rate-info">Pon 0 si todo salió bien a la primera.</div></div>${q.envio?`<div class="form-group"><label>Número de guía (opcional)</label><input type="text" id="dl-guia" maxlength="40" value="${esc(q.guia||'')}"/><div class="rate-info">El cliente lo verá en su enlace de seguimiento.</div></div>`:''}`,
         async()=>{
           const min=Math.max(0,pn(document.getElementById('dl-min').value)||0);

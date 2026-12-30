@@ -10,7 +10,7 @@
       document.querySelectorAll('.pasos3 button').forEach(b=>{const k=+b.dataset.ir;b.className=k===qPaso?'on':k<qPaso?'ya':'';b.setAttribute('aria-selected',k===qPaso);});
       document.getElementById('q-atras').style.visibility=qPaso>1?'':'hidden';
       document.getElementById('q-sig').style.visibility=qPaso<3?'':'hidden';
-      document.getElementById('q-bar').hidden=qPaso<3; // el precio solo sale en el último paso
+      const sb=document.getElementById('qb-btn');if(sb)sb.textContent=qPaso<3?'Siguiente':'Guardar'; // el precio se ve en los tres pasos
       if(!quieto)document.getElementById('main-content').scrollTop=0;
     };
     function renderCotizador(){
@@ -27,6 +27,24 @@
           <div class="cotiz-form-card">
             <div id="edit-banner-slot">${editingBanner()}</div>
             <section class="paso" data-p="1" aria-label="Pieza">
+              <div class="bq" id="bq" data-c="gramos">
+                <label class="bq-n"><input type="text" id="q-pieza" placeholder="Nombre de la pieza" value="Pieza Personalizada" oninput="calcQuote()" onfocus="if(this.value==='Pieza Personalizada')this.select()" aria-label="Nombre de la pieza"/><i class="fa-solid fa-pen" aria-hidden="true"></i></label>
+                <div class="bq-p" id="bq-p"><small id="d-lbl">Precio para el cliente</small><b id="d-price">$0,00</b><small id="d-bs"></small></div>
+                <div class="bq-c">
+                  <label data-c="gramos"><span>Gramos</span><input type="number" inputmode="decimal" id="q-gramos" value="25" min="1" oninput="calcQuote()"/></label>
+                  <div data-c="tiempo"><span>Tiempo</span><span class="bq-t"><input type="number" inputmode="numeric" id="q-horas" value="1" min="0" oninput="calcQuote()" aria-label="Horas"/><i>h</i><input type="number" inputmode="numeric" id="q-minutos" value="30" min="0" max="59" oninput="calcQuote()" aria-label="Minutos"/></span></div>
+                  <label data-c="cant"><span>Piezas</span><input type="number" inputmode="numeric" id="q-cant" value="1" min="1" oninput="calcQuote()"/></label>
+                  <button type="button" data-c="ganancia" aria-label="Ganancia"><span>Ganas</span><b><span id="q-ganancia-val">100</span> %</b></button>
+                </div>
+                <div class="bq-g"><label for="q-ganancia">Desliza o escribe tu ganancia</label><input type="range" id="q-ganancia" min="10" max="400" value="100" class="q-rango" oninput="document.getElementById('q-ganancia-val').textContent=this.value;saveCotizCfg();calcQuote()"/></div>
+              <div class="form-group bq-mat"><label>Material</label>
+                <select id="q-material" class="mat-sel" onchange="changeMaterial()" style="-webkit-appearance:none">
+                  <option>PLA</option><option>PETG</option><option>ABS</option><option>TPU</option>
+                </select>
+                <div class="mat-pills" id="mat-pills" role="radiogroup" aria-label="Material"></div>
+              </div>
+                <div class="bq-k" role="group" aria-label="Teclado de números"><button type="button" onclick="bqTecla('1')">1</button><button type="button" onclick="bqTecla('2')">2</button><button type="button" onclick="bqTecla('3')">3</button><button type="button" onclick="bqTecla('4')">4</button><button type="button" onclick="bqTecla('5')">5</button><button type="button" onclick="bqTecla('6')">6</button><button type="button" onclick="bqTecla('7')">7</button><button type="button" onclick="bqTecla('8')">8</button><button type="button" onclick="bqTecla('9')">9</button><button type="button" onclick="bqTecla(',')" id="bq-coma" aria-label="Coma">,</button><button type="button" onclick="bqTecla('0')">0</button><button type="button" onclick="bqTecla('b')" aria-label="Borrar"><i class="fa-solid fa-delete-left"></i></button></div>
+              </div>
               ${piecesHTML()}
               <div class="file-drop" id="file-drop" onclick="document.getElementById('gfile').click()"
               ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')"
@@ -35,24 +53,14 @@
               <div><strong>Sube el archivo 3D</strong><span id="file-drop-sub">STL, 3MF o G-code: llena los gramos y el tiempo</span></div>
               <input type="file" id="gfile" accept=".gcode,.gco,.g,.3mf,.stl" hidden onclick="event.stopPropagation()" onchange="loadPrintFile(this.files[0]);this.value=''"/>
             </div>
+              <div class="form-group"><label>Bobina a usar</label><select id="q-spool" onchange="changeSpool()" style="-webkit-appearance:none"><option value="">Sin bobina (precio manual)</option></select><div class="rate-info" id="q-spool-warn"></div></div>
+              <div class="form-group q-imp" id="q-imp-box" style="display:none"><div id="q-imp-foto"></div><div class="q-imp-t"><label for="q-impresora">Se imprime en</label><select id="q-impresora" onchange="changeImpresora()" style="-webkit-appearance:none"></select><div class="rate-info" id="q-imp-info"></div></div></div>
+              <div class="ag" id="q-agenda" hidden></div>
               <div class="tpl-row">
               <select id="tpl-select" onchange="useTemplate(this.value)" style="-webkit-appearance:none" aria-label="Plantillas"><option value="">Plantillas: elige un producto guardado…</option></select>
               <button class="btn-ghost" onclick="saveTemplate()" title="Guardar esta pieza como plantilla" aria-label="Guardar como plantilla"><i class="fa-solid fa-bookmark"></i></button>
               <button class="btn-ghost" onclick="manageTemplates()" title="Ver y eliminar plantillas" aria-label="Administrar plantillas"><i class="fa-solid fa-list-ul"></i></button>
             </div>
-              <div class="form-group"><label>Nombre de la pieza</label><input type="text" id="q-pieza" placeholder="Ej: Engranaje" value="Pieza Personalizada" oninput="calcQuote()"/></div>
-              <div class="cotiz-num"><div class="form-group"><label>Gramos</label><input type="number" id="q-gramos" value="25" min="1" oninput="calcQuote()"/></div><div class="form-group"><label>Horas</label><input type="number" id="q-horas" value="1" min="0" oninput="calcQuote()"/></div><div class="form-group"><label>Min</label><input type="number" id="q-minutos" value="30" min="0" max="59" oninput="calcQuote()"/></div><div class="form-group"><label>Cantidad</label><input type="number" id="q-cant" value="1" min="1" oninput="calcQuote()"/></div></div>
-              <div class="form-group"><label>Material</label>
-                <select id="q-material" class="mat-sel" onchange="changeMaterial()" style="-webkit-appearance:none">
-                  <option>PLA</option><option>PETG</option><option>ABS</option><option>TPU</option>
-                </select>
-                <div class="mat-pills" id="mat-pills" role="radiogroup" aria-label="Material"></div>
-              </div>
-              <div class="form-group"><label>Bobina a usar</label><select id="q-spool" onchange="changeSpool()" style="-webkit-appearance:none"><option value="">Sin bobina (precio manual)</option></select><div class="rate-info" id="q-spool-warn"></div></div>
-              <div class="form-group">
-                <label>Tu ganancia: <strong id="q-ganancia-val">100</strong> %</label>
-                <input type="range" id="q-ganancia" min="10" max="400" value="100" style="width:100%;accent-color:var(--green);margin-top:8px" oninput="document.getElementById('q-ganancia-val').textContent=this.value;saveCotizCfg();calcQuote()"/>
-              </div>
               <details class="plega" id="pl-costos"><summary><span><b>Costos de mi taller</b><small id="pl-costos-sub">Se guardan para la próxima vez</small></span><i class="fa-solid fa-chevron-right"></i></summary><div class="plega-c"><div class="cotiz-row-2"><div class="form-group"><label>Costo material ($/kg)</label><input type="text" inputmode="decimal" autocomplete="off" id="q-costoMat" value="25.00" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/></div><div class="form-group">
                 <label>Amortización impresora ($/hr) <span class="cotiz-tip" title="Precio impresora / vida util en horas + electricidad + desgaste. Ej: $300 / 3000h = $0.10 + $0.02 elec + $0.02 desgaste = $0.14/hr">?</span></label>
                 <input type="text" inputmode="decimal" autocomplete="off" id="q-amort" value="0.15" step="0.01" min="0" oninput="saveCotizCfg();calcQuote()"/>
@@ -211,13 +219,15 @@
             </div>
           </div>
         </div>
-        <div class="qbar" id="q-bar" hidden>
+        <div class="qbar" id="q-bar">
           <div class="qbar-p"><small id="qb-lbl">Precio para el cliente</small><b id="qb-price">$0,00</b><small id="qb-sub"></small></div>
-          <button type="button" id="qb-btn" onclick="saveQuote()">Guardar</button>
+          <button type="button" id="qb-btn" onclick="qPasoActual()<3?irPaso(qPasoActual()+1):saveQuote()">Siguiente</button>
         </div>`;
 
+      montaTeclado();
       applyCotizCfg();
       fillSpoolSelect();
+      fillImpSelect();
       fillTemplates();
       fillClients();
       restoreQuoteDraft();           // recupera la cotización que estaba en curso
@@ -462,6 +472,60 @@
       if(box.innerHTML!==html)box.innerHTML=html;
     }
     window.pickMat=v=>{const sel=document.getElementById('q-material');if(!sel||sel.value===v)return;sel.value=v;changeMaterial();};
+    // ── Teclado del cotizador: se toca un dato y se escribe con las teclas grandes. El tiempo se escribe corrido: 1 3 0 es 1 h 30 ──
+    let bqNuevo=true,bqTxt='',bqPuesto='',bqOjo=null;
+    const bqVale=()=>['q-gramos','q-horas','q-minutos','q-cant','q-ganancia'].map(i=>document.getElementById(i).value).join('|');
+    const bqCual=()=>document.getElementById('bq').dataset.c;
+    function bqElige(k){
+      const b=document.getElementById('bq');if(!b)return;
+      if(b.dataset.c==='tiempo'&&k!=='tiempo')bqOrdena();
+      if(k!=='ganancia')syncCotizLabels();
+      b.dataset.c=k;bqNuevo=true;bqTxt='';
+      b.querySelectorAll('.bq-c>*').forEach(e=>e.classList.toggle('on',e.dataset.c===k));
+      document.getElementById('bq-coma').disabled=k!=='gramos';
+    }
+    // 0 h 90 pasa a 1 h 30
+    function bqOrdena(){
+      const h=document.getElementById('q-horas'),m=document.getElementById('q-minutos'),v=pn(m.value)||0;
+      if(v>59){h.value=(pn(h.value)||0)+Math.floor(v/60);m.value=v%60;h.dispatchEvent(new Event('input',{bubbles:true}));}
+    }
+    window.bqTecla=t=>{
+      const k=bqCual(),avisa=e=>e.dispatchEvent(new Event('input',{bubbles:true}));
+      if(bqVale()!==bqPuesto)bqNuevo=true; // el valor cambió por otro lado (un archivo, el asistente): se empieza de nuevo
+      if(bqNuevo){bqTxt=t==='b'&&k!=='tiempo'?String(k==='ganancia'?document.getElementById('q-ganancia').value:document.getElementById('q-'+k).value).replace('.',','):t==='b'?String(+document.getElementById('q-horas').value||'')+String(document.getElementById('q-minutos').value||0).padStart(2,'0'):'';bqNuevo=false;}
+      if(t==='b')bqTxt=bqTxt.slice(0,-1);
+      else if(t===','){if(!bqTxt.includes(','))bqTxt=(bqTxt||'0')+',';}
+      else if(bqTxt.replace(',','').length<({gramos:6,tiempo:5,cant:4,ganancia:3})[k])bqTxt=(bqTxt==='0'?'':bqTxt)+t;
+      if(k==='tiempo'){
+        const h=document.getElementById('q-horas'),m=document.getElementById('q-minutos');
+        h.value=Number(bqTxt.slice(0,-2))||0;m.value=Number(bqTxt.slice(-2))||0;avisa(h);
+      }else if(k==='ganancia'){
+        const g=document.getElementById('q-ganancia');g.value=Math.max(10,Math.min(400,Number(bqTxt)||10));avisa(g);
+        document.getElementById('q-ganancia-val').textContent=bqTxt||'0'; // lo escrito; al salir queda el valor que vale
+      }else{const e=document.getElementById('q-'+k);e.value=bqTxt.replace(',','.').replace(/\.$/,'');avisa(e);}
+      bqPuesto=bqVale();
+    };
+    function montaTeclado(){
+      const b=document.getElementById('bq'),tactil=matchMedia('(pointer:coarse)').matches&&innerWidth<760;
+      b.querySelectorAll('.bq-c>*').forEach(e=>{
+        e.addEventListener('pointerdown',()=>bqElige(e.dataset.c));
+        e.addEventListener('focusin',()=>{if(bqCual()!==e.dataset.c)bqElige(e.dataset.c);});
+        e.querySelectorAll('input').forEach(i=>{if(tactil)i.inputMode='none';i.addEventListener('keydown',()=>{bqNuevo=true;});}); // en el teléfono no sale el teclado del sistema
+      });
+      b.querySelector('button[data-c="ganancia"]').addEventListener('click',()=>{if(!tactil)document.getElementById('q-ganancia').focus();});
+      document.getElementById('q-minutos').addEventListener('change',bqOrdena);
+      bqElige('gramos');
+      // Con el precio a la vista la barra de abajo solo lleva el botón; al bajar vuelve a mostrarlo
+      bqOjo?.disconnect();bqOjo=new IntersectionObserver(l=>document.getElementById('q-bar')?.classList.toggle('sola',l[l.length-1].isIntersecting),{threshold:.6});bqOjo.observe(document.getElementById('bq-p'));
+    }
+    // ¿Cuándo la imprimes? Las horas de cada impresora con esta pieza puesta en el primer hueco
+    function pintaCuando(){
+      const c=document.getElementById('q-agenda');if(!c)return;
+      const v=i=>pn(document.getElementById(i)?.value)||0;
+      const min=Math.round((v('q-horas')*60+v('q-minutos'))*Math.max(1,v('q-cant')))+quoteItems.reduce((s,i)=>s+(i.minutos||0)*(i.cant||1),0);
+      const h=min>0?agendaHTML(min,document.getElementById('q-impresora')?.value||''):'';
+      c.hidden=!h;c.innerHTML=h;
+    }
     // Precio siempre a la vista abajo en el teléfono
     function syncQuoteBar(){
       syncMatPills();
@@ -479,6 +543,10 @@
       const gan=num($('q-gan-usd')?.textContent)*(enLote?Number(cant)||1:1);
       $('qb-sub').textContent=(div?'En divisas':bs)+' · te quedan $'+fmt(gan);
       const s=(i,x)=>{const e=$(i);if(e)e.textContent=x;};
+      s('d-lbl',$('qb-lbl').textContent);s('d-price',$('qb-price').textContent);s('d-bs',(div?'En divisas':bs)+', te quedan $'+fmt(gan));
+      $('bq-p').classList.toggle('largo',$('d-price').textContent.length>8);
+      const g=$('q-ganancia');g.style.setProperty('--p',((g.value-g.min)/(g.max-g.min)*100).toFixed(1)+'%');
+      pintaCuando();
       s('pl-costos-sub','Filamento $'+fmt(pn($('q-costoMat').value)||0)+'/kg, máquina $'+fmt(pn($('q-amort').value)||0)+'/h, '+$('q-error').value+' % de fallas');
       const ex=[['argolla','argolla'],['nfc','NFC'],['pintura','pintura']].filter(([k])=>$('x-'+k)?.checked).map(k=>k[1]);
       s('pl-extras-sub',(ex.length?ex.join(', ')+' y ':'')+($('q-noempaque').checked?'sin empaque':(ex.length?'empaque':'Empaque')+' $'+fmt(pn($('q-emp-costo').value)||0)));

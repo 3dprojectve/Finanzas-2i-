@@ -189,6 +189,7 @@
     const findQ=id=>quotes.find(q=>q.id===id);
 
     function subscribeOrders(){
+      subscribeImpresoras();
       [unsubQuotes,unsubSpools].forEach(u=>{if(u)u();});
       quotes=[];spools=[];
       unsubQuotes=onSnapshot(query(collection(db,'users',ws,'quotes'),orderBy('createdAt','desc')),snap=>{
@@ -208,7 +209,7 @@
         if(activeTab==='orders')render();else if(activeTab==='cotizador')fillSpoolSelect();
       },()=>{});
     }
-    function stopOrders(){cotizLoaded=quotesLive=false;Object.keys(fidSent).forEach(k=>delete fidSent[k]);[unsubQuotes,unsubSpools,unsubProofs,unsubShips].forEach(u=>{if(u)u();});if(unsubOps){unsubOps();unsubOps=null;}if(unsubAprob){unsubAprob();unsubAprob=null;}clientOks={};todos=[];unsubQuotes=unsubSpools=unsubProofs=unsubShips=null;quotes=[];spools=[];proofs=[];ships={};templates=[];trabajos=[];fotoMem.clear();bkSel.clear();bkCat='';opinions={};Object.keys(seenIds).forEach(k=>delete seenIds[k]);}
+    function stopOrders(){if(unsubImp){unsubImp();unsubImp=null;}if(unsubVivo){unsubVivo();unsubVivo=null;}impresoras=null;vivo=null;cotizLoaded=quotesLive=false;Object.keys(fidSent).forEach(k=>delete fidSent[k]);[unsubQuotes,unsubSpools,unsubProofs,unsubShips].forEach(u=>{if(u)u();});if(unsubOps){unsubOps();unsubOps=null;}if(unsubAprob){unsubAprob();unsubAprob=null;}clientOks={};todos=[];unsubQuotes=unsubSpools=unsubProofs=unsubShips=null;quotes=[];spools=[];proofs=[];ships={};templates=[];trabajos=[];fotoMem.clear();bkSel.clear();bkCat='';opinions={};Object.keys(seenIds).forEach(k=>delete seenIds[k]);}
     // Lo que el cliente hace desde su enlace: aprobar la cotización y reportar pagos
     function subscribeClient(){
       [unsubProofs,unsubShips].forEach(u=>{if(u)u();});proofs=[];ships={};
@@ -413,6 +414,7 @@
       const v=id=>String(document.getElementById(id)?.value||'').trim();
       const nombre=v('tl-nombre');
       if(nombre.length<2){showToast('Escribe el nombre del taller','err');return;}
+      if(nombreAjeno(nombre)){showToast('Ese nombre es de otro negocio: usa el de tu taller','err');return;}
       const tienda=v('tl-tienda');
       if(tienda&&!/^https:\/\/[^\s"'<>]+$/.test(tienda)){showToast('El catálogo debe empezar con https://','err');return;}
       if(v('tl-wa')&&!waPhone(v('tl-wa'))){showToast('Revisa el WhatsApp del negocio','err');return;}
@@ -422,13 +424,27 @@
     };
     // ═════════ ASISTENTE PARA EMPEZAR: marca, impresora y costos en 4 pasos ═════════
     // Potencia promedio imprimiendo (W) y precio de referencia (USD): aproximados, el taller los corrige.
+    // Solo modelos a la venta (revisado en diciembre de 2026). Los anteriores se escriben con "Otra".
     const IMPRESORAS=[
-      ['Bambu Lab A1 mini',80,250],['Bambu Lab A1',95,400],['Bambu Lab P1S',110,700],['Bambu Lab X1 Carbon',120,1200],
-      ['Creality Ender 3 V3',110,250],['Creality K1C',150,450],['Elegoo Centauri Carbon',120,350],['Elegoo Neptune 4 Pro',120,280],
-      ['Anycubic Kobra 3',120,350],['Anycubic Kobra S1',120,500],['Prusa MK4S',90,900],['Otra',120,400]];
+      ['Bambu Lab A1 mini',80,219],['Bambu Lab A1',95,299],['Bambu Lab A2L',145,469],['Bambu Lab P2S',200,549],['Bambu Lab P3C',200,1149],['Bambu Lab X2D',250,649],['Bambu Lab H2S',200,1199],['Bambu Lab H2D',197,1549],['Bambu Lab H2C',200,1999],['Bambu Lab H3C',220,2499],
+      ['Anycubic Kobra X',120,299],['Anycubic Kobra 4',120,279],['Anycubic Kobra S1 Max',200,699],['Anycubic Kobra 3 Max V2',200,459],
+      ['Creality K3',200,849],['Creality K2',170,399],['Creality K2 Pro',200,799],['Creality K2 Plus',249,899],['Creality SPARKX i7',120,359],['Creality Ender-3 V4',120,349],
+      ['Elegoo Centauri 2',120,279],['Elegoo Centauri Carbon 2',160,349],
+      ['Prusa MK4S',90,999],['Prusa CORE One+',120,1299],['Prusa CORE One L+',200,1999],
+      ['Flashforge AD5X',115,359],['Flashforge Creator 5',170,599],['Flashforge Creator 5 Pro',180,749],['Qidi Q2',170,449],['Qidi Plus5',200,699],['Qidi Max4',220,1049],['Snapmaker U1',150,699],['Sovol SV08 Max',250,1099],
+      ['Otra',120,400]];
+    // El menú de modelos, agrupado por marca
+    const MARCAS_IMP=['Bambu Lab','Creality','Elegoo','Anycubic','Prusa'];
+    function opcionesImp(sel){
+      const g={};IMPRESORAS.slice(0,-1).forEach(([m])=>{const k=MARCAS_IMP.find(b=>m.startsWith(b))||'Otras marcas';(g[k]||(g[k]=[])).push(m);});
+      const op=m=>`<option ${m===sel?'selected':''}>${esc(m)}</option>`;
+      const vieja=sel&&!IMPRESORAS.some(x=>x[0]===sel)?op(sel):''; // un modelo que ya no está en la lista se conserva
+      return vieja+Object.entries(g).map(([k,l])=>`<optgroup label="${k}">${l.map(op).join('')}</optgroup>`).join('')+op('Otra');
+    }
     const VIDA_H=4000; // horas de uso para pagar la impresora (repuestos incluidos)
     let ob=null;
-    function obAmort(){const p=ob.imp;return Math.round((p.precio/VIDA_H+p.watts/1000*ob.kwh+0.02)*1000)/1000;}
+    const horaMaq=(precio,watts,kwh)=>Math.round((precio/VIDA_H+watts/1000*kwh+0.02)*1000)/1000;
+    function obAmort(){const p=ob.imp;return horaMaq(p.precio,p.watts,ob.kwh);}
     function obPaso(){
       const n=ob.paso,num=`<div class="ob-pasos">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`;
       const f=(id,lbl,v,extra='')=>`<div class="form-group"><label for="${id}">${lbl}</label><input type="text" inputmode="decimal" id="${id}" value="${esc(String(v))}" ${extra}/></div>`;
@@ -438,9 +454,10 @@
         <div class="form-group"><label for="ob-wa">WhatsApp del negocio</label><input type="tel" id="ob-wa" maxlength="20" value="${esc(ob.wa)}" placeholder="0412-1234567"/></div>
         <div class="form-group"><label for="ob-color">Color de tu marca</label><div class="taller-color"><input type="color" id="ob-color" value="${ob.color}"/><span>Puedes subir tu logo después en Ajustes</span></div></div>`;}
       if(n===2){titulo='Tu impresora';html=`${num}<div class="settings-desc">Con esto se calcula cuánto te cuesta cada hora de máquina: lo que vale la impresora repartido en ${VIDA_H.toLocaleString('es-VE')} horas de uso, más la luz.</div>
-        <div class="form-group"><label for="ob-imp">Modelo</label><select id="ob-imp" onchange="obImp(this.value)">${IMPRESORAS.map(([m])=>`<option ${m===ob.imp.modelo?'selected':''}>${m}</option>`).join('')}</select></div>
+        <div class="form-group"><label for="ob-imp">Modelo</label><select id="ob-imp" onchange="obImp(this.value)">${opcionesImp(ob.imp.modelo)}</select></div>
+        <div class="form-group"><label for="ob-impn">¿Cómo la llamas? (opcional)</label><input type="text" id="ob-impn" maxlength="30" value="${esc(ob.imp.nombre||'')}" placeholder="Ej: La Negra, Impresora 1…"/></div>
         <div class="two-col">${f('ob-precio','Lo que te costó ($)',ob.imp.precio)}${f('ob-watts','Consumo imprimiendo (W)',ob.imp.watts)}</div>
-        <div class="settings-desc">Los valores son aproximados: cámbialos por los tuyos.</div>`;}
+        <div class="settings-desc">Los valores son aproximados: cámbialos por los tuyos. Si tienes más impresoras, las agregas después en Ajustes → Mis impresoras.</div>`;}
       if(n===3){titulo='Tus costos';html=`${num}
         ${f('ob-fil','Filamento PLA: lo que pagas por kilo ($)',ob.fil)}
         ${f('ob-kwh','Luz: costo por kWh ($)',ob.kwh)}<div class="settings-desc" style="margin-top:-6px">En Venezuela la luz suele ser muy barata; si imprimes con planta eléctrica, súbelo.</div>
@@ -454,18 +471,19 @@
       openModal(titulo,html+'<div style="height:6px"></div>',obNext,btn);
       const m=document.getElementById('g-modal');if(m)m.classList.add('ob-modal');
     }
-    window.obImp=m=>{const p=IMPRESORAS.find(x=>x[0]===m)||IMPRESORAS.at(-1);ob.imp={modelo:p[0],watts:p[1],precio:p[2]};
+    window.obImp=m=>{const p=IMPRESORAS.find(x=>x[0]===m)||IMPRESORAS.at(-1);ob.imp={modelo:p[0],watts:p[1],precio:p[2],nombre:String(document.getElementById('ob-impn')?.value||'').trim().slice(0,30)};
       const s=(id,v)=>{const e=document.getElementById(id);if(e)e.value=v;};s('ob-precio',p[2]);s('ob-watts',p[1]);};
     function obLeer(){
       const v=id=>document.getElementById(id)?.value,n=(id,d)=>{const x=pn(v(id));return isNaN(x)||x<0?d:x;};
       if(ob.paso===1){ob.nombre=String(v('ob-nombre')||'').trim().slice(0,40);ob.wa=String(v('ob-wa')||'').trim().slice(0,20);ob.color=okColor(v('ob-color'));}
-      if(ob.paso===2){ob.imp={...ob.imp,precio:n('ob-precio',ob.imp.precio),watts:n('ob-watts',ob.imp.watts)};}
+      if(ob.paso===2){ob.imp={...ob.imp,nombre:String(v('ob-impn')||'').trim().slice(0,30),precio:n('ob-precio',ob.imp.precio),watts:n('ob-watts',ob.imp.watts)};}
       if(ob.paso===3){ob.fil=n('ob-fil',ob.fil);ob.kwh=n('ob-kwh',ob.kwh);ob.mano=n('ob-mano',ob.mano);ob.emp=n('ob-emp',ob.emp);}
       if(ob.paso===4){ob.gan=Math.round(n('ob-gan',ob.gan));ob.err=Math.round(n('ob-err',ob.err));}
     }
     function obNext(){
       obLeer();
       if(ob.paso===1&&ob.nombre.length<2){showToast('Escribe el nombre de tu taller','err');return;}
+      if(ob.paso===1&&nombreAjeno(ob.nombre)){showToast('Ese nombre es de otro negocio: usa el de tu taller','err');return;}
       if(ob.paso===1&&ob.wa&&!waPhone(ob.wa)){showToast('Revisa el número de WhatsApp','err');return;}
       if(ob.paso===3&&!(ob.fil>0)){showToast('Escribe lo que pagas por el filamento','err');return;}
       if(ob.paso<4){ob.paso++;obPaso();return;}
@@ -487,7 +505,7 @@
       if(!isAdmin())return;
       const imp=taller.impresora||{};const p=IMPRESORAS.find(x=>x[0]===imp.modelo)||IMPRESORAS[0];
       ob={paso:1,nombre:taller.nombre==='Mi taller'?'':taller.nombre,wa:taller.whatsapp||'',color:okColor(taller.color),
-        imp:{modelo:p[0],watts:imp.watts??p[1],precio:imp.precio??p[2]},kwh:imp.kwh??0.05,
+        imp:{modelo:imp.modelo||p[0],nombre:imp.nombre||'',watts:imp.watts??p[1],precio:imp.precio??p[2]},kwh:imp.kwh??0.05,
         fil:Number(cotizCfg.matPrices?.PLA??cotizCfg.costoMat)||20,mano:Number(cotizCfg.mano)||2,emp:Number(cotizCfg.empCosto)||0.3,
         gan:Number(cotizCfg.ganancia)||100,err:Number(cotizCfg.error)||10};
       obPaso();

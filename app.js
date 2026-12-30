@@ -267,7 +267,21 @@
     }
     const volverArriba=()=>{if(document.documentElement.classList.contains('en-app')&&(window.scrollY||document.documentElement.scrollTop))window.scrollTo(0,0);};
     document.addEventListener('focusout',()=>setTimeout(volverArriba,60));
-    window.visualViewport?.addEventListener('resize',()=>setTimeout(volverArriba,60));
+    // Alto que de verdad se ve: con el teclado abierto las ventanas se encogen y se pueden desplazar
+    const altoVisible=()=>{const v=window.visualViewport;if(v)document.documentElement.style.setProperty('--alto',Math.round(v.height)+'px');};
+    altoVisible();window.visualViewport?.addEventListener('resize',()=>{altoVisible();setTimeout(volverArriba,60);});
+    // "Atrás" del teléfono cierra la ventana abierta en vez de salirse de la app
+    const VENTANAS=['#imp-cam','.asst','.g-modal','#tx-modal','.hoja-fondo'];
+    const ventanaArriba=()=>{for(const v of VENTANAS)for(const e of [...document.querySelectorAll(v)].reverse())if(getComputedStyle(e).display!=='none')return e;return null;};
+    const cierraVentana=e=>{if(e.id==='imp-cam')window.cerrarCamara?.();else [...e.querySelectorAll('.modal-x,.hoja-x')].find(b=>!b.classList.contains('wa'))?.click();};
+    let marcaAtras=false;
+    const anotaAtras=()=>{if(!marcaAtras&&ventanaArriba()){marcaAtras=true;history.pushState({ventana:1},'');}};
+    new MutationObserver(anotaAtras).observe(document.body,{childList:true});
+    new MutationObserver(l=>{if(!marcaAtras&&l.some(m=>m.target.matches(VENTANAS.join())))anotaAtras();}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['style']});
+    window.addEventListener('popstate',()=>{
+      marcaAtras=false;const e=ventanaArriba();if(!e)return;
+      cierraVentana(e);setTimeout(anotaAtras,50);
+    });
     window.addEventListener('scroll',()=>{if(!document.activeElement||!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))volverArriba();},{passive:true});
 
     // ── BCV API ───────────────────────────────
@@ -1312,13 +1326,15 @@
     // Última pantalla de Inicio guardada en el teléfono: al abrir se ve al instante, mientras se confirma la sesión y llegan los datos.
     // Se borra al cerrar sesión.
     const FOTO='3dp-foto';let fotoT=0;
-    const borrarFoto=()=>{clearTimeout(fotoT);try{localStorage.removeItem(FOTO);}catch(_){}};
+    const borrarFoto=()=>{clearTimeout(fotoT);try{localStorage.removeItem(FOTO);localStorage.removeItem('3dp-taller-foto');}catch(_){}};
     function guardarFoto(){
       clearTimeout(fotoT);
       fotoT=setTimeout(()=>{
         const m=document.getElementById('main-content');
         if(!currentUser||activeTab!=='dashboard'||!m||!(allTxs.length||quotes.length))return;
-        const h=m.innerHTML;try{h.length<400000?localStorage.setItem(FOTO,h):localStorage.removeItem(FOTO);}catch(_){}
+        const f=mtFoto();let h=m.innerHTML; // el dibujo del taller se guarda como imagen
+        if(f)h=h.replace(/<img class="mt-pre"[^>]*>/,'').replace(/class="mt ya"/,'class="mt"').replace('<div class="mt-e"',()=>`<img class="mt-pre" src="${f}" alt=""><div class="mt-e"`);
+        try{h.length<900000?localStorage.setItem(FOTO,h):localStorage.removeItem(FOTO);}catch(_){}
       },1200);
     }
     function render(){
@@ -1525,12 +1541,12 @@
     const metaVentas=()=>Number(cotizCfg.metaVentas??(es3dp()?900:0))||0;
     const ventasMes=()=>{const n=new Date(),en=d=>d.getMonth()===n.getMonth()&&d.getFullYear()===n.getFullYear();return r2(quotes.filter(q=>isWon(q)&&en(q.approvedAt?new Date(q.approvedAt):qDate(q))).reduce((s,q)=>s+qTotRef(q),0));};
     // ── El taller en miniatura: cada pedido está en su sitio y las impresoras muestran lo que hacen de verdad ──
-    // Al entrar se imprime primero el logo del taller (o sus iniciales) y luego aparece la miniatura. El lienzo se reutiliza en cada redibujo.
-    let mod3d=null,mtL=null,mtV=null,mtCarga=false,logoYa=false,lzCarga=false;
+    // El lienzo se reutiliza en cada redibujo
+    let mod3d=null,mtL=null,mtV=null,mtCarga=false;
     const carga3d=()=>mod3d||=import('./taller3d.js?v='+APP_VERSION).catch(e=>{mod3d=null;throw e;});
     const sinMov=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
     const cargaImg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src;});
-    const tallerHTML=()=>`<div class="mt${mtCarga==='no'?' sin':''}" id="mt" role="group" aria-label="Tu taller ahora">${logoYa?'':'<div class="lz" id="lz" aria-hidden="true"></div>'}<div class="mt-e" id="mt-e"></div></div>`;
+    const tallerHTML=()=>`<div class="mt${mtCarga==='no'?' sin':''}${mtV?.listo()?' ya':''}" id="mt" role="group" aria-label="Tu taller ahora">${mtFoto()&&!mtV?.listo()?`<img class="mt-pre" src="${mtFoto()}" alt=""/>`:''}<div class="mt-e" id="mt-e"></div></div>`;
     // Lo que se está imprimiendo, listo para dibujarlo en 3D
     function imp3d(i,fino){
       const r=(n,k)=>n===undefined?0:Math.round(n/k)*k,vis=['apagada','sinsenal'].includes(i.e);
@@ -1546,7 +1562,7 @@
       const n=s=>quotes.filter(q=>q.status===s).length,li=n('lista'),em=n('empacando'),co=orderAlerts().nCobrar,l=mtImps(),uno=l.length===1;
       const et=(q,txt,fn,cl='')=>`<button type="button" class="mt-b ${cl}" style="left:${Math.max(13,Math.min(q[0],cl[0]==='i'?70:87)).toFixed(1)}%;top:${Math.max(6,q[1]).toFixed(1)}%" onclick="${fn}">${txt}</button>`;
       // Cada impresora se toca directamente; la etiqueta dice lo que pasa con todas
-      const zona=(i,k)=>p.imps[k]?`<button type="button" class="mt-z" style="left:${p.imps[k].centro[0].toFixed(1)}%;top:${p.imps[k].centro[1].toFixed(1)}%" onclick="abrirImp('${esc(i.id)}')" aria-label="Ver ${esc(i.nombre)}"></button>`:'';
+      const zona=(i,k)=>p.imps[k]?`<button type="button" class="mt-z" style="left:${p.imps[k].centro[0].toFixed(1)}%;top:${p.imps[k].centro[1].toFixed(1)}%" data-id="${esc(i.id)}" onclick="gjElige('${esc(i.id)}')" aria-label="Elegir ${esc(i.nombre)}"></button>`:'';
       const imp=()=>{
         if(!l.length)return '';
         const t=l.filter(impTrabaja),mal=l.filter(i=>['apagada','sinsenal','detenida'].includes(i.e)),i=t[0]||mal[0]||l[0],total=impTodas().filter(impTrabaja).length;
@@ -1554,43 +1570,33 @@
         return et(p.letrero,(t.length?'<i class="mt-on"></i>':'')+txt,uno||total<2&&(t.length||mal.length)?`abrirImp('${esc(i.id)}')`:"setOrdersView('impresoras')",'i'+(t.length?' on':mal.length?' mal':''));
       };
       e.innerHTML=l.map(zona).join('')+imp()+(li?et(p.repisa,li===1?'1 listo':li+' listos',"setOrdersView('estados')"):'')+(em?et(p.empaque,em+' en empaque',"setOrdersView('estados')",'ab'):'')+(co?et(p.mostrador,co+' por cobrar',"setOrdersFilter('cobrar');setOrdersView('pedidos')",'ab on'):'');
+      gjMarca();
     }
     const mtFuera=()=>{mtCarga=navigator.onLine?'no':false;mtV?.destruir();mtL?.remove();mtL=mtV=null;document.getElementById('mt')?.classList.add('sin');};
-    const quitaLogo=()=>{const c=document.getElementById('lz');if(!c)return;c.classList.add('fuera');setTimeout(()=>c.remove(),500);};
+    // La última imagen del taller se guarda en este teléfono: al abrir se ve enseguida, mientras se dibuja la de ahora
+    const MT_FOTO='3dp-taller-foto',mtFoto=()=>{try{const f=localStorage.getItem(MT_FOTO)||'';return /^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(f)?f:'';}catch(_){return '';}};
+    let mtGuardada='';
+    function mtGuarda(){
+      if(!mtL||!mtV?.listo()||mtGuardada===mtClave())return;
+      try{const f=mtL.toDataURL('image/webp',.82);if(f.length<4e5){localStorage.setItem(MT_FOTO,f);mtGuardada=mtClave();guardarFoto();}}catch(_){}
+    }
+    const mtClave=()=>JSON.stringify(mtEstado());
     function montaTaller(){
-      const gj=document.getElementById('gj');
-      if(gj){gjPone();if(!logoYa){montaLogo();return;}gj.classList.remove('espera');quitaLogo();return;}
+      gjPone();
       const caja=document.getElementById('mt');if(!caja)return;
-      if(!logoYa){montaLogo();return;}
-      if(mtCarga==='no'){caja.classList.add('sin');quitaLogo();return;}
-      if(mtL){caja.prepend(mtL);mtV.poner(mtEstado());if(mtV.listo())quitaLogo();mtEtiquetas();return;}
+      if(mtCarga==='no'){caja.classList.add('sin');return;}
+      if(mtL){caja.prepend(mtL);mtV.poner(mtEstado());mtEtiquetas();return;}
       if(mtCarga)return;mtCarga=true;
       carga3d().then(async m=>{
         await document.fonts?.load?.('800 40px "Plus Jakarta Sans"').catch(()=>{});
         mtCarga=false;const c=document.getElementById('mt');if(!c||mtL)return;
         const l=document.createElement('canvas');l.className='mt-l';l.setAttribute('aria-hidden','true');c.prepend(l);
-        const v=m.montarTaller(l,{quieta:sinMov(),alListo(){l.classList.add('ya');quitaLogo();},alFallar(){if(mtV===v){v.destruir();l.remove();mtL=mtV=null;}}});
+        const v=m.montarTaller(l,{quieta:sinMov(),alListo(){l.classList.add('ya');document.getElementById('mt')?.classList.add('ya');clearTimeout(mtT);mtT=setTimeout(mtGuarda,1500);},alFallar(){if(mtV===v){v.destruir();l.remove();mtL=mtV=null;}}});
         if(!v)throw 0;
         mtL=l;mtV=v;v.alMedir=mtEtiquetas;v.poner(mtEstado());mtEtiquetas();
-      }).catch(()=>{mtFuera();quitaLogo();});
+      }).catch(mtFuera);
     }
-    // El logo se imprime una vez por entrada; si algo falla o tarda, se pasa directo al taller
-    function montaLogo(){
-      const sigue=()=>{if(logoYa)return;logoYa=true;montaTaller();};
-      if(sinMov()){sigue();return;}
-      if(lzCarga){const c=document.getElementById('lz');if(c&&lzCarga.nodeType)c.appendChild(lzCarga);return;}
-      lzCarga=true;setTimeout(sigue,9000);
-      (async()=>{
-        const m=await import('./pieza.js?v='+APP_VERSION),l=document.createElement('canvas'),c=document.getElementById('lz');
-        if(!c||logoYa){sigue();return;}
-        c.appendChild(l);lzCarga=l;
-        const ctl=m.montarLogo(l,{dura:3.6,alListo(){l.classList.add('ya');},alTerminar(){sigue();setTimeout(()=>{ctl.destruir();l.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();},4000);}});
-        if(!ctl)throw 0;
-        // Si al logo no se le puede sacar una figura (p. ej. todo blanco), se usan las iniciales
-        for(const s of [window.LOGO_3DP,iniciales()]){try{if(ctl.poner(await cargaImg(s)))return;}catch(_){}}
-        throw 0;
-      })().catch(sigue);
-    }
+    let mtT=0;
     window.abrirMov=t=>{openForm();document.querySelector(`#tx-modal .type-btn[data-v="${t}"]`)?.click();};
     function metaHTML(){
       const v=ventasMes(),m=metaVentas(),p=m>0?Math.round(v/m*100):0;
@@ -1666,11 +1672,18 @@
     function garajeHTML(){
       const l=gjOrden(),s=gjUna(l);
       if(!s)return `<div class="gj-mt">${tallerHTML()}</div>${isAdmin()?`<button type="button" class="gj-pon" onclick="irAjuste('Mis impresoras')">Agrega tu impresora para verla aquí</button>`:''}<div class="gj-acc" id="gj-acc">${gjAcc()}</div>`;
-      return `<section class="gj${logoYa?'':' espera'}" id="gj" aria-label="Tus impresoras">${logoYa?'':'<div class="lz" id="lz" aria-hidden="true"></div>'}
-        <div class="gj-r" id="gj-r" onscroll="gjMueve()">${l.map(i=>`<button type="button" class="gj-s ip--${i.e}" data-id="${esc(i.id)}" onclick="abrirImp(this.dataset.id)"><span class="gj-t">${gjTit(i)}</span><span class="gj-f">${impEscena(i)}</span><span class="gj-p">${gjPie(i)}</span></button>`).join('')}</div>
+      return `<section class="gj" id="gj" aria-label="Tus impresoras">${tallerHTML()}
+        <div class="gj-r" id="gj-r" onscroll="gjMueve()">${l.map(i=>`<button type="button" class="gj-s ip--${i.e}" data-id="${esc(i.id)}" onclick="abrirImp(this.dataset.id)"><span class="gj-t">${gjTit(i)}</span><span class="gj-p">${gjPie(i)}</span></button>`).join('')}</div>
         ${l.length>1?`<div class="gj-pts" id="gj-pts" aria-hidden="true">${l.map(i=>`<i class="${i===s?'on':''}"></i>`).join('')}</div>`:''}</section>
         <div class="gj-acc" id="gj-acc">${gjAcc(s)}</div>`;
     }
+    // Tocar una impresora en el taller la elige; tocarla otra vez abre su detalle
+    window.gjElige=id=>{
+      const r=document.getElementById('gj-r'),k=r?[...r.children].findIndex(e=>e.dataset.id===id):-1;
+      if(k<0||r.children.length<2||id===(gjSel||r.children[0].dataset.id)){abrirImp(id);return;}
+      r.scrollTo({left:r.children[k].offsetLeft-r.children[0].offsetLeft,behavior:sinMov()?'auto':'smooth'});
+    };
+    const gjMarca=()=>{const l=gjOrden(),s=gjUna(l);document.querySelectorAll('.mt-z').forEach(z=>z.classList.toggle('on',l.length>1&&z.dataset.id===s?.id));};
     // Deja a la vista la impresora que se estaba mirando
     function gjPone(){const r=document.getElementById('gj-r'),k=r?[...r.children].findIndex(e=>e.dataset.id===gjSel):-1;if(k>0)r.scrollLeft=r.children[k].offsetLeft-r.children[0].offsetLeft;}
     window.gjMueve=()=>{
@@ -1678,7 +1691,7 @@
       const k=Math.max(0,Math.min(r.children.length-1,Math.round(r.scrollLeft/(r.children[1].offsetLeft-r.children[0].offsetLeft)))),id=r.children[k].dataset.id;
       if(id===(gjSel||r.children[0].dataset.id))return;
       gjSel=id;[...document.getElementById('gj-pts').children].forEach((p,n)=>p.classList.toggle('on',n===k));
-      document.getElementById('gj-acc').innerHTML=gjAcc(gjOrden().find(i=>i.id===id));
+      document.getElementById('gj-acc').innerHTML=gjAcc(gjOrden().find(i=>i.id===id));gjMarca();
     };
     // Datos nuevos de la impresora: solo cambian los textos, para no cortar el deslizamiento ni parpadear la foto
     function gjVivo(){
@@ -6145,6 +6158,7 @@ ${JSON.stringify(asstPending())}`;
       if(!v)return i.e==='sinsenal'
         ?{c:'mal',ic:'plug-circle-xmark',t:'Sin señal desde '+(vivo?.at?horaCorta(vivo.at):'hace rato'),s:'La PC del monitor dejó de enviar datos: está apagada, sin luz, sin internet o se cerró el programa.'+(i.ult&&i.ult.e!=='libre'?' Lo último que se vio: '+VIVO_E[i.ult.e].toLowerCase()+(i.ult.p!==undefined?' '+i.ult.p+' %':'')+'.':'')}
         :{c:'gris',ic:'link-slash',t:'Sin monitoreo en vivo',s:'El avance es un estimado con el tiempo que cotizaste.'};
+      if(v.e==='nube'&&/elegoo/i.test(v.m))return {c:'med',ic:'wifi',t:'La PC no llega a la impresora',s:'Casi siempre es el VPN de esa PC: apágalo o permite "conexiones LAN" en sus ajustes.'};
       if(v.e==='nube')return {c:'med',ic:'cloud',t:(/bambu/i.test(v.m)?'Bambu Lab':'Anycubic')+' no responde',s:'La nube de la marca no está entregando datos. La impresora puede estar trabajando normal.'};
       if(v.e==='apagada'){
         const o=v.o||{t:0,p:-1,a:''},otras=vivos().filter(x=>x!==v&&x.e!=='nube'),juntas=otras.length&&otras.every(x=>x.e==='apagada'&&x.o?.t&&o.t&&Math.abs(x.o.t-o.t)<6*6e4);

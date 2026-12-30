@@ -1,6 +1,6 @@
     import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
-    import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,updatePassword,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
-    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocFromCache,getDocs,setDoc,updateDoc,where,increment,runTransaction}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+    import{initializeAuth,inMemoryPersistence,indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence,browserPopupRedirectResolver,signInWithPopup,updateCurrentUser,GoogleAuthProvider,OAuthProvider,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,sendEmailVerification,updatePassword,updateProfile,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+    import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocFromCache,getDocs,setDoc,updateDoc,where,increment,runTransaction,writeBatch}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
     const FB_CONFIG={
       apiKey:"AIzaSyAfaZgFvqJSmJTv3F0szctki4Y-X9tZcsw",
@@ -12,7 +12,8 @@
       measurementId:"G-W7GN3SM6GP"
     };
     const app=initializeApp(FB_CONFIG);
-    const auth=getAuth(app);
+    // Sin la ventana de Google aquí: así abrir la app no espera por ella (la usa solo la pantalla de entrada)
+    const auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence]});
     // Copia local de los datos: las transacciones aparecen al instante y se sincronizan en segundo plano
     let db;
     try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});}
@@ -26,12 +27,13 @@
     const ROLES={admin:'Administrador',editor:'Editor',viewer:'Solo lectura'};
     const ROLE_DESC={admin:'Todo: registrar, borrar, cambiar tasas y gestionar usuarios',editor:'Registrar movimientos y cotizar; no borra ni cambia ajustes',viewer:'Solo ver y cotizar; no registra nada'};
     // Registro en curso (para no crear un espacio propio a quien se está uniendo), nombre de usuario propio y código de invitación
-    let signingUp=false,myUsername='',inviteCode;
+    let signingUp=false,myUsername='',miFicha='',inviteCode;
     const isAdmin=()=>role==='admin';
     let planInfo=null; // ficha del taller en /talleres (plan y vencimiento); 3dproject no tiene
     const planVencido=()=>!!(planInfo&&Number(planInfo.vence)>0&&Number(planInfo.vence)<Date.now());
-    const canWrite=()=>(role==='admin'||role==='editor')&&!planVencido();
-    const roMsg=()=>planVencido()?'Tu plan venció: renuévalo para guardar cambios':'Tu usuario es de solo lectura';
+    let porConfirmar=false,planListo=Promise.resolve(); // taller nuevo: la prueba empieza al confirmar el correo
+    const canWrite=()=>(role==='admin'||role==='editor')&&!planVencido()&&!porConfirmar;
+    const roMsg=()=>porConfirmar?'Primero confirma tu correo: el botón está en Inicio':planVencido()?'Tu plan venció: renuévalo para guardar cambios':'Tu usuario es de solo lectura';
     // ── Pedidos, bobinas y cotización en edición ──
     // ═════════ DATOS DEL TALLER: la marca de quien usa la app (nada de esto está fijo en el código) ═════════
     const TALLER_DEF={nombre:'3dproject.ve',lema:'Impresión 3D profesional · Manufactura aditiva',whatsapp:'0422-375-8016',
@@ -44,6 +46,8 @@
     let taller={...TALLER_DEF};
     try{taller={...TALLER_DEF,...JSON.parse(localStorage.getItem('3dp-taller')||'{}')};}catch(_){}
     const okColor=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:TALLER_DEF.color;
+    // El nombre de 3dproject solo lo usa 3dproject (las reglas de Firebase rechazan los enlaces de otro taller con ese nombre)
+    const nombreAjeno=n=>ws!==OWNER_WS&&/3\s*d[\s._-]*project/i.test(n||'');
     const okLogo=s=>/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s||'')?s:'';
     const brandHTML=n=>{const s=esc(n||'');const m=s.match(/^(.+?)(\.[a-z]{2,4})$/i);return m?`${m[1]}<span>${m[2]}</span>`:s;};
     const slugTaller=()=>String(taller.nombre||'taller').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,30)||'taller';
@@ -68,7 +72,7 @@
       document.querySelectorAll('.brand-text,.login-brand-name').forEach(e=>e.innerHTML=brandHTML(taller.nombre));
       const ls=document.getElementById('login-team');if(ls)ls.textContent='Acceso para el equipo de '+taller.nombre;
       document.title=taller.nombre+' — Finanzas';
-      document.documentElement.style.setProperty('--brand',okColor(taller.color));
+      document.documentElement.style.setProperty('--brand',okColor(taller.color));window.lucesEntrada?.(okColor(taller.color));
     }
     async function loadTaller(){
       try{
@@ -79,20 +83,25 @@
         applyTaller();
         if(activeTab==='settings')renderSettings();
         // Taller nuevo sin configurar: el asistente para empezar
-        if(ws!==OWNER_WS&&!snap.exists()&&isAdmin())setTimeout(()=>openOnboarding(),400);
+        if(ws!==OWNER_WS&&!snap.exists()&&isAdmin()){await planListo;if(wsAhora===ws&&!porConfirmar)setTimeout(()=>openOnboarding(),400);}
       }catch(_){}
     }
     // ── Plan del taller: prueba de 14 días al crearse; 3dproject lo extiende desde su panel ──
     const VENDEDOR_WA='584223758016'; // a quién se le compra el plan
     const DIA=864e5;
     async function loadPlan(){
-      planInfo=null;
+      planInfo=null;porConfirmar=false;
       if(!ws||ws===OWNER_WS)return;
       const w=ws;
       try{
         const ref=doc(db,'talleres',ws),s=await getDoc(ref);
         if(w!==ws)return;
         if(s.exists())planInfo=s.data();
+        else if(currentUser?.uid===ws&&!currentUser.emailVerified){
+          porConfirmar=true;
+          const k='3dp-verif-'+ws;let ya=false;try{ya=!!localStorage.getItem(k);}catch(_){}
+          if(!ya)sendEmailVerification(currentUser).then(()=>{try{localStorage.setItem(k,'1');}catch(_){}}).catch(()=>{});
+        }
         else if(currentUser?.uid===ws){
           const ahora=Date.now(),d={nombre:String(taller.nombre||'Mi taller').slice(0,60),correo:String(currentUser.email||'').slice(0,120),plan:'prueba',vence:ahora+14*DIA,creado:ahora};
           await setDoc(ref,d);if(w===ws)planInfo=d;
@@ -104,7 +113,21 @@
     function planWa(){
       return 'https://wa.me/'+VENDEDOR_WA+'?text='+encodeURIComponent('Hola, quiero activar el plan del cotizador para mi taller '+(taller.nombre||'')+(currentUser?.email?' ('+currentUser.email+')':'')+'.');
     }
+    window.reenviarVerif=async()=>{
+      try{await sendEmailVerification(currentUser);showToast('Correo enviado a '+currentUser.email+' ✓');}
+      catch(e){showToast(authError(e),'err');}
+    };
+    window.yaConfirme=async()=>{
+      try{
+        await currentUser.reload();
+        if(!currentUser.emailVerified){showToast('Todavía no aparece confirmado. Abre el enlace del correo y vuelve a tocar aquí.','err');return;}
+        await currentUser.getIdToken(true);
+        planListo=loadPlan();loadTaller();await planListo;
+        if(planInfo)showToast('¡Listo! Empezó tu prueba gratis ✓');
+      }catch(e){showToast(authError(e),'err');}
+    };
     function planBannerHTML(){
+      if(porConfirmar)return `<div class="plan-ban"><div><b>Confirma tu correo para empezar tu prueba gratis</b><span>Te mandamos un enlace a ${esc(currentUser?.email||'')}. Si no lo ves, revisa Spam.</span></div><button type="button" class="plan-btn" onclick="yaConfirme()">Ya lo confirmé</button><button type="button" class="link-btn" onclick="reenviarVerif()">Enviar otra vez</button></div>`;
       if(!planInfo)return '';
       const dias=Math.ceil((Number(planInfo.vence)-Date.now())/DIA),fecha=new Date(Number(planInfo.vence)).toLocaleDateString('es-VE',{day:'numeric',month:'long'});
       const btn=lbl=>isAdmin()?`<a class="plan-btn" href="${planWa()}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> ${lbl}</a>`:'';
@@ -159,8 +182,10 @@
 
     // Lo que ve el cliente en su enlace (sin datos internos)
     const tallerPub=()=>({n:String(taller.nombre||'').slice(0,60),lema:String(taller.lema||'').slice(0,80),wa:waPhone(taller.whatsapp)||'',
-      t:/^https:\/\//.test(taller.tienda||'')?String(taller.tienda).slice(0,200):'',d:String(taller.descripcion||'').slice(0,200),c:okColor(taller.color),l:okLogo(taller.logoMini),b:es3dp()&&!okLogo(taller.logoMini)?1:0});
+      t:/^https:\/\//.test(taller.tienda||'')?String(taller.tienda).slice(0,200):'',d:String(taller.descripcion||'').slice(0,200),c:okColor(taller.color),l:okLogo(taller.logoMini),b:ws===OWNER_WS&&!okLogo(taller.logoMini)?1:0});
 
+    let vivo=null,unsubVivo=null; // estado en vivo que manda el monitor de la PC
+    let impresoras=null,unsubImp=null; // null = todavía no se ha guardado ninguna lista
     let quotes=[],spools=[],unsubQuotes=null,unsubSpools=null,editingQuote=null,pendingPay=null,ordersView='pedidos',ordersFilter='activos';
     try{editingQuote=JSON.parse(localStorage.getItem('3dp-editing')||'null');}catch(_){}
     // Piezas ya agregadas a la cotización en curso (la que está en el formulario se suma aparte)
@@ -235,9 +260,28 @@
     function hide(id){document.getElementById(id).style.display='none';if(id==='app-shell')document.documentElement.classList.remove('en-app');}
     // iPhone: al escribir en un campo, Safari desplaza la página completa y al cerrar el teclado no siempre la regresa.
     // La app no debe desplazarse nunca (solo su contenido), así que se devuelve a su lugar.
+    // iPhone: la lente de cristal se desliza hasta la pestaña activa
+    if(document.documentElement.classList.contains('vidrio')){
+      const b=document.querySelector('.bottomnav'),lente=()=>{const a=b.querySelector('.nav-item.active');b.style.setProperty('--lo',a?1:0);if(a?.offsetWidth){b.style.setProperty('--lx',a.offsetLeft+'px');b.style.setProperty('--lw',a.offsetWidth+'px');}};
+      new MutationObserver(lente).observe(b,{subtree:true,attributes:true,attributeFilter:['class']});new ResizeObserver(lente).observe(b);
+    }
     const volverArriba=()=>{if(document.documentElement.classList.contains('en-app')&&(window.scrollY||document.documentElement.scrollTop))window.scrollTo(0,0);};
     document.addEventListener('focusout',()=>setTimeout(volverArriba,60));
-    window.visualViewport?.addEventListener('resize',()=>setTimeout(volverArriba,60));
+    // Alto que de verdad se ve: con el teclado abierto las ventanas se encogen y se pueden desplazar
+    const altoVisible=()=>{const v=window.visualViewport;if(v)document.documentElement.style.setProperty('--alto',Math.round(v.height)+'px');};
+    altoVisible();window.visualViewport?.addEventListener('resize',()=>{altoVisible();setTimeout(volverArriba,60);});
+    // "Atrás" del teléfono cierra la ventana abierta en vez de salirse de la app
+    const VENTANAS=['#imp-cam','.asst','.g-modal','#tx-modal','.hoja-fondo'];
+    const ventanaArriba=()=>{for(const v of VENTANAS)for(const e of [...document.querySelectorAll(v)].reverse())if(getComputedStyle(e).display!=='none')return e;return null;};
+    const cierraVentana=e=>{if(e.id==='imp-cam')window.cerrarCamara?.();else [...e.querySelectorAll('.modal-x,.hoja-x')].find(b=>!b.classList.contains('wa'))?.click();};
+    let marcaAtras=false;
+    const anotaAtras=()=>{if(!marcaAtras&&ventanaArriba()){marcaAtras=true;history.pushState({ventana:1},'');}};
+    new MutationObserver(anotaAtras).observe(document.body,{childList:true});
+    new MutationObserver(l=>{if(!marcaAtras&&l.some(m=>m.target.matches(VENTANAS.join())))anotaAtras();}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['style']});
+    window.addEventListener('popstate',()=>{
+      marcaAtras=false;const e=ventanaArriba();if(!e)return;
+      cierraVentana(e);setTimeout(anotaAtras,50);
+    });
     window.addEventListener('scroll',()=>{if(!document.activeElement||!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))volverArriba();},{passive:true});
 
     // ── BCV API ───────────────────────────────
@@ -364,7 +408,7 @@
         const el=document.getElementById(id);if(!el)continue;
         if(el.type==='checkbox')el.checked=!!v;
         else{
-          if(id==='q-material'&&v&&![...el.options].some(o=>o.value===v))el.add(new Option(v,v));
+          if(['q-material','q-spool','q-impresora'].includes(id)&&v&&![...el.options].some(o=>o.value===v))el.add(new Option(v,v));
           el.value=v;
         }
       }
@@ -390,7 +434,7 @@
       const g=id=>(document.getElementById(id)?.value||'').trim();
       return {pieza:g('q-pieza')||'Pieza',cant:L.cant,material:g('q-material')||'PLA',gramos:L.g,minutos:Math.round(L.totalHrs*60),
         costoUnit:r2(L.costoTotal),precioUSD:r2(L.precioUSD),refFix:L.refFix||0,errPct:L.errPct,amort:L.amort,costMat:L.costMat,
-        colchon:r2(L.colchon*L.cant),dims:L.dims||'',spoolId:g('q-spool'),extras:L.extras||[],draft:{...(quoteDraft||{})}};
+        colchon:r2(L.colchon*L.cant),dims:L.dims||'',spoolId:g('q-spool'),impresoraId:g('q-impresora'),extras:L.extras||[],draft:{...(quoteDraft||{})}};
     }
     const allPieces=()=>{const c=currentItem();return c?[...quoteItems,c]:[...quoteItems];};
     window.addPiece=()=>{

@@ -1,5 +1,6 @@
 // Recorre cada pantalla y prueba el siguiente paso de cada pedido
-export default async function({ev,sl,ok}){
+export default async function({ev,sl,ok,s}){
+  const hasta=async x=>{for(let i=0;i<30;i++){if(await ev(x))return;await sl(100)}};
   const ancho=()=>ev(`const m=document.getElementById('main-content');return Math.max(document.documentElement.scrollWidth-innerWidth,m.scrollWidth-m.clientWidth)`);
   for(const [n,js] of [['inicio',"goTab('dashboard')"],['cajas',"setDashVista('cajas')"],['resumen',"setDashVista('resumen')"],['convertir',"goTab('converter')"],['cotizador',"goTab('cotizador')"],['pedidos',"goTab('orders');setOrdersView('pedidos')"],...['estados','produccion','filamento','trabajos','clientes','reportes','aprendizaje'].map(v=>[v,`setOrdersView('${v}')`]),['historial',"goTab('history')"],['tareas',"goTab('tasks')"],['ajustes',"goTab('settings')"]]){
     await ev(js);await sl(150);const l=await ev(`return document.getElementById('main-content').innerText.length`);
@@ -11,7 +12,7 @@ export default async function({ev,sl,ok}){
   for(const [c,b] of Object.entries(debe))ok('siguiente paso de '+c,cat.includes(c+'|'+b),JSON.stringify(cat));
   for(const q of ['q1','q2','q3','q4','q5','q6','q7']){await ev(`openPedido('${q}')`);await sl(80);ok('detalle '+q,await ev(`const h=document.querySelector('.hoja');return !!h&&h.scrollWidth<=h.clientWidth+1&&h.querySelectorAll('button').length>3`))}
   await ev("closePedido()");ok('el detalle se cierra',await ev("return !document.getElementById('hoja')"));
-  await ev("openPedido('q2');document.querySelector('.hoja-main').click()");await sl(300);
+  await ev("openPedido('q2');document.querySelector('.hoja-main').click()");await hasta("return __db.quotes.q2.status==='empacando'");
   ok('empacar cambia la etapa y sigue abierto',await ev("return __db.quotes.q2.status==='empacando'&&!!document.getElementById('hoja')"),await ev("return __db.quotes.q2.status"));
   await ev("closePedido();[...document.querySelectorAll('.ped')].find(p=>p.innerText.includes('Alexa')).querySelector('.ped-btn').click()");await sl(200);
   ok('recordar abre WhatsApp',await ev("return __abiertos.some(u=>u.includes('wa.me/58412'))"));
@@ -43,8 +44,8 @@ export default async function({ev,sl,ok}){
   await ev("resetQuote();goTab('dashboard');goTab('cotizador')");await sl(200);
   ok('empieza en Pieza',await ev("return qPasoActual()===1&&document.getElementById('q-gramos').offsetParent!==null&&document.getElementById('q-cliente').offsetParent===null"));
   await ev("document.getElementById('q-gramos').value='';calcQuote();irPaso(2)");ok('sin gramos no avanza',await ev("return qPasoActual()===1"));
-  await ev("document.getElementById('q-gramos').value=40;calcQuote()");ok('el precio no sale en Pieza',await ev("return getComputedStyle(document.getElementById('q-bar')).display==='none'&&document.getElementById('q-res-bcvusd').offsetParent===null"));
-  await ev("document.getElementById('q-sig').click()");ok('el precio no sale en Cliente',await ev("return getComputedStyle(document.getElementById('q-bar')).display==='none'"));ok('Siguiente lleva a Cliente',await ev("return qPasoActual()===2&&document.getElementById('q-cliente').offsetParent!==null"));
+  await ev("document.getElementById('q-gramos').value=40;calcQuote()");ok('el precio va en la barra en Pieza',await ev("return getComputedStyle(document.getElementById('q-bar')).display!=='none'&&document.getElementById('q-res-bcvusd').offsetParent===null"));
+  await ev("document.getElementById('q-sig').click()");ok('el precio va en la barra en Cliente',await ev("return getComputedStyle(document.getElementById('q-bar')).display!=='none'"));ok('Siguiente lleva a Cliente',await ev("return qPasoActual()===2&&document.getElementById('q-cliente').offsetParent!==null"));
   await ev("document.getElementById('q-cliente').value='Prueba Pasos';calcQuote();document.getElementById('q-sig').click()");ok('el precio sale al final',await ev("return getComputedStyle(document.getElementById('q-bar')).display==='flex'"));ok('después a Precio',await ev("return qPasoActual()===3&&document.getElementById('q-res-bcvusd').offsetParent!==null&&document.getElementById('qb-btn').textContent==='Guardar'"));
   await ev("document.getElementById('qb-btn').click()");await sl(500);
   ok('guarda la cotización',await ev("return Object.values(__db.quotes).some(q=>q.cliente==='Prueba Pasos'&&q.gramos===40&&q.precioUSD>0)"));
@@ -59,7 +60,7 @@ export default async function({ev,sl,ok}){
   // El cliente pidió pasar buscando un pedido que iba por envío
   await ev("__envio({['trkq6abcdefghij']:{ws:'Rsj0XrkxkQRpabCqmHlRCYjC6QJ2',num:'COT-0013',agencia:'Retiro',nombre:'Heither',creadoEn:1}});goTab('orders');setOrdersView('pedidos')");await sl(200);
   ok('ofrece cambiar a retiro',await ev("return [...document.querySelectorAll('.ped')].some(p=>p.innerText.includes('Prefiere pasarlo buscando')&&p.innerText.includes('Cambiar a retiro'))"));
-  await ev("[...document.querySelectorAll('.ped-btn')].find(b=>b.textContent==='Cambiar a retiro').click()");await sl(300);
+  await ev("[...document.querySelectorAll('.ped-btn')].find(b=>b.textContent==='Cambiar a retiro').click()");await hasta("return __db.quotes.q6.envio===false&&[...document.querySelectorAll('.ped')].some(p=>p.innerText.includes('Heither')&&p.innerText.includes('Entregar'))");
   ok('queda como retiro y sigue con Entregar',await ev("return __db.quotes.q6.envio===false&&[...document.querySelectorAll('.ped')].some(p=>p.innerText.includes('Heither')&&p.innerText.includes('Entregar'))"));
   // Enlace único: todos los pedidos de un WhatsApp comparten la misma página
   const pub="const L=__db.log.filter(l=>l[0]==='set'&&l[1].startsWith('seguimiento/')&&l[2].tipo==='cliente');";
@@ -86,8 +87,8 @@ export default async function({ev,sl,ok}){
   ok('se lee en el pedido, sin ejecutar código',await ev("const p=document.querySelector('.pidio');return p&&p.innerText.includes('<b>en verde</b>')&&!p.querySelector('b')"));await ev('closePedido()');
   // Vitrina: la pieza 3D de Inicio y las cajas
   await ev("goTab('dashboard');setDashVista('resumen')");await sl(1200);
-  ok('la pieza de Inicio carga o se esconde',await ev("const l=document.getElementById('lz');return !!l&&(!!l.querySelector('canvas.ya')||l.classList.contains('sin'))"));
-  await ev("goTab('orders');goTab('dashboard')");await sl(150);ok('no se duplica al volver',await ev("return document.querySelectorAll('.lz canvas').length<=1"));
+  ok('la pieza de Inicio carga o se esconde',await ev("const l=document.getElementById('mt');return !!l&&(!!l.querySelector('canvas')||l.classList.contains('sin'))"));
+  await ev("goTab('orders');goTab('dashboard')");await sl(150);ok('no se duplica al volver',await ev("return document.querySelectorAll('.mt canvas').length<=1&&!document.querySelector('.lz')"));
   await ev("setDashVista('cajas')");await sl(120);
   ok('las siete cajas siguen ahí',await ev("return document.querySelectorAll('.gz-f').length+1===7"),await ev("return document.querySelectorAll('.gz-f').length"));
   await ev("[...document.querySelectorAll('.gz-acc button')][0].click()");await sl(150);ok('anotar gasto abre Egreso',await ev("return document.getElementById('f-type').value==='Egreso'"));
@@ -112,4 +113,24 @@ export default async function({ev,sl,ok}){
   ok('la de ahora también se puede recuperar',await ev("return document.querySelector('.ver-marca').innerText.includes('Taller Verde')"));
   await ev("[...document.querySelectorAll('.ver-marca')].find(b=>b.innerText.includes('3dproject.ve')).click()");await sl(150);
   ok('queda como al principio',await ev(`return ${marca}==='#2f5145'&&document.getElementById('tl-nombre').value==='3dproject.ve'`));
+  ok('arriba se ve la tasa BCV y no la de cobro',await ev("goTab('dashboard');const v=i=>document.getElementById(i).offsetWidth>0;return v('bcv-pill')&&!v('cobro-pill')&&/^BCV Bs\\.\\d/.test(document.getElementById('bcv-pill').textContent)"),await ev("return document.getElementById('bcv-pill').textContent"));
+  // Las ventanas nunca quedan atascadas: caben en la pantalla, se desplazan y la X se puede tocar (también con teclado)
+  for(const alto of [844,667,360]){
+    await s('Emulation.setDeviceMetricsOverride',{width:375,height:alto,deviceScaleFactor:1,mobile:true});await sl(150);
+    for(const t of ['Ingreso','Egreso','Cambio']){
+      await ev(`goTab('dashboard');abrirMov('${t}')`);await sl(180);
+      const r=await ev(`await Promise.all(document.querySelector('#tx-modal .modal-box').getAnimations().map(a=>a.finished.catch(()=>{})));const b=document.querySelector('#tx-modal .modal-box'),x=b.querySelector('.modal-x'),v=()=>{const q=x.getBoundingClientRect();return q.top>=0&&q.bottom<=innerHeight&&document.elementFromPoint(q.left+q.width/2,q.top+q.height/2)?.closest('.modal-x')===x};const a=v();b.scrollTop=1e5;const f=b.querySelector('#tx-form').getBoundingClientRect().bottom<=innerHeight+1,c=v(),q=b.getBoundingClientRect();x.click();return {a,f,c,cabe:q.top>=0&&q.bottom<=innerHeight+1,cierra:document.getElementById('tx-modal').style.display==='none'}`);
+      ok(t+' no se congela a '+alto,r&&r.a&&r.f&&r.c&&r.cabe&&r.cierra,JSON.stringify(r));
+    }
+  }
+  // Todas las demás ventanas, en pantalla baja: la X se puede tocar, el final se alcanza y "atrás" las cierra
+  for(const alto of [667,360]){
+    await s('Emulation.setDeviceMetricsOverride',{width:375,height:alto,deviceScaleFactor:1,mobile:true});await sl(150);
+    for(const [n,abre] of [['crear','openCreate()'],['notificaciones','openNotes()'],['recordatorios','openReminders()'],['meta','editMeta()'],['asistente inicial','openOnboarding()'],['trabajo nuevo','nuevoTrabajo()'],['impresora nueva','editImpresora()'],['asistente','openAssistant()'],['pedido',"goTab('orders');openPedido('q2')"]]){
+      await ev(`goTab('dashboard');${abre}`);await sl(220);
+      const r=await ev(`const F=['.asst','.g-modal','.hoja-fondo'].flatMap(q=>[...document.querySelectorAll(q)]).find(e=>getComputedStyle(e).display!=='none');if(!F)return {falta:1};await Promise.all(F.getAnimations({subtree:true}).filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));const x=[...F.querySelectorAll('.modal-x,.hoja-x')].find(b=>!b.classList.contains('wa')),b=F.firstElementChild,q=x.getBoundingClientRect(),z=b.getBoundingClientRect();const o={x:q.top>=0&&q.bottom<=innerHeight&&!!document.elementFromPoint(q.left+q.width/2,q.top+q.height/2)?.closest('.modal-x,.hoja-x'),cabe:z.top>=-1&&z.bottom<=innerHeight+1,baja:b.scrollHeight<=b.clientHeight+1||['auto','scroll'].includes(getComputedStyle(b).overflowY)};history.back();await new Promise(r=>setTimeout(r,250));o.atras=!F.isConnected||getComputedStyle(F).display==='none';if(!o.atras)x.click();return o`);
+      ok('ventana '+n+' a '+alto,r&&r.x&&r.cabe&&r.baja&&r.atras,JSON.stringify(r));
+    }
+  }
+  await s('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 }

@@ -213,7 +213,7 @@
       const need=allPieces().filter(i=>i.spoolId===sid).reduce((t,i)=>t+(i.gramos||0)*(i.cant||1)*(1+(i.errPct||0)/100),0);
       if(!sp||!(need>0)){el.innerHTML='';return;}
       // si se está editando un pedido ya confirmado, sus gramos ya están descontados de la bobina
-      const mine=((editingQuote?.spoolUse||[]).find(u=>u.id===sid)||{}).g||0;
+      const mine=((findQ(editingQuote?.id)?.spoolUse||[]).find(u=>u.id===sid)||{}).g||0;
       const have=(sp.restante||0)+mine;
       el.innerHTML=have<need?`<span class="neg"><i class="fa-solid fa-triangle-exclamation"></i> <strong>No alcanza:</strong> esta bobina tiene ${Math.round(have)} g y el pedido necesita ${Math.round(need)} g. Faltan ${Math.round(need-have)} g.</span>`
         :have-need<LOW_STOCK?`Alcanza, pero la bobina quedará con solo ${Math.round(have-need)} g.`:'';

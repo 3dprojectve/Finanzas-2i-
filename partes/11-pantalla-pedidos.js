@@ -6,8 +6,8 @@
     };
     window.setOrdersFilter=f=>{ordersFilter=f;render();};
     // Cuatro pestañas; las vistas que van juntas se eligen debajo
-    const ORD_TABS=[['pedidos','En curso',['pedidos']],['taller','Taller',['estados','produccion','filamento']],['trabajos','Trabajos',['trabajos']],['clientes','Clientes',['clientes']],['reportes','Reportes',['reportes','historial','aprendizaje']]];
-    const ORD_SUB={estados:'Estados',produccion:'Cola de impresión',filamento:'Filamento',reportes:'Ventas',historial:'Movimientos',aprendizaje:'Aprendizaje'};
+    const ORD_TABS=[['pedidos','En curso',['pedidos']],['taller','Taller',['estados','produccion','impresoras','filamento']],['trabajos','Trabajos',['trabajos']],['clientes','Clientes',['clientes']],['reportes','Reportes',['reportes','historial','aprendizaje']]];
+    const ORD_SUB={estados:'Estados',produccion:'Cola de impresión',impresoras:'Impresoras',filamento:'Filamento',reportes:'Ventas',historial:'Movimientos',aprendizaje:'Aprendizaje'};
     function ordersSeg(on){
       const tab=ORD_TABS.find(t=>t[2].includes(on))||ORD_TABS[0];
       return `<div class="tabs" role="tablist">${ORD_TABS.map(t=>`<button type="button" role="tab" aria-selected="${t===tab}" class="${t===tab?'on':''}" onclick="setOrdersView('${t[2][0]}')">${t[1]}</button>`).join('')}</div>
@@ -17,7 +17,8 @@
       document.getElementById('main-content').innerHTML=`
         <div class="page-title" style="margin-bottom:6px">Pedidos</div>
         ${ordersSeg(ordersView)}
-        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='trabajos'?bancoHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):ordersListHTML()}`;
+        ${ordersView==='filamento'?spoolsHTML():ordersView==='aprendizaje'?learnHTML():ordersView==='produccion'?prodHTML():ordersView==='impresoras'?impPanelHTML():ordersView==='trabajos'?bancoHTML():ordersView==='clientes'?clientsHTML():ordersView==='reportes'?ordersKpis()+reportesHTML():ordersView==='estados'?`<div class="gj-mt">${tallerHTML()}</div>`+(activeOrdersHTML()||'<div class="empty"><i class="fa-solid fa-list-check" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en curso.<br>Aquí aparecen las cotizaciones enviadas y los pedidos confirmados, para cambiarles el estado rápido.</div>'):(ordersSearch?'':`<div class="gj-mini" id="gj-mini">${gjMini()}</div>`)+ordersListHTML()}`;
+      if(ordersView==='estados')montaTaller();
       drawPedido();
     }
     function ordersKpis(){
@@ -50,6 +51,7 @@
       if(st==='empacando')return [`setQuoteStatus('${id}','lista')`,'Ya está lista'];
       if(st==='lista')return pend>0.009?[`payQuote('${id}')`,'Cobrar']:q.envio?(q.guia?[`deliverQuote('${id}')`,'Marcar enviado']:[`guideDialog('${id}')`,'Subir guía']):[`deliverQuote('${id}')`,'Entregar'];
       if(st==='entregada'&&pend>0.009)return [`waQuote('${id}','cobrar')`,'Cobrar',1];
+      if(st==='entregada')return [`repetirPedido('${id}')`,'Repetir'];
       return null;
     }
     const capasHTML=q=>{const n=isWon(q)?WON.indexOf(q.status)+1:0;return `<span class="capas" role="img" aria-label="${stName(q.status||'borrador',q.envio)}">${[5,4,3,2,1].map(k=>`<i class="${k<=n?'on':''}"></i>`).join('')}</span>`;};
@@ -70,7 +72,7 @@
     }
     function pedRow(q){
       const a=nextAct(q),[txt,mal]=pedEstado(q);
-      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}, $${fmt(qTotRef(q))}</small>${q.detalle?`<small class="ped-det">${esc(q.detalle)}</small>`:''}<small class="ped-est ${mal?'mal':''}">${esc(txt)}</small></span></button>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</div>`;
+      return `<div class="ped"><button type="button" class="ped-ver" onclick="openPedido('${q.id}')">${nFotos(q)?fotoHTML(q,1,capasHTML(q)):''}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(qLabel(q))}</small>${q.detalle?`<small class="ped-det">${esc(q.detalle)}</small>`:''}<small class="ped-est ${mal?'mal':''}">${esc(txt)}</small>${isWon(q)?capasHTML(q):''}</span></button><span class="ped-d"><b>$${fmt(qTotRef(q))}</b>${a?`<button type="button" class="ped-btn ${a[2]?'wa':''}" onclick="${a[0]}">${a[1]}</button>`:''}</span></div>`;
     }
     function ordersListHTML(){
       const filters=[['activos','En curso'],['cobrar','Por cobrar'],['cerrados','Cerrados'],['todos','Todos']];
@@ -112,6 +114,7 @@
       const btn=(fn,icon,label,cls)=>`<button class="ord-btn ${cls||''}" onclick="${fn}"><i class="fa-${icon.startsWith('whatsapp')?'brands':'solid'} fa-${icon}"></i> ${label}</button>`;
       const notes=[];
       if(q.fechaEntrega&&isWon(q)&&st!=='entregada')notes.push(`<div class="ord-note ${isLate(q)?'ord-note--late':''}"><i class="fa-solid fa-calendar-day"></i> ${isLate(q)?'<strong>Atrasado.</strong> Se prometió para el':'Entrega prometida:'} ${fmtFecha(q.fechaEntrega)}</div>`);
+      const fin=impFinHTML(q,true);if(fin)notes.push(fin);
       const fd=st!=='rechazada'?fidOf(q):null;
       if(q.premio)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-gift"></i> Premio de fidelidad aplicado: ${Number(q.premio.pct)||0} % de descuento</div>`);
       if(q.referido)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-user-plus"></i> Recomendado por ${esc(q.referido.nombre||q.referido.num||'')}: ${Number(q.referido.pct)||0} % de descuento</div>`);
@@ -155,7 +158,7 @@
         if(puedeReferido(q))acts.push(btn(`refDialog('${q.id}')`,'user-plus','Vino recomendado'));
         if(fd?.listo&&sinDescuento(q))acts.push(btn(`applyPrize('${q.id}')`,'gift','Aplicar premio '+fd.pct+' %','ord-btn--main'));
         if(autoWAOn()&&waPhone(q.telefono)&&st!=='rechazada')acts.push(btn(`toggleNoAuto('${q.id}')`,q.noAuto?'robot':'hand',q.noAuto?'Avisos automáticos':'Solo manual'));
-        acts.push(btn(`editQuote('${q.id}')`,'pen','Editar'),btn(`pdfQuote('${q.id}')`,'file-pdf','Enviar PDF'));
+        acts.push(btn(`repetirPedido('${q.id}')`,'copy','Repetir pedido'),btn(`editQuote('${q.id}')`,'pen','Editar'),btn(`pdfQuote('${q.id}')`,'file-pdf','Enviar PDF'));
         if(st==='rechazada')acts.push(btn(`setQuoteStatus('${q.id}','enviada')`,'rotate-left','Reabrir'));
         if(isAdmin())acts.push(btn(`deleteQuote('${q.id}')`,'trash-can','Eliminar'));
       }
@@ -165,6 +168,7 @@
       const grupos=[['cobro','dollar-sign','Cobro',/^(payQuote|payFull|sendPago)/],['cliente','comment','Mensajes al cliente',/^(waQuote|sendTrack|pdfQuote|refDialog|applyPrize|toggleNoAuto)/],['entrega','truck','Entrega',/^(setFecha|guideDialog|deliverQuote)/],['pedido','pen','Editar y cambiar etapa',/./]].map(g=>[...g,[]]);
       acts.filter(a=>!nx||!a.includes(`onclick="${nx[0]}"`)).forEach(a=>{const fn=a.match(/onclick="([^"]*)/)[1];grupos.find(g=>g[3].test(fn))[4].push(a);});
       if(w&&st!=='entregada'&&st!=='rechazada')grupos[2][4].push(`<label class="check-line ord-check"><input type="checkbox" ${q.envio?'checked':''} onchange="toggleEnvio('${q.id}',this)"/> Es envío nacional (MRW, Zoom o Tealca)</label>`);
+      if(w&&isWon(q)&&st!=='entregada')grupos[3][4].push(impPedidoHTML(q));
       const nf=nFotos(q),tel=waPhone(q.telefono);
       return `
         <div class="hoja-h">${capasHTML(q)}<span class="ped-t"><b>${esc(q.cliente||'Sin nombre')}</b><small>${esc(q.num||'')} · ${esc(qLabel(q))}</small></span>${tel?`<button type="button" class="hoja-x wa" onclick="window.open('https://wa.me/${tel}','_blank','noopener')" aria-label="Escribirle por WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>`:''}<button type="button" class="hoja-x" onclick="closePedido()" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>

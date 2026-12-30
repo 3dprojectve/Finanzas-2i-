@@ -3,8 +3,8 @@
     let ajAbierto='',ajPedido='';
     window.irAjuste=t=>{ajPedido=t;goTab('settings');};
     window.abrirAjuste=t=>{ajAbierto=t;ajustesMenu();document.getElementById('main-content').scrollTop=0;};
-    const AJ_GRUPOS=[['Mi negocio',['Datos del taller','Tasa de cobro (para no perder)','Tasas del día','Datos de pago para el cliente']],['Dinero y clientes',['Cajas del dinero','Tarjeta de fidelidad','Seguimiento automático por WhatsApp','Tu plan','Talleres que usan el cotizador']],['Aplicación',['Apariencia','Avisos en este dispositivo','Asistente con IA','Usuarios y permisos','Cuenta','Respaldo y exportación','Instalar como app','Versión','Firebase']]];
-    const AJ_SUB={'Datos del taller':()=>taller.nombre,'Tasa de cobro (para no perder)':()=>cobroRate()>0?'Bs. '+fmt(cobroRate())+' por dólar':'','Tasas del día':()=>bcvRate>0?'BCV Bs. '+fmt(bcvRate):'Sin conexión','Datos de pago para el cliente':()=>cotizCfg.pagoInfo?'Es lo que ve el cliente en su enlace':'Falta escribirlos',
+    const AJ_GRUPOS=[['Mi negocio',['Datos del taller','Mis impresoras','Tasa de cobro (para no perder)','Tasas del día','Datos de pago para el cliente']],['Dinero y clientes',['Cajas del dinero','Tarjeta de fidelidad','Seguimiento automático por WhatsApp','Tu plan','Talleres que usan el cotizador']],['Aplicación',['Apariencia','Avisos en este dispositivo','Asistente con IA','Usuarios y permisos','Cuenta','Respaldo y exportación','Instalar como app','Versión','Firebase']]];
+    const AJ_SUB={'Mis impresoras':()=>{const l=misImpresoras();return l.length?l.map(p=>p.nombre).join(', '):'Agrega las de tu taller';},'Datos del taller':()=>taller.nombre,'Tasa de cobro (para no perder)':()=>cobroRate()>0?'Bs. '+fmt(cobroRate())+' por dólar':'','Tasas del día':()=>bcvRate>0?'BCV Bs. '+fmt(bcvRate):'Sin conexión','Datos de pago para el cliente':()=>cotizCfg.pagoInfo?'Es lo que ve el cliente en su enlace':'Falta escribirlos',
       'Cajas del dinero':()=>cajasOn()?'$'+fmt(fijosTotal(cajasCfg()))+' de gastos fijos al mes':'Apagadas','Tarjeta de fidelidad':()=>fidCfg().on?fidCfg().n+' sellos, '+fidCfg().pct+' % de descuento':'Apagada','Seguimiento automático por WhatsApp':()=>autoWAOn()?'Encendido':'Apagado',
       'Apariencia':()=>document.documentElement.getAttribute('data-theme')==='light'?'Claro':'Oscuro','Asistente con IA':()=>'Cotiza, anota y registra por voz','Usuarios y permisos':()=>'Quién entra y qué puede hacer','Cuenta':()=>currentUser?.email||'','Respaldo y exportación':()=>'Se guarda solo cada domingo','Versión':()=>APP_VERSION,'Avisos en este dispositivo':()=>'Pagos, pedidos y tareas','Talleres que usan el cotizador':()=>'Planes y vencimientos','Instalar como app':()=>'Para abrirla desde tu pantalla de inicio','Firebase':()=>'Conexión con tus datos'};
     function ajustesMenu(){
@@ -92,6 +92,7 @@
             <div><div class="user-email">${esc(currentUser?.email||'')}</div><div class="user-role">${ROLES[role]||''} · ${esc(BIZ.name)}</div>
               ${currentUser?.metadata?.lastSignInTime?`<div class="user-role">Último ingreso: ${new Date(currentUser.metadata.lastSignInTime).toLocaleString('es-VE',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:''}</div>
           </div>
+          <button type="button" class="btn-ghost" style="width:100%;margin-bottom:10px" onclick="editNombre()"><i class="fa-solid fa-hand"></i> ${miNombre()?'Te saludamos como '+esc(firstName(miNombre())):'Dinos tu nombre para saludarte'}</button>
           <details class="pw-box">
             <summary><i class="fa-solid fa-at"></i> Nombre de usuario</summary>
             <div class="settings-desc">Con un nombre de usuario puedes entrar sin escribir tu correo completo.</div>
@@ -100,14 +101,14 @@
             <div id="un-msg" class="login-msg" role="alert"></div>
           </details>
           <details class="pw-box">
-            <summary><i class="fa-solid fa-key"></i> Cambiar contraseña</summary>
-            <div class="form-group"><label>Contraseña actual</label><input type="password" id="pw-cur" autocomplete="current-password"/></div>
+            <summary><i class="fa-solid fa-key"></i> ${conClave()?'Cambiar contraseña':'Crear una contraseña'}</summary>
+            ${conClave()?`            <div class="form-group"><label>Contraseña actual</label><input type="password" id="pw-cur" autocomplete="current-password"/></div>
             <div class="cotiz-row-2">
               <div class="form-group"><label>Nueva (mín. 8 caracteres)</label><input type="password" id="pw-new" autocomplete="new-password"/></div>
               <div class="form-group"><label>Repetir nueva</label><input type="password" id="pw-new2" autocomplete="new-password"/></div>
             </div>
             <button class="btn-action" onclick="changePassword()"><i class="fa-solid fa-floppy-disk"></i> Actualizar contraseña</button>
-            <button class="login-link" style="margin-left:12px" onclick="sendResetSelf()">No recuerdo la actual: enviarme un enlace</button>
+            <button class="login-link" style="margin-left:12px" onclick="sendResetSelf()">No recuerdo la actual: enviarme un enlace</button>`:`<div class="settings-desc">Entras con Google o Apple, así que no necesitas contraseña. Si también quieres entrar con tu correo, te enviamos un enlace para crear una.</div><button class="btn-action" onclick="sendResetSelf()"><i class="fa-solid fa-paper-plane"></i> Enviarme el enlace</button>`}
             <div id="pw-msg" class="login-msg" role="alert"></div>
           </details>
           <button class="btn-logout" onclick="doLogout()"><i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión</button>
@@ -145,6 +146,7 @@
           ${isAdmin()?`<a class="btn-action" style="display:flex;justify-content:center;text-decoration:none" href="${planWa()}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> ${planInfo.plan==='prueba'?'Activar mi plan':'Renovar'}</a>`:''}
         </div>`:''}
         ${isAdmin()?tallerSettingsHTML():''}
+        ${impSettingsHTML()}
         ${isAdmin()?cajasSettingsHTML():''}
         ${isAdmin()?fidSettingsHTML():''}
         ${isAdmin()?`<div class="settings-section">

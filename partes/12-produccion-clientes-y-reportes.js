@@ -39,6 +39,7 @@
           <div class="kpi"><span>Atrasados</span><strong class="${tarde?'neg':''}">${tarde}</strong></div>
           <div class="kpi"><span>Listos por entregar</span><strong>${listas.length}</strong></div>
         </div>
+        ${impProdHTML()}
         ${cola.length+listas.length===0?'<div class="empty"><i class="fa-solid fa-industry" style="font-size:28px;margin-bottom:10px;display:block"></i>No hay pedidos en producción.<br>Aparecen aquí cuando apruebas una cotización.</div>':''}
         ${cola.length?'<div class="section-label">Por producir · primero lo que vence antes</div>'+cola.map(orderCard).join(''):''}
         ${listas.length?'<div class="section-label" style="margin-top:14px">Listos: falta entregar o enviar</div>'+listas.map(orderCard).join(''):''}`;

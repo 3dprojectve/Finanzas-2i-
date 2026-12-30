@@ -9,7 +9,7 @@
         startSession(user);
       }else{
         borrarFoto();window.__foto=0;{const m=document.getElementById('main-content');m.innerHTML='';m.inert=false;} // no queda nada a la vista de otra persona
-        show('login-screen');hide('app-shell');
+        show('login-screen');hide('app-shell');prepararEntrada();
         resetLoginUI(); // el botón vuelve a estar listo después de cerrar sesión
         stopSession();
       }
@@ -19,7 +19,7 @@
     function setRole(r){role=r;document.body.dataset.role=r;}
     function stopSession(){
       [unsubTxs,unsubMember,unsubMembers].forEach(u=>{if(u)u();});
-      stopOrders();unsubTxs=unsubMember=unsubMembers=null;membersWs=null;ws=null;allTxs=[];members=[];rulesReady=false;setRole('admin');myUsername='';inviteCode=undefined;
+      stopOrders();unsubTxs=unsubMember=unsubMembers=null;membersWs=null;ws=null;allTxs=[];members=[];rulesReady=false;setRole('admin');myUsername=miFicha='';inviteCode=undefined;
     }
     let tabInicial=(()=>{try{const t=new URLSearchParams(location.search).get('tab');return ['orders','tasks','cotizador','settings'].includes(t)?t:'';}catch(_){return '';}})();
     function enterWorkspace(newWs,newRole){
@@ -28,7 +28,7 @@
       ws=newWs;setRole(newRole);
       if(wsChanged){
         if(unsubTxs){unsubTxs();unsubTxs=null;}
-        allTxs=[];subscribeData();subscribeOrders();subscribeClient();loadCobroCfg();loadCotizCfg();loadTaller();loadPlan();
+        allTxs=[];subscribeData();subscribeOrders();subscribeClient();loadCobroCfg();loadCotizCfg();planListo=loadPlan();loadTaller();
       }
       syncMembersSub();
       if(wsChanged||roleChanged)render();
@@ -57,7 +57,9 @@
         }
         const r=m.workspace===user.uid?'admin':(ROLES[m.role]?m.role:'viewer');
         try{localStorage.setItem(key,JSON.stringify({workspace:m.workspace,role:r}));}catch(_){}
+        const nom=String(m.name||''),otro=nom!==miFicha;miFicha=nom;
         enterWorkspace(m.workspace,r);
+        if(otro&&activeTab==='dashboard')render();
         loadMyUsername();
         if(activeTab==='settings'&&!document.getElementById('members-list')&&isAdmin())renderSettings();
       },()=>{
@@ -110,6 +112,19 @@
       const r=btn.closest('.member-actions')?.querySelector('select')?.value||'viewer';
       updateMember(id,{active:true,pending:false,role:ROLES[r]?r:'viewer'});
     };
+
+    // ── Nombre propio, para el saludo: vive en el perfil de cada cuenta (no toca las reglas de Firebase) ──
+    const miNombre=()=>String(currentUser?.displayName||miFicha||'').trim().slice(0,40);
+    window.editNombre=()=>openModal('¿Cómo te llamas?',`<div class="settings-desc">Así te saluda la app al entrar. Cada persona de tu equipo tiene el suyo.</div><div class="form-group"><label for="mi-nom">Tu nombre</label><input type="text" id="mi-nom" value="${esc(miNombre())}" placeholder="Ej: María" maxlength="40" autocomplete="given-name" autocapitalize="words"/></div>`,async()=>{
+      const n=document.getElementById('mi-nom').value.replace(/[<>]/g,'').replace(/\s+/g,' ').trim().slice(0,40);
+      if(!n){showToast('Escribe tu nombre','err');return;}
+      try{await updateProfile(currentUser,{displayName:n});}catch(_){showToast('No se pudo guardar. Revisa tu internet.','err');return;}
+      closeModal();render();showToast('Listo, '+firstName(n)+' ✓');
+    },'Guardar');
+    function saludoHTML(){
+      const h=new Date().getHours(),s=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches',n=firstName(miNombre());
+      return `<div class="home-hello"><h1>${s}${n?`, <button type="button" onclick="editNombre()" aria-label="${esc(n)}, cambiar mi nombre">${esc(n)}</button>`:''}</h1><p>${esc(new Date().toLocaleDateString('es-VE',{weekday:'long',day:'numeric',month:'long'}))}${n?'':' <button type="button" class="hello-n" onclick="editNombre()">Dinos tu nombre</button>'}</p></div>`;
+    }
 
     // ── Nombre de usuario: /usernames/{usuario} → correo, para poder entrar sin escribir el correo ──
     const validUser=u=>/^[a-z0-9._-]{3,20}$/.test(u);
@@ -299,6 +314,9 @@
       'auth/weak-password':'La contraseña nueva es muy débil (mínimo 6 caracteres).',
       'auth/requires-recent-login':'Por seguridad, cierra sesión, vuelve a entrar e inténtalo de nuevo.',
       'auth/email-already-in-use':'Ese correo ya tiene una cuenta.',
+      'auth/popup-blocked':'El teléfono no dejó abrir la ventana para entrar. Toca el botón otra vez.',
+      'auth/unauthorized-domain':'Falta autorizar esta dirección en Firebase Console → Authentication → Settings → Authorized domains.',
+      'auth/account-exists-with-different-credential':'Ese correo ya tiene una cuenta con contraseña. Entra con tu correo y tu contraseña.',
       'auth/operation-not-allowed':'En Firebase está apagado el ingreso con correo y contraseña. Actívalo en Firebase Console → Authentication → Sign-in method.',
       'auth/admin-restricted-operation':'En Firebase está apagada la creación de cuentas nuevas. Actívala en Firebase Console → Authentication → Settings → User actions → "Enable create (sign-up)".',
       'auth/password-does-not-meet-requirements':'La contraseña no cumple la política configurada en Firebase (Authentication → Settings → Password policy).',
@@ -355,6 +373,60 @@
       }
       btn.innerHTML=R_BTN;btn.disabled=false;
     };
+    // ── Continuar con Google o Apple ──
+    // Se entra primero en una sesión aparte: si la persona es nueva, elige entre crear su taller o unirse a un equipo antes de pasar a la app.
+    const CON_APPLE=false; // requiere cuenta de Apple Developer y activar Apple en Firebase
+    let entra=null,nuevo=null;
+    function prepararEntrada(){
+      document.querySelectorAll('.ent-a').forEach(b=>{b.hidden=!CON_APPLE;});
+      if(entra)return entra;
+      try{const a=initializeApp(FB_CONFIG,'entrada');entra={auth:initializeAuth(a,{persistence:inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver}),db:getFirestore(a)};}catch(_){}
+      return entra;
+    }
+    const botonesEntrada=(sel,off)=>document.querySelectorAll(sel).forEach(b=>{b.disabled=off;});
+    window.entrarCon=async con=>{
+      const e=prepararEntrada(),donde=document.getElementById('lv-signup').style.display==='none'?'l-err':'s-msg';if(!e)return;
+      const p=con==='apple'?new OAuthProvider('apple.com'):new GoogleAuthProvider();
+      if(con==='apple'){p.addScope('email');p.addScope('name');}else p.setCustomParameters({prompt:'select_account'});
+      msg(donde,'');botonesEntrada('.ent-b',true);
+      try{
+        const u=(await signInWithPopup(e.auth,p)).user;
+        if((await getDoc(doc(e.db,'members',u.uid))).exists()){await updateCurrentUser(auth,u);await signOut(e.auth).catch(()=>{});return;}
+        nuevo=u;const n=firstName(String(u.displayName||'').trim());
+        window.loginView('nuevo');document.getElementById('n-hola').textContent=n?'Hola, '+n:'Ya casi';
+        const c=document.getElementById('s-code').value;if(c)document.getElementById('n-code').value=c;
+      }catch(x){
+        if(!['auth/popup-closed-by-user','auth/cancelled-popup-request','auth/user-cancelled'].includes(x?.code))msg(donde,authError(x));
+      }finally{botonesEntrada('.ent-b',false);}
+    };
+    const fichaNueva=u=>({email:String(u.email||'').toLowerCase(),name:String(u.displayName||'').replace(/[<>]/g,'').trim().slice(0,80),createdAt:serverTimestamp()});
+    window.nuevoTaller=async()=>{
+      const u=nuevo,e=entra;if(!u)return;
+      msg('n-msg','');botonesEntrada('#lv-nuevo button',true);
+      try{
+        await setDoc(doc(e.db,'members',u.uid),{workspace:u.uid,role:'admin',owner:true,active:true,plan:'prueba',...fichaNueva(u)});
+        try{['3dp-taller','3dp-cotiz','3dp-draft'].forEach(k=>localStorage.removeItem(k));}catch(_){}
+        taller={...TALLER_NUEVO,ws:u.uid};applyTaller();
+        await updateCurrentUser(auth,u);
+        nuevo=null;window.loginView('login');await signOut(e.auth).catch(()=>{});
+      }catch(x){msg('n-msg',authError(x));}
+      finally{botonesEntrada('#lv-nuevo button',false);}
+    };
+    window.nuevoEquipo=async()=>{
+      const u=nuevo,e=entra,code=document.getElementById('n-code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(!u)return;
+      if(code.length<6){msg('n-msg','Escribe el código de invitación que te dio el administrador.');return;}
+      msg('n-msg','');botonesEntrada('#lv-nuevo button',true);
+      try{
+        const inv=await getDoc(doc(e.db,'invites',code));
+        if(!inv.exists()){msg('n-msg','Ese código de invitación no es válido. Pídele el código actual al administrador.');return;}
+        await setDoc(doc(e.db,'members',u.uid),{workspace:inv.data().ws,role:'viewer',active:false,pending:true,invite:code,...fichaNueva(u)});
+        nuevo=null;await signOut(e.auth).catch(()=>{});
+        window.loginView('login');msg('l-err','Listo. Podrás entrar cuando un administrador te apruebe.','ok');
+      }catch(x){msg('n-msg',authError(x));}
+      finally{botonesEntrada('#lv-nuevo button',false);}
+    };
+    window.nuevoVolver=()=>{nuevo=null;if(entra)signOut(entra.auth).catch(()=>{});window.loginView('login');};
+    const conClave=()=>!currentUser?.providerData?.length||currentUser.providerData.some(p=>p.providerId==='password');
     // Cambiar contraseña desde Ajustes (pide la actual para confirmar que eres tú)
     window.changePassword=async()=>{
       const cur=document.getElementById('pw-cur')?.value||'';
