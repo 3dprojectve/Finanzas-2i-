@@ -1,5 +1,5 @@
     import{initializeApp,deleteApp}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
-    import{getAuth,initializeAuth,inMemoryPersistence,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,sendEmailVerification,updatePassword,updateProfile,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+    import{initializeAuth,inMemoryPersistence,indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence,browserPopupRedirectResolver,signInWithPopup,updateCurrentUser,GoogleAuthProvider,OAuthProvider,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendPasswordResetEmail,sendEmailVerification,updatePassword,updateProfile,reauthenticateWithCredential,EmailAuthProvider}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
     import{getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,onSnapshot,query,orderBy,deleteDoc,doc,serverTimestamp,getDoc,getDocFromCache,getDocs,setDoc,updateDoc,where,increment,runTransaction,writeBatch}from"https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
     const FB_CONFIG={
@@ -12,7 +12,8 @@
       measurementId:"G-W7GN3SM6GP"
     };
     const app=initializeApp(FB_CONFIG);
-    const auth=getAuth(app);
+    // Sin la ventana de Google aquí: así abrir la app no espera por ella (la usa solo la pantalla de entrada)
+    const auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence]});
     // Copia local de los datos: las transacciones aparecen al instante y se sincronizan en segundo plano
     let db;
     try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});}
@@ -518,7 +519,7 @@
         startSession(user);
       }else{
         borrarFoto();window.__foto=0;{const m=document.getElementById('main-content');m.innerHTML='';m.inert=false;} // no queda nada a la vista de otra persona
-        show('login-screen');hide('app-shell');
+        show('login-screen');hide('app-shell');prepararEntrada();
         resetLoginUI(); // el botón vuelve a estar listo después de cerrar sesión
         stopSession();
       }
@@ -823,6 +824,9 @@
       'auth/weak-password':'La contraseña nueva es muy débil (mínimo 6 caracteres).',
       'auth/requires-recent-login':'Por seguridad, cierra sesión, vuelve a entrar e inténtalo de nuevo.',
       'auth/email-already-in-use':'Ese correo ya tiene una cuenta.',
+      'auth/popup-blocked':'El teléfono no dejó abrir la ventana para entrar. Toca el botón otra vez.',
+      'auth/unauthorized-domain':'Falta autorizar esta dirección en Firebase Console → Authentication → Settings → Authorized domains.',
+      'auth/account-exists-with-different-credential':'Ese correo ya tiene una cuenta con contraseña. Entra con tu correo y tu contraseña.',
       'auth/operation-not-allowed':'En Firebase está apagado el ingreso con correo y contraseña. Actívalo en Firebase Console → Authentication → Sign-in method.',
       'auth/admin-restricted-operation':'En Firebase está apagada la creación de cuentas nuevas. Actívala en Firebase Console → Authentication → Settings → User actions → "Enable create (sign-up)".',
       'auth/password-does-not-meet-requirements':'La contraseña no cumple la política configurada en Firebase (Authentication → Settings → Password policy).',
@@ -879,6 +883,60 @@
       }
       btn.innerHTML=R_BTN;btn.disabled=false;
     };
+    // ── Continuar con Google o Apple ──
+    // Se entra primero en una sesión aparte: si la persona es nueva, elige entre crear su taller o unirse a un equipo antes de pasar a la app.
+    const CON_APPLE=false; // requiere cuenta de Apple Developer y activar Apple en Firebase
+    let entra=null,nuevo=null;
+    function prepararEntrada(){
+      document.querySelectorAll('.ent-a').forEach(b=>{b.hidden=!CON_APPLE;});
+      if(entra)return entra;
+      try{const a=initializeApp(FB_CONFIG,'entrada');entra={auth:initializeAuth(a,{persistence:inMemoryPersistence,popupRedirectResolver:browserPopupRedirectResolver}),db:getFirestore(a)};}catch(_){}
+      return entra;
+    }
+    const botonesEntrada=(sel,off)=>document.querySelectorAll(sel).forEach(b=>{b.disabled=off;});
+    window.entrarCon=async con=>{
+      const e=prepararEntrada(),donde=document.getElementById('lv-signup').style.display==='none'?'l-err':'s-msg';if(!e)return;
+      const p=con==='apple'?new OAuthProvider('apple.com'):new GoogleAuthProvider();
+      if(con==='apple'){p.addScope('email');p.addScope('name');}else p.setCustomParameters({prompt:'select_account'});
+      msg(donde,'');botonesEntrada('.ent-b',true);
+      try{
+        const u=(await signInWithPopup(e.auth,p)).user;
+        if((await getDoc(doc(e.db,'members',u.uid))).exists()){await updateCurrentUser(auth,u);await signOut(e.auth).catch(()=>{});return;}
+        nuevo=u;const n=firstName(String(u.displayName||'').trim());
+        window.loginView('nuevo');document.getElementById('n-hola').textContent=n?'Hola, '+n:'Ya casi';
+        const c=document.getElementById('s-code').value;if(c)document.getElementById('n-code').value=c;
+      }catch(x){
+        if(!['auth/popup-closed-by-user','auth/cancelled-popup-request','auth/user-cancelled'].includes(x?.code))msg(donde,authError(x));
+      }finally{botonesEntrada('.ent-b',false);}
+    };
+    const fichaNueva=u=>({email:String(u.email||'').toLowerCase(),name:String(u.displayName||'').replace(/[<>]/g,'').trim().slice(0,80),createdAt:serverTimestamp()});
+    window.nuevoTaller=async()=>{
+      const u=nuevo,e=entra;if(!u)return;
+      msg('n-msg','');botonesEntrada('#lv-nuevo button',true);
+      try{
+        await setDoc(doc(e.db,'members',u.uid),{workspace:u.uid,role:'admin',owner:true,active:true,plan:'prueba',...fichaNueva(u)});
+        try{['3dp-taller','3dp-cotiz','3dp-draft'].forEach(k=>localStorage.removeItem(k));}catch(_){}
+        taller={...TALLER_NUEVO,ws:u.uid};applyTaller();
+        await updateCurrentUser(auth,u);
+        nuevo=null;window.loginView('login');await signOut(e.auth).catch(()=>{});
+      }catch(x){msg('n-msg',authError(x));}
+      finally{botonesEntrada('#lv-nuevo button',false);}
+    };
+    window.nuevoEquipo=async()=>{
+      const u=nuevo,e=entra,code=document.getElementById('n-code').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(!u)return;
+      if(code.length<6){msg('n-msg','Escribe el código de invitación que te dio el administrador.');return;}
+      msg('n-msg','');botonesEntrada('#lv-nuevo button',true);
+      try{
+        const inv=await getDoc(doc(e.db,'invites',code));
+        if(!inv.exists()){msg('n-msg','Ese código de invitación no es válido. Pídele el código actual al administrador.');return;}
+        await setDoc(doc(e.db,'members',u.uid),{workspace:inv.data().ws,role:'viewer',active:false,pending:true,invite:code,...fichaNueva(u)});
+        nuevo=null;await signOut(e.auth).catch(()=>{});
+        window.loginView('login');msg('l-err','Listo. Podrás entrar cuando un administrador te apruebe.','ok');
+      }catch(x){msg('n-msg',authError(x));}
+      finally{botonesEntrada('#lv-nuevo button',false);}
+    };
+    window.nuevoVolver=()=>{nuevo=null;if(entra)signOut(entra.auth).catch(()=>{});window.loginView('login');};
+    const conClave=()=>!currentUser?.providerData?.length||currentUser.providerData.some(p=>p.providerId==='password');
     // Cambiar contraseña desde Ajustes (pide la actual para confirmar que eres tú)
     window.changePassword=async()=>{
       const cur=document.getElementById('pw-cur')?.value||'';
@@ -2643,14 +2701,14 @@
             <div id="un-msg" class="login-msg" role="alert"></div>
           </details>
           <details class="pw-box">
-            <summary><i class="fa-solid fa-key"></i> Cambiar contraseña</summary>
-            <div class="form-group"><label>Contraseña actual</label><input type="password" id="pw-cur" autocomplete="current-password"/></div>
+            <summary><i class="fa-solid fa-key"></i> ${conClave()?'Cambiar contraseña':'Crear una contraseña'}</summary>
+            ${conClave()?`            <div class="form-group"><label>Contraseña actual</label><input type="password" id="pw-cur" autocomplete="current-password"/></div>
             <div class="cotiz-row-2">
               <div class="form-group"><label>Nueva (mín. 8 caracteres)</label><input type="password" id="pw-new" autocomplete="new-password"/></div>
               <div class="form-group"><label>Repetir nueva</label><input type="password" id="pw-new2" autocomplete="new-password"/></div>
             </div>
             <button class="btn-action" onclick="changePassword()"><i class="fa-solid fa-floppy-disk"></i> Actualizar contraseña</button>
-            <button class="login-link" style="margin-left:12px" onclick="sendResetSelf()">No recuerdo la actual: enviarme un enlace</button>
+            <button class="login-link" style="margin-left:12px" onclick="sendResetSelf()">No recuerdo la actual: enviarme un enlace</button>`:`<div class="settings-desc">Entras con Google o Apple, así que no necesitas contraseña. Si también quieres entrar con tu correo, te enviamos un enlace para crear una.</div><button class="btn-action" onclick="sendResetSelf()"><i class="fa-solid fa-paper-plane"></i> Enviarme el enlace</button>`}
             <div id="pw-msg" class="login-msg" role="alert"></div>
           </details>
           <button class="btn-logout" onclick="doLogout()"><i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión</button>

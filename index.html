@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- Seguridad: la página solo puede cargar código y enviar datos a los servicios de esta lista -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: blob: https://res.cloudinary.com; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.gstatic.com https://ve.dolarapi.com https://cotizador-mcp.3dprojectve.workers.dev https://cotizador-ia.3dprojectve.workers.dev https://*.agora.io:* wss://*.agora.io:* https://*.sd-rtn.com:* wss://*.sd-rtn.com:*; frame-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://apis.google.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: blob: https://res.cloudinary.com; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.gstatic.com https://ve.dolarapi.com https://cotizador-mcp.3dprojectve.workers.dev https://cotizador-ia.3dprojectve.workers.dev https://*.agora.io:* wss://*.agora.io:* https://*.sd-rtn.com:* wss://*.sd-rtn.com:*; frame-src https://dprojectve.firebaseapp.com; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="theme-color" id="meta-theme-color" content="#2b4b40" />
   <!-- Versión de la app: súbela cada vez que publiques cambios (la app avisa cuando hay una más nueva) -->
-  <meta name="app-version" content="2027.01.48" />
+  <meta name="app-version" content="2027.01.49" />
   <!-- 1) Fuerza HTTPS (excepto en pruebas locales)  2) Aplica el tema antes de pintar: oscuro por defecto -->
   <script>
     (function(){
@@ -34,7 +34,7 @@
   <title>3dproject.ve — Finanzas</title>
 
   <!-- Logo oficial 3dproject.ve (data URI). LOGO_3DP = logo completo (app y PDF), LOGO_3DP_ICON = versión cuadrada (favicon / ícono de app) -->
-  <script>window.LOGO_3DP="logo-3dp.png?v=2027.01.48";window.LOGO_3DP_ICON="logo-3dp-icon.png?v=2027.01.48";</script>
+  <script>window.LOGO_3DP="logo-3dp.png?v=2027.01.49";window.LOGO_3DP_ICON="logo-3dp-icon.png?v=2027.01.49";</script>
 
   <!-- Favicon -->
   <link rel="icon" id="app-favicon" type="image/png" href="" />
@@ -64,7 +64,7 @@
   <link rel="preconnect" href="https://cdnjs.cloudflare.com"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link rel="modulepreload" href="app.js?v=2027.01.48"/>
+  <link rel="modulepreload" href="app.js?v=2027.01.49"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js"/>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js"/>
@@ -74,11 +74,46 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'"/>
 
   <!-- Firebase v11 -->
-  <script type="module" src="app.js?v=2027.01.48"></script>
+  <script type="module" src="app.js?v=2027.01.49"></script>
 
-  <link rel="stylesheet" href="app.css?v=2027.01.48" />
+  <link rel="stylesheet" href="app.css?v=2027.01.49" />
 </head>
 <body>
+
+<!-- Portada: el logo se arma en un segundo mientras la app carga por debajo -->
+<div id="portada" aria-hidden="true">
+  <div class="pt-c">
+    <div class="pt-l">
+      <i class="pt-luz"></i>
+      <svg class="pt-m" viewBox="0 0 288 288"><path fill="none" stroke="currentColor" stroke-width="15" d="M9 219V44A35 35 0 0 1 44 9H244A35 35 0 0 1 279 44V219M9 57H279"/></svg>
+      <svg class="pt-b" viewBox="0 0 288 288"><path fill="currentColor" fill-rule="evenodd" d="M2 214H286V244A40 40 0 0 1 246 284H42A40 40 0 0 1 2 244ZM222 238a5.500 5.500 0 0 0 0 11h24a5.500 5.500 0 0 0 0-11Z"/></svg>
+      <svg class="pt-e" viewBox="0 0 288 288"><path fill="currentColor" d="M137 160H151V216H137Z"/></svg>
+      <svg class="pt-p" viewBox="0 0 288 288"><rect fill="currentColor" x="81" y="147" width="126" height="16" rx="8"/></svg>
+      <svg class="pt-k" viewBox="0 0 288 288"><path fill="currentColor" d="M118 36H170A8 8 0 0 1 178 44V80A8 8 0 0 1 170 88H160V104A10 10 0 0 1 152 113L151 135A6.500 6.500 0 0 1 138 135L137 113A10 10 0 0 1 128 104V88H118A8 8 0 0 1 110 80V44A8 8 0 0 1 118 36Z"/></svg>
+    </div>
+    <div class="pt-n pt-n3"></div>
+  </div>
+</div>
+<script>
+  (()=>{
+    const p=document.getElementById('portada');let t=null;
+    const fuera=()=>{if(!p.isConnected)return;p.classList.add('se-va');setTimeout(()=>p.remove(),280);};
+    try{
+      if(sessionStorage.getItem('3dp-portada')){p.remove();return;} // solo al abrir, no cada vez que se actualiza
+      sessionStorage.setItem('3dp-portada','1');
+      t=JSON.parse(localStorage.getItem('3dp-taller')||'null');
+    }catch(_){}
+    const nom=String(t&&t.nombre||'').slice(0,40),n=p.querySelector('.pt-n'),l=p.querySelector('.pt-l');
+    if(t&&/^#[0-9a-f]{6}$/i.test(t.color||''))p.style.setProperty('--brand',t.color);
+    if(nom&&!/^3dproject/i.test(nom)){n.className='pt-n';n.textContent=nom;}
+    if(t&&/^data:image\/(png|jpeg|webp);base64,/.test(t.logo||'')){ // el logo de cada taller se imprime de abajo hacia arriba
+      const i=new Image();i.src=t.logo;i.alt='';const r=document.createElement('i');r.className='pt-r';
+      l.classList.add('pt-propio');l.querySelectorAll('svg').forEach(s=>s.remove());l.append(i,r);
+    }
+    p.addEventListener('click',fuera);
+    setTimeout(fuera,matchMedia('(prefers-reduced-motion:reduce)').matches?500:1150);
+  })();
+</script>
 
 <!-- LOGIN -->
 <div id="login-screen">
@@ -95,6 +130,11 @@
       <div id="lv-login">
         <div class="login-title">Iniciar sesión</div>
         <div class="login-sub" id="login-team">Acceso para el equipo de 3dproject.ve</div>
+        <div class="ent">
+          <button type="button" class="ent-b ent-g" onclick="window.entrarCon&&entrarCon('google')"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24s.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continuar con Google</button>
+          <button type="button" class="ent-b ent-a" onclick="window.entrarCon&&entrarCon('apple')" hidden><i class="fa-brands fa-apple"></i>Continuar con Apple</button>
+          <div class="ent-o">o con tu correo</div>
+        </div>
         <div class="field">
           <label for="l-email">Usuario o correo</label>
           <div class="field-wrap"><i class="fa-solid fa-user"></i>
@@ -122,6 +162,11 @@
           <button type="button" class="sm-btn" id="sm-equipo" onclick="signupModo('equipo')"><i class="fa-solid fa-user-group"></i><b>Unirme a un equipo</b><span>Con el código que te dieron</span></button>
         </div>
         <div class="login-sub" id="s-sub">Tu taller queda listo al instante y solo tú ves sus datos.</div>
+        <div class="ent">
+          <button type="button" class="ent-b ent-g" onclick="window.entrarCon&&entrarCon('google')"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24s.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Continuar con Google</button>
+          <button type="button" class="ent-b ent-a" onclick="window.entrarCon&&entrarCon('apple')" hidden><i class="fa-brands fa-apple"></i>Continuar con Apple</button>
+          <div class="ent-o">o llena tus datos</div>
+        </div>
         <div class="field">
           <label for="s-name">Nombre</label>
           <div class="field-wrap"><i class="fa-solid fa-id-card"></i>
@@ -156,6 +201,21 @@
         <div id="s-msg" class="login-msg" role="alert"></div>
         <button type="button" class="login-link login-back" onclick="loginView('login')"><i class="fa-solid fa-arrow-left"></i> Ya tengo cuenta</button>
       </div>
+      <!-- Vista: primera vez con Google o Apple -->
+      <div id="lv-nuevo" style="display:none">
+        <div class="login-title" id="n-hola">Ya casi</div>
+        <div class="login-sub">Es tu primera vez aquí. ¿Qué quieres hacer?</div>
+        <button type="button" class="ent-op" id="n-taller" onclick="nuevoTaller()"><i class="fa-solid fa-store"></i><span><b>Crear mi taller</b>Empiezas de cero, con tu marca</span></button>
+        <div class="ent-o">o únete al equipo de otro taller</div>
+        <div class="field">
+          <label for="n-code">Código de invitación</label>
+          <div class="field-wrap"><i class="fa-solid fa-ticket"></i>
+            <input id="n-code" type="text" placeholder="Ej: K7M2PQ9X" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"/></div>
+        </div>
+        <button type="button" class="ent-b" id="n-equipo" onclick="nuevoEquipo()">Unirme al equipo</button>
+        <div id="n-msg" class="login-msg" role="alert"></div>
+        <button type="button" class="login-link login-back" onclick="nuevoVolver()"><i class="fa-solid fa-arrow-left"></i> Entrar con otra cuenta</button>
+      </div>
       <!-- Vista: recuperar contraseña -->
       <div id="lv-reset" style="display:none">
         <div class="login-title">Recuperar contraseña</div>
@@ -178,9 +238,10 @@
       document.getElementById('lv-login').style.display=v==='login'?'':'none';
       document.getElementById('lv-reset').style.display=v==='reset'?'':'none';
       document.getElementById('lv-signup').style.display=v==='signup'?'':'none';
+      document.getElementById('lv-nuevo').style.display=v==='nuevo'?'':'none';
       if(v==='reset'){var r=document.getElementById('r-email'),t=document.getElementById('l-email').value;r.value=t.indexOf('@')>0?t:'';r.focus();}
       if(v==='signup')document.getElementById('s-name').focus();
-      ['l-err','r-msg','s-msg'].forEach(function(i){var e=document.getElementById(i);e.className='login-msg';e.textContent='';});
+      ['l-err','r-msg','s-msg','n-msg'].forEach(function(i){var e=document.getElementById(i);e.className='login-msg';e.textContent='';});
     }
     function togglePass(){
       var p=document.getElementById('l-pass'),b=document.getElementById('l-eye'),show=p.type==='password';

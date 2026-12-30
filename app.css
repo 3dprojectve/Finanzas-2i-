@@ -1537,3 +1537,42 @@ html[data-theme="dark"] .ip-rel{background:rgba(255,255,255,.06);border-color:tr
 @media(min-width:720px){.mt{max-width:560px;margin-inline:auto;}}
 @media(prefers-reduced-motion:reduce){.mt-l,.mt-e,.mt .lz,.rd-cv,.rd-e{transition:none;}}
 .hero-top>span{white-space:normal;min-width:0;}.hero-per{flex:none;}
+
+/* ── Portada: el logo se arma al abrir la app ── */
+#portada{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:var(--bg);color:var(--brand,#2F5145);transition:opacity .24s ease;}
+html[data-theme="dark"] #portada{color:#f6f0e2;}
+#portada.se-va{opacity:0;pointer-events:none;}
+.pt-c{display:grid;justify-items:center;gap:26px;transition:transform .28s cubic-bezier(.4,0,1,1);}
+#portada.se-va .pt-c{transform:scale(1.16);}
+.pt-l{position:relative;width:136px;height:136px;}
+.pt-l>svg,.pt-l>img{position:absolute;inset:0;width:100%;height:100%;will-change:transform,opacity;}
+.pt-l>img{object-fit:contain;}
+.pt-luz{position:absolute;inset:-85%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--brand,#2F5145) 34%,transparent),color-mix(in srgb,#e9b949 20%,transparent) 48%,transparent);animation:pt-luz 1.15s ease-out both;}
+html[data-theme="dark"] .pt-luz{background:radial-gradient(closest-side,color-mix(in srgb,var(--brand,#2F5145) 75%,#fff),color-mix(in srgb,#e9b949 22%,transparent) 50%,transparent);}
+.pt-m{animation:pt-m .42s cubic-bezier(.16,1,.3,1) both;}
+.pt-b{transform-origin:50% 99%;animation:pt-b .36s .1s cubic-bezier(.16,1,.3,1) both;}
+.pt-k{animation:pt-k .74s .16s cubic-bezier(.45,0,.2,1) both;}
+.pt-p{transform-origin:50% 54%;animation:pt-p .5s .3s cubic-bezier(.3,0,.1,1) both;}
+.pt-e{transform-origin:50% 75%;animation:pt-b .3s .2s cubic-bezier(.16,1,.3,1) both;}
+.pt-n{max-width:80vw;font-size:29px;font-weight:700;letter-spacing:-.035em;text-align:center;overflow-wrap:anywhere;animation:pt-n .42s .5s cubic-bezier(.16,1,.3,1) both;}
+.pt-n3{width:190px;height:33px;background:currentColor;-webkit-mask:url(logo-3dp.png) 50% 100%/100% auto no-repeat;mask:url(logo-3dp.png) 50% 100%/100% auto no-repeat;}
+.pt-propio>img{animation:pt-i .8s .1s cubic-bezier(.4,0,.2,1) both;}
+.pt-r{position:absolute;left:-9%;right:-9%;top:0;height:4px;border-radius:2px;background:currentColor;animation:pt-r .8s .1s cubic-bezier(.4,0,.2,1) both;}
+@keyframes pt-luz{0%{opacity:0;transform:scale(.3);}45%{opacity:1;}100%{opacity:0;transform:scale(1.25);}}
+@keyframes pt-m{from{opacity:0;transform:scale(.72);}}
+@keyframes pt-b{from{opacity:0;transform:scaleY(0);}}
+@keyframes pt-k{0%{opacity:0;transform:translate(-24%,-4%);}22%{opacity:1;transform:translateX(-24%);}66%{transform:translateX(24%);}100%{transform:none;}}
+@keyframes pt-p{from{opacity:0;transform:scaleX(0);}}
+@keyframes pt-n{from{opacity:0;transform:translateY(14px);}}
+@keyframes pt-i{from{clip-path:inset(100% 0 0 0);}to{clip-path:inset(0);}}
+@keyframes pt-r{0%{opacity:0;transform:translateY(136px);}12%{opacity:1;}88%{opacity:1;}100%{opacity:0;transform:none;}}
+/* ── Continuar con Google o Apple ── */
+.ent{display:grid;gap:10px;margin-top:4px;}
+.ent-b{width:100%;min-height:50px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:12px;border-radius:99px;border:1px solid var(--border2,var(--border));background:var(--surface);color:var(--text);font:600 16px var(--font);cursor:pointer;}
+.ent-b[hidden]{display:none;}.ent-b:disabled,.ent-op:disabled{opacity:.6;cursor:default;}
+.ent-g{background:#fff;color:#1f1f1f;border-color:#747775;}.ent-a{background:#000;color:#fff;border-color:#000;}.ent-a i{font-size:21px;}
+.ent-b svg{width:20px;height:20px;flex:none;}
+.ent-o{margin:8px 0 14px;text-align:center;font-size:14px;color:var(--text2);}
+.ent-op{width:100%;display:flex;align-items:center;gap:15px;padding:17px 18px;border:0;border-radius:var(--r-sm);background:var(--green);color:var(--on,#fff);font-family:var(--font);font-size:14px;text-align:left;cursor:pointer;margin-bottom:8px;}
+.ent-op i{font-size:22px;}.ent-op b{display:block;font-size:17px;margin-bottom:2px;}
+@media(prefers-reduced-motion:reduce){#portada *{animation:none!important;}.pt-luz,.pt-r{display:none;}}
