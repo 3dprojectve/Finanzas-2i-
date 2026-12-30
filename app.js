@@ -72,7 +72,7 @@
       document.querySelectorAll('.brand-text,.login-brand-name').forEach(e=>e.innerHTML=brandHTML(taller.nombre));
       const ls=document.getElementById('login-team');if(ls)ls.textContent='Acceso para el equipo de '+taller.nombre;
       document.title=taller.nombre+' — Finanzas';
-      document.documentElement.style.setProperty('--brand',okColor(taller.color));
+      document.documentElement.style.setProperty('--brand',okColor(taller.color));window.lucesEntrada?.(okColor(taller.color));
     }
     async function loadTaller(){
       try{
@@ -260,6 +260,11 @@
     function hide(id){document.getElementById(id).style.display='none';if(id==='app-shell')document.documentElement.classList.remove('en-app');}
     // iPhone: al escribir en un campo, Safari desplaza la página completa y al cerrar el teclado no siempre la regresa.
     // La app no debe desplazarse nunca (solo su contenido), así que se devuelve a su lugar.
+    // iPhone: la lente de cristal se desliza hasta la pestaña activa
+    if(document.documentElement.classList.contains('vidrio')){
+      const b=document.querySelector('.bottomnav'),lente=()=>{const a=b.querySelector('.nav-item.active');b.style.setProperty('--lo',a?1:0);if(a?.offsetWidth){b.style.setProperty('--lx',a.offsetLeft+'px');b.style.setProperty('--lw',a.offsetWidth+'px');}};
+      new MutationObserver(lente).observe(b,{subtree:true,attributes:true,attributeFilter:['class']});new ResizeObserver(lente).observe(b);
+    }
     const volverArriba=()=>{if(document.documentElement.classList.contains('en-app')&&(window.scrollY||document.documentElement.scrollTop))window.scrollTo(0,0);};
     document.addEventListener('focusout',()=>setTimeout(volverArriba,60));
     window.visualViewport?.addEventListener('resize',()=>setTimeout(volverArriba,60));

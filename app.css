@@ -1576,3 +1576,84 @@ html[data-theme="dark"] .pt-luz{background:radial-gradient(closest-side,color-mi
 .ent-op{width:100%;display:flex;align-items:center;gap:15px;padding:17px 18px;border:0;border-radius:var(--r-sm);background:var(--green);color:var(--on,#fff);font-family:var(--font);font-size:14px;text-align:left;cursor:pointer;margin-bottom:8px;}
 .ent-op i{font-size:22px;}.ent-op b{display:block;font-size:17px;margin-bottom:2px;}
 @media(prefers-reduced-motion:reduce){#portada *{animation:none!important;}.pt-luz,.pt-r{display:none;}}
+
+/* ── Entrada "Resplandor": luces suaves del color del taller, el logo y un solo botón ── */
+#portada.pt-res{background:#07110d;color:#f3f8f5;}
+#login-screen{--l1:#1f8f66;--l2:#58d6a6;--l3:#f0b85a;--l4:#1b6f96;--lf:#07110d;position:fixed;inset:0;z-index:1;min-height:0;padding:0;overflow:hidden auto;flex-direction:column;align-items:stretch;justify-content:flex-start;background:var(--lf);color:#f3f8f5;}
+.res-l{--u:min(1vmin,4.3px);position:fixed;inset:0;pointer-events:none;overflow:hidden;}
+.res-l i{position:absolute;left:50%;top:39%;width:min(150vw,640px);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,var(--c),color-mix(in srgb,var(--c) 62%,transparent) 32%,color-mix(in srgb,var(--c) 22%,transparent) 62%,transparent);will-change:transform;}
+.res-l i:nth-child(1){--c:var(--l1);margin:calc(var(--u)*-52) 0 0 calc(var(--u)*-88);animation:res-a 13s ease-in-out infinite alternate;}
+.res-l i:nth-child(2){--c:var(--l2);width:min(104vw,440px);opacity:.72;margin:calc(var(--u)*-56) 0 0 calc(var(--u)*-20);animation:res-b 11s ease-in-out infinite alternate;}
+.res-l i:nth-child(3){--c:var(--l3);width:min(98vw,420px);opacity:.68;margin:calc(var(--u)*-6) 0 0 calc(var(--u)*-12);animation:res-c 15s ease-in-out infinite alternate;}
+.res-l i:nth-child(4){--c:var(--l4);width:min(100vw,430px);opacity:.8;margin:calc(var(--u)*-60) 0 0 calc(var(--u)*-82);animation:res-d 12s ease-in-out infinite alternate;}
+@keyframes res-a{to{transform:translate(calc(var(--u)*9),calc(var(--u)*5)) scale(1.08);}}
+@keyframes res-b{to{transform:translate(calc(var(--u)*-14),calc(var(--u)*9)) scale(1.12);}}
+@keyframes res-c{to{transform:translate(calc(var(--u)*-10),calc(var(--u)*-12)) scale(.94);}}
+@keyframes res-d{to{transform:translate(calc(var(--u)*12),calc(var(--u)*12)) scale(1.1);}}
+.res-c{position:relative;flex:1 0 auto;width:100%;max-width:440px;margin:0 auto;padding:calc(24px + env(safe-area-inset-top,0px)) 24px calc(30px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;}
+.res-logo{width:132px;height:132px;margin-top:auto;}
+#login-screen .logo-img:not(.logo-propio){filter:brightness(0) invert(1);opacity:1;}
+#login-screen .login-brand-name{display:none;margin-top:18px;font-size:22px;font-weight:600;letter-spacing:-.03em;text-align:center;overflow-wrap:anywhere;}
+html.logo-propio-on #login-screen .login-brand-name{display:block;}
+html.logo-propio-on .res-logo img{border-radius:26px;}
+#lv-login{width:100%;margin-top:auto;padding-top:28px;text-align:center;}
+#lv-login h1{font-size:clamp(32px,9.6vw,40px);font-weight:700;letter-spacing:-.045em;line-height:1.1;margin-bottom:30px;}
+#lv-login .ent{margin:0;}#lv-login .ent-b{min-height:60px;font-size:17px;border:0;}
+.res-co{margin-top:8px;min-height:48px;padding:0 20px;border:0;background:none;color:inherit;font:600 16px var(--font);cursor:pointer;}
+#lv-login .login-msg.err{color:#ffd9d3;background:rgba(150,50,40,.42);border-color:rgba(255,160,145,.35);}
+#lv-login .login-msg.ok{color:#d6f5e4;background:rgba(40,120,85,.42);border-color:rgba(150,230,190,.35);}
+#login-screen :is(.res-co,.ent-b):focus-visible{outline:3px solid #fff;outline-offset:3px;}
+.login-form{display:none;}
+.con-hoja .login-form{display:block;position:relative;flex:none;width:100%;max-width:460px;margin:0 auto;padding:28px 22px calc(26px + env(safe-area-inset-bottom,0px));border:0;border-radius:32px 32px 0 0;box-shadow:none;background:var(--bg);color:var(--text);animation:hoja-sube .28s cubic-bezier(.2,.9,.3,1);}
+.con-hoja .res-c{padding-bottom:26px;justify-content:center;}
+.con-hoja .res-logo{width:74px;height:74px;margin:auto 0;}
+.con-hoja #login-screen .login-brand-name,#login-screen.con-hoja .login-brand-name{display:none;}
+html.logo-propio-on .con-hoja .res-logo img{border-radius:16px;}
+.res-x{position:absolute;right:16px;top:20px;width:44px;height:44px;border:0;border-radius:50%;background:var(--surface);color:var(--text2);font-size:18px;cursor:pointer;}
+.login-form .login-title{font-size:26px;font-weight:600;letter-spacing:-.035em;padding-right:50px;}
+#l-btn,#r-btn,#s-btn{height:54px;}
+@media(min-width:720px){.con-hoja .login-form{border-radius:32px;margin-bottom:auto;}.con-hoja .res-c{flex:0 0 auto;margin-top:auto;}}
+@media(max-height:640px){.res-logo{width:96px;height:96px;}#lv-login h1{margin-bottom:20px;}}
+@media(prefers-reduced-motion:reduce){.res-l i,.con-hoja .login-form{animation:none;}}
+
+/* ── Cristal en iPhone (clase "vidrio"): solo lo que flota; el contenido sigue sólido para leerse bien ── */
+html.vidrio{--vd:rgba(255,255,255,.38);--vd-h:rgba(250,246,236,.88);--vd-b:inset 0 1px 0 rgba(255,255,255,.95),inset 1px 0 0 rgba(255,255,255,.55),inset -1px 0 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(255,255,255,.45),0 0 0 .5px rgba(36,57,47,.12);--vd-s:0 10px 34px -8px rgba(30,50,40,.30);--vd-l:rgba(255,255,255,.58);--vd-f:blur(18px) saturate(190%) brightness(1.04);}
+html.vidrio[data-theme="dark"]{--vd:rgba(24,46,38,.42);--vd-h:rgba(24,44,37,.78);--vd-b:inset 0 1px 0 rgba(255,255,255,.34),inset 1px 0 0 rgba(255,255,255,.14),inset -1px 0 0 rgba(255,255,255,.10),inset 0 -1px 0 rgba(255,255,255,.12),0 0 0 .5px rgba(0,0,0,.35);--vd-s:0 12px 34px -6px rgba(0,0,0,.50);--vd-l:rgba(255,255,255,.15);--vd-f:blur(18px) saturate(190%) brightness(1.12);}
+@supports((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  html.vidrio :is(.brand,#cobro-pill,.bell,.toast,.update-bar,.bk-bar,.ent-a){background:linear-gradient(155deg,rgba(255,255,255,.26),rgba(255,255,255,.03) 45%,rgba(255,255,255,.12)),var(--vd);border:0;box-shadow:var(--vd-b),var(--vd-s);-webkit-backdrop-filter:var(--vd-f);backdrop-filter:var(--vd-f);}
+  html.vidrio #cobro-pill,html.vidrio[data-theme="dark"] #cobro-pill{background:linear-gradient(155deg,rgba(255,255,255,.26),rgba(255,255,255,.03) 45%,rgba(255,255,255,.12)),var(--vd);color:var(--text);}
+  html.vidrio .toast{color:var(--text);border-radius:99px;padding:13px 22px;}
+  html.vidrio .toast.err{background:rgba(172,52,42,.80);color:#fff;}
+  html.vidrio .update-bar{border-radius:28px;padding:10px 10px 10px 20px;}html.vidrio .update-bar button{border-radius:99px;min-height:44px;}
+  html.vidrio :is(.hoja-fondo,.g-modal,#tx-modal,.asst){background:rgba(8,16,13,.26);}
+  html.vidrio :is(.hoja,.modal-box,.asst-box),html.vidrio .con-hoja .login-form{background:linear-gradient(rgba(255,255,255,.14),transparent 120px),var(--vd-h);border:0;box-shadow:var(--vd-b),0 -10px 50px rgba(0,0,0,.22);-webkit-backdrop-filter:blur(34px) saturate(190%);backdrop-filter:blur(34px) saturate(190%);}
+  html.vidrio :is(.hoja-x,.modal-x,.res-x){background:var(--vd-l);box-shadow:var(--vd-b);border-radius:50%;}
+  html.vidrio :is(.brand,.bell,#cobro-pill,.nav-plus,.nav-item,.hoja-x,.ent-b){transition:transform .28s cubic-bezier(.3,1.7,.5,1);}
+  html.vidrio :is(.brand,.bell,#cobro-pill,.nav-plus,.hoja-x,.ent-b):active{transform:scale(1.06);}
+  @media(max-width:719px){
+    /* el contenido pasa por debajo de las dos barras */
+    html.vidrio #app-shell{position:fixed;inset:0;height:auto;}
+    html.vidrio .topbar{position:absolute;left:0;right:0;top:0;z-index:30;height:68px;padding:0 14px;pointer-events:none;}
+    html.vidrio .topbar>*{pointer-events:auto;}
+    html.vidrio .brand{height:46px;padding:0 16px 0 9px;border-radius:99px;}
+    html.vidrio #cobro-pill{height:46px;display:flex;align-items:center;padding:0 15px;border-radius:99px;}
+    html.vidrio .bell{width:46px;height:46px;border-radius:50%;}
+    html.vidrio #main-content{padding-top:84px;padding-bottom:124px;-webkit-mask:linear-gradient(transparent 8px,rgba(0,0,0,.35) 44px,#000 82px);mask:linear-gradient(transparent 8px,rgba(0,0,0,.35) 44px,#000 82px);}
+    html.vidrio body[data-tab="cotizador"] #main-content{padding-bottom:204px;}
+    html.vidrio .bottomnav{position:absolute;left:0;right:0;bottom:0;z-index:30;border:0;background:linear-gradient(155deg,rgba(255,255,255,.26),rgba(255,255,255,.03) 45%,rgba(255,255,255,.12)),var(--vd);box-shadow:var(--vd-b),var(--vd-s);-webkit-backdrop-filter:var(--vd-f);backdrop-filter:var(--vd-f);}
+    html.vidrio .bottomnav::before{content:"";position:absolute;top:6px;bottom:6px;left:0;width:var(--lw,0);opacity:var(--lo,0);transform:translateX(var(--lx,0));border-radius:30px;background:var(--vd-l);box-shadow:var(--vd-b);transition:transform .46s cubic-bezier(.3,1.35,.45,1),width .3s,opacity .2s;}
+    html.vidrio .bottomnav>*{position:relative;}
+    html.vidrio .bottomnav .nav-item{color:var(--text);}html.vidrio .bottomnav .nav-item.active{color:var(--green);font-weight:700;}
+    html.vidrio .nav-plus{background:linear-gradient(155deg,rgba(255,255,255,.42),rgba(255,255,255,0) 50%),color-mix(in srgb,var(--brand,#2F5145) 86%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.18),0 6px 16px -4px rgba(0,0,0,.35);}
+    html.vidrio[data-theme="dark"] .nav-plus{background:linear-gradient(155deg,rgba(255,255,255,.6),rgba(255,255,255,0) 50%),color-mix(in srgb,var(--oro) 88%,transparent);}
+    html.vidrio .bk-bar{bottom:0;border-radius:99px;}
+    html.vidrio .toast.show{bottom:104px;}html.vidrio body:has(.qbar) .toast.show{bottom:196px;}
+    html.vidrio .qbar{bottom:calc(96px + env(safe-area-inset-bottom,0px));box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(255,255,255,.14),0 12px 30px rgba(0,0,0,.28);}
+    html.vidrio[data-theme="light"] .qbar{background:#22392f;}html.vidrio[data-theme="dark"] .qbar{background:#f6f0e2;}
+  }
+}
+/* Quien pide menos transparencia o más contraste en el iPhone ve todo sólido */
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){html.vidrio{--vd:var(--surface);--vd-h:var(--bg);--vd-l:var(--green-lt);--vd-f:none;}html.vidrio[data-theme="dark"]{--vd:var(--surface);--vd-h:var(--bg);--vd-l:var(--green-lt);--vd-f:none;}}
+
+html:not(.en-app) body{background:#07110d;}
+.login-form .sm-btn.on{border-color:var(--green);box-shadow:0 0 0 1px var(--green);}
