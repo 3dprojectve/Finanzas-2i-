@@ -1851,7 +1851,9 @@ html[data-theme] .ped-d .ped-btn{min-height:44px;padding:0 0 0 14px;background:n
 @media(prefers-reduced-motion:reduce){.mt-pre{transition:none;}}
 .asst,.hoja-fondo{height:var(--alto,100dvh);bottom:auto;}.asst-box{height:min(calc(var(--alto,100dvh) - 24px),680px);}.hoja{max-height:calc(var(--alto,100dvh) - env(safe-area-inset-top,0px) - 12px);}
 /* En el teléfono, arriba va la tasa BCV; la de cobro sigue en el conversor y en Ajustes */
-@media(max-width:899px){.topbar #cobro-pill{display:none;}.topbar #bcv-pill{display:block;}html.vidrio .topbar #bcv-pill{display:flex;}}
+@media(max-width:899px){.topbar #cobro-pill,html.vidrio .topbar #cobro-pill{display:none;}.topbar .bell{flex:none;}.topbar #bcv-pill{display:block;}html.vidrio .topbar #bcv-pill{display:flex;}}
+/* Teléfonos angostos: la campana siempre cabe */
+@media(max-width:359px){html.vidrio .topbar{padding:0 10px;gap:6px;}html.vidrio .brand{padding:0 12px 0 7px;}html.vidrio .brand-text{font-size:15px;}html.vidrio .topbar #bcv-pill{padding:0 11px;font-size:12px;}}
 
 /* ── Dinero real ── */
 .mov-r{display:flex;gap:10px;}.mov-r .dict-mov{flex:1;min-width:0;padding-left:10px;padding-right:10px;}
