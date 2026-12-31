@@ -1869,3 +1869,21 @@ html[data-theme] .ped-d .ped-btn{min-height:44px;padding:0 0 0 14px;background:n
 .din-ch{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 18px;}.din-ch button{min-height:44px;padding:0 17px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--text);font:inherit;font-size:15px;font-weight:500;cursor:pointer;}
 .din-ch .on{background:var(--green);border-color:var(--green);color:var(--on,#fff);}
 .act-row.din-f{flex-wrap:nowrap;}.din-f .act-info{flex:1;min-width:0;}.din-f .act-info strong{font-size:16px;}
+
+/* Pedidos por partes, pagos revisados y reparto entre impresoras */
+.partes{margin:14px 0;padding:14px;border-radius:22px;background:var(--surface);border:1px solid var(--border);}
+html[data-theme="dark"] .partes{background:rgba(255,255,255,.07);border-color:transparent;}
+.partes-h{display:block;font-size:14px;margin-bottom:4px;}
+.parte{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border);}
+.partes-h+.parte{border-top:0;}
+.parte>i{width:20px;text-align:center;color:var(--text3);flex:none;}.parte--ya>i,.parte--fin>i{color:var(--green);}
+.parte>span{flex:1;min-width:0;}.parte b{display:block;font-size:14.5px;overflow-wrap:anywhere;}.parte small{display:block;font-size:12.5px;color:var(--text2);margin-top:2px;overflow-wrap:anywhere;}
+.parte .ord-btn{flex:none;min-height:44px;}
+.rep{display:grid;gap:12px;margin-bottom:12px;}
+.rep-fila{display:grid;gap:8px;padding:12px;border-radius:var(--r);background:var(--bg);border:1px solid var(--border);}
+.rep-a,.rep-t{display:flex;gap:8px;align-items:center;}.rep-a input{flex:1;min-width:0;}
+.rep-t label{display:flex;align-items:center;gap:6px;flex:1;font-size:13px;color:var(--text2);}.rep-t input{width:100%;min-width:0;}
+.rep input,.rep select{min-height:44px;width:100%;padding:0 12px;border:1px solid var(--border2);border-radius:var(--r-sm);background:var(--surface);color:var(--text);font:inherit;font-size:16px;box-sizing:border-box;}
+html[data-theme="dark"] .rep input,html[data-theme="dark"] .rep select{background:#23282a;}
+.rep-x{width:44px;height:44px;flex:none;border:0;background:none;color:var(--text2);cursor:pointer;font-size:15px;}
+.pago-rev{margin-top:8px;font-weight:600;color:var(--text2);}.pago-rev--si{color:var(--green);}.pago-rev--no{color:var(--neg);}

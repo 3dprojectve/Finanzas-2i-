@@ -1814,11 +1814,14 @@
       const pl=(n,u,v)=>n+' '+(n!==1?v:u),sinC=todos.filter(n=>!n.compra).length,vis=new Set(rl.slice(0,3).map(r=>r.q.id));
       entregas(today()).filter(q=>!vis.has(q.id)).forEach(q=>rows.push(entregaRow(q)));
       if(sinC)rows.push(row('fa-solid fa-microphone-lines','r',pl(sinC,'tarea pendiente','tareas pendientes'),'Dictadas, de la web o de WhatsApp',null,`goTab('tasks')`));
-      if(a.pagos)rows.push(row('fa-solid fa-receipt','c',pl(a.pagos,'pago reportado','pagos reportados'),'Revísalo y regístralo',null,`goTab('orders')`));
+      if(a.pagos)rows.push(row('fa-solid fa-receipt','c',pl(a.pagos,'pago reportado','pagos reportados'),pagosTexto(),null,`goTab('orders')`));
       if(a.aprobadas)rows.push(row('fa-solid fa-circle-check','r',pl(a.aprobadas,'cotización aprobada','cotizaciones aprobadas'),'Falta que la confirmes',null,`goTab('orders')`));
       if(a.atrasados)rows.push(row('fa-solid fa-calendar-xmark','n',pl(a.atrasados,'pedido atrasado','pedidos atrasados'),'Pasó la fecha prometida',null,`goTab('orders')`));
       if(a.vencidas)rows.push(row('fa-solid fa-calendar-xmark','c',pl(a.vencidas,'cotización vencida','cotizaciones vencidas'),'Revísala antes de aprobar',null,`goTab('orders')`));
-      if(a.bajas)rows.push(row('fa-solid fa-triangle-exclamation','c',pl(a.bajas,'bobina casi vacía','bobinas casi vacías'),'Menos de '+LOW_STOCK+' g',null,`setOrdersView('filamento')`));
+      const cf=compraFil(),np=perdidasSolas().length;
+      if(np)rows.push(row('fa-solid fa-box-archive','r',pl(np,'cotización pasó a perdidas','cotizaciones pasaron a perdidas'),'No respondieron. Puedes recuperarlas',null,'verPerdidas()'));
+      if(cf.length)rows.push(row('fa-solid fa-cart-shopping','c','Toca comprar filamento',esc(cf.slice(0,3).map(x=>x.compra+' × '+x.n).join(', ')),null,`setOrdersView('filamento')`));
+      else if(a.bajas)rows.push(row('fa-solid fa-triangle-exclamation','c',pl(a.bajas,'bobina casi vacía','bobinas casi vacías'),'Menos de '+LOW_STOCK+' g',null,`setOrdersView('filamento')`));
       if(isAdmin()&&allTxs.length+quotes.length>=10){
         let at='';try{at=localStorage.getItem('3dp-backup-at')||'';}catch(_){}
         const dias=at?Math.floor((Date.now()-new Date(at).getTime())/864e5):-1;
@@ -2756,9 +2759,9 @@
     let ajAbierto='',ajPedido='';
     window.irAjuste=t=>{ajPedido=t;goTab('settings');};
     window.abrirAjuste=t=>{ajAbierto=t;ajustesMenu();document.getElementById('main-content').scrollTop=0;};
-    const AJ_GRUPOS=[['Mi negocio',['Datos del taller','Mis impresoras','Tasa de cobro (para no perder)','Tasas del día','Datos de pago para el cliente']],['Dinero y clientes',['Cajas del dinero','Tarjeta de fidelidad','Seguimiento automático por WhatsApp','Tu plan','Talleres que usan el cotizador']],['Aplicación',['Apariencia','Avisos en este dispositivo','Asistente con IA','Usuarios y permisos','Cuenta','Respaldo y exportación','Instalar como app','Versión','Firebase']]];
+    const AJ_GRUPOS=[['Mi negocio',['Datos del taller','Mis impresoras','Tasa de cobro (para no perder)','Tasas del día','Datos de pago para el cliente']],['Dinero y clientes',['Cajas del dinero','Tarjeta de fidelidad','Seguimiento automático por WhatsApp','En automático','Tu plan','Talleres que usan el cotizador']],['Aplicación',['Apariencia','Avisos en este dispositivo','Asistente con IA','Usuarios y permisos','Cuenta','Respaldo y exportación','Instalar como app','Versión','Firebase']]];
     const AJ_SUB={'Mis impresoras':()=>{const l=misImpresoras();return l.length?l.map(p=>p.nombre).join(', '):'Agrega las de tu taller';},'Datos del taller':()=>taller.nombre,'Tasa de cobro (para no perder)':()=>cobroRate()>0?'Bs. '+fmt(cobroRate())+' por dólar':'','Tasas del día':()=>bcvRate>0?'BCV Bs. '+fmt(bcvRate):'Sin conexión','Datos de pago para el cliente':()=>cotizCfg.pagoInfo?'Es lo que ve el cliente en su enlace':'Falta escribirlos',
-      'Cajas del dinero':()=>cajasOn()?'$'+fmt(fijosTotal(cajasCfg()))+' de gastos fijos al mes':'Apagadas','Tarjeta de fidelidad':()=>fidCfg().on?fidCfg().n+' sellos, '+fidCfg().pct+' % de descuento':'Apagada','Seguimiento automático por WhatsApp':()=>autoWAOn()?'Encendido':'Apagado',
+      'Cajas del dinero':()=>cajasOn()?'$'+fmt(fijosTotal(cajasCfg()))+' de gastos fijos al mes':'Apagadas','Tarjeta de fidelidad':()=>fidCfg().on?fidCfg().n+' sellos, '+fidCfg().pct+' % de descuento':'Apagada','En automático':()=>{const n=['autoImp','autoElige','autoPerdidas'].filter(autoOn).length;return n?n+' de 3 encendidos':'Apagado';},'Seguimiento automático por WhatsApp':()=>autoWAOn()?'Encendido':'Apagado',
       'Apariencia':()=>document.documentElement.getAttribute('data-theme')==='light'?'Claro':'Oscuro','Asistente con IA':()=>'Cotiza, anota y registra por voz','Usuarios y permisos':()=>'Quién entra y qué puede hacer','Cuenta':()=>currentUser?.email||'','Respaldo y exportación':()=>'Se guarda solo cada domingo','Versión':()=>APP_VERSION,'Avisos en este dispositivo':()=>'Pagos, pedidos y tareas','Talleres que usan el cotizador':()=>'Planes y vencimientos','Instalar como app':()=>'Para abrirla desde tu pantalla de inicio','Firebase':()=>'Conexión con tus datos'};
     function ajustesMenu(){
       const mc=document.getElementById('main-content'),S=[...mc.querySelectorAll('.settings-section')].map(e=>({e,l:e.querySelector('.settings-label'),t:(e.querySelector('.settings-label')?.textContent||'').trim()}));
@@ -2867,6 +2870,7 @@
           <button class="btn-logout" onclick="doLogout()"><i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión</button>
         </div>
         ${aiSettingsHTML()}
+        ${autoSettingsHTML()}
         <div class="settings-section">
           <div class="settings-label"><i class="fa-brands fa-whatsapp"></i> Seguimiento automático por WhatsApp</div>
           <div class="settings-desc">Los avisos salen solos desde tu número al confirmar, imprimir, empacar, tener lista, entregar o subir la guía. El servidor además recuerda una vez las cotizaciones sin respuesta (2 días), el saldo el día de entrega y pide la opinión 3 días después de entregar, de 8 a. m. a 7 p. m.<br><strong>Gratis:</strong> WhatsApp solo deja mandarlos si el cliente te escribió en las últimas 24 h. Si no, el mensaje queda listo en <strong>Para hoy</strong> y lo mandas con un toque.</div>
@@ -3165,7 +3169,7 @@
         quotesLive=!snap.metadata.fromCache;
         todos=todo.filter(q=>q.status==='porcotizar'&&!q.hecha&&/^[A-Za-z0-9_-]+$/.test(q.id)).sort((a,b)=>(a.creadoEn||0)-(b.creadoEn||0));
         templates=todo.filter(q=>q.status==='plantilla').sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||'')));
-        syncShips();fidSync();cliSyncPronto();
+        syncShips();fidSync();cliSyncPronto();avanzaSolo();limpiaMuertas();
         if(activeTab==='cotizador'){fillTemplates();fillClients();}
         if(activeTab==='tasks')render();
         if(activeTab==='orders'||activeTab==='dashboard')render();
@@ -3198,7 +3202,7 @@
       unsubAprob=onSnapshot(query(collection(db,'aprobaciones'),where('ws','==',ws)),s=>{
         clientOks={};s.docs.forEach(d=>{if(/^[A-Za-z0-9]{10,40}$/.test(d.id))clientOks[d.id]=d.data();});
         notifyNew('aprob',Object.keys(clientOks).map(k=>k+'_'+(clientOks[k].creadoEn||0)),id=>{const o=clientOks[id.split('_')[0]]||{};return ['El cliente aprobó la cotización '+(o.num||''),'Entra a Pedidos y confírmala para pasarla a producción.'];});
-        rer();drawBell();
+        rer();drawBell();limpiaMuertas();
       },e=>{aprobDenied=e?.code==='permission-denied';});
       unsubShips=onSnapshot(query(collection(db,'envios'),where('ws','==',ws)),s=>{
         ships={};s.docs.forEach(d=>{ships[d.id]=d.data();});
@@ -3262,7 +3266,7 @@
     const okPhoto=s=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(s||''));
     function proofHTML(p,q){
       return `<div class="ord-note ord-note--ok"><i class="fa-solid fa-receipt"></i> <strong>Pago reportado por el cliente:</strong> ${p.moneda==='Bs'?'Bs. ':'$'}${fmt(Number(p.monto)||0)} · ${esc(p.metodo||'')} · ref. ${esc(p.ref||'—')} · ${fmtD(p.creadoEn||Date.now())}
-        ${canWrite()?`<div class="order-actions">${okPhoto(p.foto)?`<button class="ord-btn" onclick="viewProof('${p.id}')"><i class="fa-solid fa-image"></i> Ver foto</button>`:''}${isWon(q)?`<button class="ord-btn ord-btn--main" onclick="payQuote('${q.id}','${p.id}')"><i class="fa-solid fa-dollar-sign"></i> Registrar pago</button>`:''}<button class="ord-btn" onclick="dropProof('${p.id}')"><i class="fa-solid fa-xmark"></i> Descartar</button></div>${isWon(q)?'':'<div style="margin-top:6px">Confirma el pedido para poder registrar este pago.</div>'}`:''}</div>`;
+        ${pagoHTML(p,q)}${canWrite()?`<div class="order-actions">${okPhoto(p.foto)?`<button class="ord-btn" onclick="viewProof('${p.id}')"><i class="fa-solid fa-image"></i> Ver foto</button>`:''}${isWon(q)?`<button class="ord-btn ord-btn--main" onclick="payQuote('${q.id}','${p.id}')"><i class="fa-solid fa-dollar-sign"></i> Registrar pago</button>`:''}<button class="ord-btn" onclick="dropProof('${p.id}')"><i class="fa-solid fa-xmark"></i> Descartar</button></div>${isWon(q)?'':'<div style="margin-top:6px">Confirma el pedido para poder registrar este pago.</div>'}`:''}</div>`;
     }
     window.viewProof=id=>{
       const p=proofs.find(x=>x.id===id);if(!p||!okPhoto(p.foto))return;
@@ -3786,6 +3790,9 @@
         // mismo precio y cantidad: se respeta el precio que se congeló al confirmar (no se recalcula con la tasa de hoy)
         if(data.cant===(prev.cant||1)&&r2(data.precioUSD)===r2(prev.precioUSD||0)&&prev.refUnit>0)data.refUnit=prev.refUnit;
         data.bcvRate=prev.bcvRate||data.bcvRate;
+        // La impresora y las partes del pedido siguen igual; si cambió el tiempo, se reparte en la misma proporción
+        if(enPartes(prev)){const a=minQ(prev),b=minQ(data);data.impresoraId='';if(a>0&&a!==b)data.partes=prev.partes.map(r=>({...r,min:Math.max(1,Math.round((r.min||0)*b/a))}));}
+        else if(!data.impresoraId)data.impresoraId=prev.impresoraId||'';
         // lo ya cobrado se mantiene en dinero; cambia solo el porcentaje
         data.paidFrac=cobradoCon(prev,{...prev,...data});
         // filamento: se devuelve lo descontado antes y se descuenta lo nuevo
@@ -3892,15 +3899,26 @@
       const q=findQ(id);if(!q)return;
       if(!canWrite()){showToast(roMsg(),'err');return;}
       if(cambiando.has(id))return; // segundo toque mientras se guarda el primero
-      if(st==='imprimiendo'&&!extra&&!impDe(q.impresoraId)){
-        const l=misImpresoras();
-        if(l.length===1)extra={impresoraId:l[0].id};else if(l.length){elegirImp(q);return;}
+      if(st==='imprimiendo'){
+        const por=extra?.partes||(enPartes(q)?q.partes:!extra&&partesItems(q));
+        if(por)extra={...(extra||{}),partes:empiezaPartes(por,q)};
+        // La que eligió la app se respeta si sigue desocupada; si no, se pregunta
+        else if(!extra&&(!impDe(q.impresoraId)||q.impAuto&&impOcupada(q.impresoraId,id))){
+          const l=misImpresoras();
+          if(l.length===1)extra={impresoraId:l[0].id};else if(l.length){elegirImp(q);return;}
+        }
       }
       const patch={status:st,...(extra||{})},bobinas={};
       // Al salir de impresión queda anotado cuánto tardó la máquina
       if(q.status==='imprimiendo'&&['empacando','lista'].includes(st)){
         const t=impTermino(q);
-        if(t&&!t.est)patch.impReal=impSuma(q,t);else if(q.impReal)patch.impReal={...q.impReal,parcial:true};
+        if(enPartes(q)){
+          let l=patch.partes||q.partes;
+          tareasQ({...q,partes:l}).forEach(x=>{const f=x.e==='ya'&&tareaTermino(x);if(f&&!f.est)l=cierraParte(l,x.k,f);});
+          const falta=l.map((r,k)=>r.fin?'':parteNom(q,k)).filter(Boolean);
+          if(falta.length&&!confirm('A '+q.num+' le falta: '+falta.join(', ')+'.\n\n¿Pasarlo igual a '+pasoNom(st)+'?'))return;
+          patch.partes=l.map(r=>r.fin?r:{...r,fin:Date.now(),parcial:true});patch.impReal=sumaPartes(patch.partes);
+        }else if(t&&!t.est)patch.impReal=impSuma(q,t);else if(q.impReal)patch.impReal={...q.impReal,parcial:true};
       }
       if(st==='rechazada'){
         const m=prompt('¿Por qué se perdió '+q.num+'?\n1 · Precio alto\n2 · No respondió\n3 · Tiempo de entrega\n4 · Compró en otro lado\n5 · Otro\n\nEscribe el número o el motivo:','2');
@@ -3922,6 +3940,7 @@
         patch.spoolUsed=0;
         patch.spoolUse.forEach(u=>{bobinas[u.id]=-u.g;});
         if(!q.track)patch.track=newToken();
+        const m=mejorImp(q);if(m){patch.impresoraId=m.id;patch.impAuto=true;}
       }
       if(st==='rechazada'){
         // devuelve el filamento a las bobinas
@@ -3931,6 +3950,7 @@
       }
       if(st==='enviada'&&!q.sentAt)patch.sentAt=Date.now();
       if(st==='enviada'&&q.status==='rechazada')patch.reopenedAt=Date.now(); // una aprobación vieja del cliente ya no cuenta
+      if(q.autoPaso)patch.autoPaso=null;
       const after={...q,...patch,steps:{...(q.steps||{}),[st]:Date.now()}};
       if(WON.includes(st))patch['steps.'+st]=after.steps[st];
       // Confirmación: el mensaje con el enlace de seguimiento se abre en WhatsApp en este mismo toque
@@ -3942,7 +3962,8 @@
       if(stageMsg&&!auto&&autoMsgOn())window.open(waLink(after,STG[st]),'_blank','noopener');
       // Sin internet el guardado no termina hasta que vuelve la señal, pero el pedido ya cambió en el teléfono: basta un momento
       cambiando.add(id);setTimeout(()=>cambiando.delete(id),3000);
-      const listo=await qUpdate(id,patch,q.num+': '+Q_STATUS[st],bobinas);
+      const enImp=patch.impAuto&&impDe(patch.impresoraId)?.nombre||'';
+      const listo=await qUpdate(id,patch,q.num+': '+Q_STATUS[st]+(enImp?' · va en '+enImp:''),bobinas);
       cambiando.delete(id);
       if(!listo)return;
       if(stageMsg&&auto)autoWA(after,STG[st]);
@@ -4347,6 +4368,7 @@
       if(st==='borrador')return q.origen==='web'?[`setQuoteStatus('${id}','aprobada')`,'Confirmar']:[`waQuote('${id}','enviar')`,'Enviar',1];
       if(st==='enviada')return isExpired(q)?[`renewQuote('${id}')`,'Renovar']:[`waQuote('${id}','recordar')`,'Recordar',1];
       if(st==='aprobada')return pend>0.009&&(q.paidFrac||0)<0.001?[`payQuote('${id}')`,'Cobrar 70 %']:[`setQuoteStatus('${id}','imprimiendo')`,'Imprimir'];
+      if(st==='imprimiendo'&&enPartes(q))return partesListas(q)?[`setQuoteStatus('${id}','${trasImprimir(q)}')`,q.unir?'Ya la uní':q.noPack?'Ya está lista':'Empacar']:[`openPedido('${id}')`,'Ver partes'];
       if(st==='imprimiendo')return q.noPack?[`setQuoteStatus('${id}','lista')`,'Ya está lista']:[`setQuoteStatus('${id}','empacando')`,'Empacar'];
       if(st==='empacando')return [`setQuoteStatus('${id}','lista')`,'Ya está lista'];
       if(st==='lista')return pend>0.009?[`payQuote('${id}')`,'Cobrar']:q.envio?(q.guia?[`deliverQuote('${id}')`,'Marcar enviado']:[`guideDialog('${id}')`,'Subir guía']):[`deliverQuote('${id}')`,'Entregar'];
@@ -4368,7 +4390,8 @@
       if(st==='enviada')return [d>=2?'Sin respuesta hace '+d+' días':'Enviada, esperando respuesta'];
       const paga=pend>0.009?(q.paidFrac>0.001?'faltan $'+fmt(pend):'falta cobrar todo'):'pagado';
       if(st==='rechazada')return ['Rechazada'];
-      return [stName(st,q.envio)+(q.fechaEntrega&&st!=='entregada'?(q.fechaEntrega===hoy?', se entrega hoy':', para el '+diaCorto(q.fechaEntrega)):'')+', '+paga,q.fechaEntrega===hoy&&pend>0.009];
+      const et=st==='imprimiendo'&&enPartes(q)?(partesListas(q)?(q.unir?'Falta unirla':'Ya salió'):'Imprimiendo, '+q.partes.filter(r=>r.fin).length+' de '+q.partes.length+' partes'):stName(st,q.envio);
+      return [et+(q.fechaEntrega&&st!=='entregada'?(q.fechaEntrega===hoy?', se entrega hoy':', para el '+diaCorto(q.fechaEntrega)):'')+', '+paga,q.fechaEntrega===hoy&&pend>0.009];
     }
     function pedRow(q){
       const a=nextAct(q),[txt,mal]=pedEstado(q);
@@ -4415,6 +4438,7 @@
       const notes=[];
       if(q.fechaEntrega&&isWon(q)&&st!=='entregada')notes.push(`<div class="ord-note ${isLate(q)?'ord-note--late':''}"><i class="fa-solid fa-calendar-day"></i> ${isLate(q)?'<strong>Atrasado.</strong> Se prometió para el':'Entrega prometida:'} ${fmtFecha(q.fechaEntrega)}</div>`);
       const fin=impFinHTML(q,true);if(fin)notes.push(fin);
+      const par=partesHTML(q);if(par)notes.push(par);
       const fd=st!=='rechazada'?fidOf(q):null;
       if(q.premio)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-gift"></i> Premio de fidelidad aplicado: ${Number(q.premio.pct)||0} % de descuento</div>`);
       if(q.referido)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-user-plus"></i> Recomendado por ${esc(q.referido.nombre||q.referido.num||'')}: ${Number(q.referido.pct)||0} % de descuento</div>`);
@@ -4423,7 +4447,7 @@
       const op=q.track&&opinions[q.track];
       if(op)notes.push(`<div class="ord-note ord-note--ok"><span class="stars">${stars(op.estrellas||0)}</span> Opinión del cliente${op.comentario?': “'+esc(op.comentario)+'”':''}</div>`);
       if(q.origen==='web'&&q.web)notes.push(webHTML(q));
-      if(q.autoPend?.texto&&st!=='rechazada')notes.push(`<div class="ord-note ord-note--warn"><i class="fa-brands fa-whatsapp"></i> <strong>${esc(AUTO_K[q.autoPend.kind]||'Aviso')}</strong> no salió solo: el cliente no escribe hace más de 24 h.<div class="order-actions"><button class="ord-btn ord-btn--wa" onclick="sendPend('${q.id}',this)"><i class="fa-brands fa-whatsapp"></i> Enviarlo tú</button></div></div>`);
+      if(q.autoPend?.texto&&st!=='rechazada')notes.push(`<div class="ord-note ord-note--warn"><i class="fa-brands fa-whatsapp"></i> <strong>${esc(AUTO_K[q.autoPend.kind]||'Aviso')}</strong> ${q.autoPend.app?'está escrito: mándalo cuando revises la pieza.':'no salió solo: el cliente no escribe hace más de 24 h.'}<div class="order-actions"><button class="ord-btn ord-btn--wa" onclick="sendPend('${q.id}',this)"><i class="fa-brands fa-whatsapp"></i> Enviarlo tú</button></div></div>`);
       else{const la=(q.autoLog||[]).filter(x=>!x.manual).slice(-1)[0];if(la&&Date.now()-la.t<3*864e5)notes.push(`<div class="ord-note ord-note--ok"><i class="fa-brands fa-whatsapp"></i> Enviado solo: ${esc(AUTO_K[la.k]||la.k)} · ${fmtD(new Date(la.t))}</div>`);}
       if(q.envio&&st!=='rechazada')notes.push(shipHTML(q));
       if(clientApproved(q))notes.push(`<div class="ord-note ord-note--ok"><i class="fa-solid fa-circle-check"></i> <strong>El cliente la aprobó desde su enlace</strong> el ${fmtD(clientOks[q.track].creadoEn)}${Math.abs((Number(clientOks[q.track].total)||0)-r2(tot))>0.009?`, cuando el total era <strong>$${fmt(Number(clientOks[q.track].total)||0)}</strong> (hoy es $${fmt(tot)})`:''}. Toca <strong>Aprobar</strong> para confirmarla y pasarla a producción.</div>`);
@@ -4491,6 +4515,7 @@
           <div class="page-sub">Cada pedido aprobado descuenta sus gramos de la bobina elegida.</div>
           ${canWrite()?`<button class="btn-ghost" onclick="spoolForm()"><i class="fa-solid fa-plus"></i> Agregar bobina</button>`:''}
         </div>
+        ${compraFilHTML()}
         ${(()=>{const ps=proveedores();if(!ps.length)return '';return `<div class="order-card prov-card"><div class="section-label" style="margin:0 0 8px">Tus proveedores de filamento</div>${ps.slice(0,6).map((p,i)=>`<div class="prov-row">
           <div><strong>${i===0?'<i class="fa-solid fa-star"></i> ':''}${esc(p.nombre)}</strong><small>${p.compras} compra${p.compras>1?'s':''} · ${p.bobinas} bobina${p.bobinas>1?'s':''} · ${[...p.mats].map(esc).join(', ')} · última ${fmtD(p.ultima)}${p.contacto?' · '+esc(p.contacto):''}</small></div>
           <span>$${fmt(p.kg>0?p.total/p.kg:0)}/kg</span></div>`).join('')}</div>`;})()}
@@ -5014,15 +5039,23 @@
     // ── Fecha de entrega sugerida según la cola de impresión ──
     const prodHoras=()=>Math.min(240,Math.max(1,Number(cotizCfg.horasDia)||10));
     function fechaSugerida(){
-      const mine=allPieces().reduce((s,i)=>s+(i.minutos||0)*(i.cant||1),0);
+      const P=allPieces(),mine=P.reduce((s,i)=>s+(i.minutos||0)*(i.cant||1),0);
       if(!(mine>0))return null;
-      const cola=quotes.filter(q=>['aprobada','imprimiendo'].includes(q.status)&&q.id!==editingQuote?.id).reduce((s,q)=>s+(q.minutos||0)*(q.cant||1),0);
+      // Cada impresora tiene su propia cola; lo que no tiene máquina elegida va a la menos cargada
+      const ids=misImpresoras().map(p=>p.id),carga=Object.fromEntries((ids.length?ids:['']).map(i=>[i,0]));
+      const menos=()=>Object.keys(carga).reduce((a,b)=>carga[b]<carga[a]?b:a);
+      const T=quotes.filter(q=>q.id!==editingQuote?.id).flatMap(tareasQ).filter(t=>t.e!=='fin');
+      T.filter(t=>t.i in carga).forEach(t=>{carga[t.i]+=t.min;});
+      T.filter(t=>!(t.i in carga)).forEach(t=>{carga[menos()]+=t.min;});
+      let cola=0,fin=0,en='';const antes={...carga},libre=menos();
+      P.forEach(i=>{const k=i.impresoraId in carga?i.impresoraId:libre;carga[k]+=(i.minutos||0)*(i.cant||1);if(carga[k]>=fin){fin=carga[k];cola=antes[k];en=k;}});
       // días de impresión + 1 día para acabado y empaque; los domingos no cuentan
-      let n=Math.ceil((cola+mine)/60/prodHoras())+1;
+      const horas=prodHoras()/Object.keys(carga).length;
+      let n=Math.ceil(fin/60/horas)+1;
       const d=new Date();
       while(n>0){d.setDate(d.getDate()+1);if(d.getDay()!==0)n--;}
       const p=x=>String(x).padStart(2,'0');
-      return {iso:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()),cola,mine};
+      return {iso:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()),cola,mine,horas,en:ids.length>1?impDe(en)?.nombre||'':''};
     }
     function updateFechaSug(){
       const el=document.getElementById('q-fecha-sug');if(!el)return;
@@ -5030,7 +5063,7 @@
       if(!s){el.innerHTML='';return;}
       const cur=document.getElementById('q-fecha')?.value||'';
       el.innerHTML=`<span class="sug-main">Sugerida: <strong>${fmtFecha(s.iso)}</strong>`+(cur===s.iso?' ✓':` <button type="button" class="link-btn" onclick="useFechaSug('${s.iso}')">Usar</button>`)+`</span>`
-        +`<span class="sug-detail">En cola ${s.cola?fmtMin(s.cola):'nada'} + este pedido ${fmtMin(s.mine)}, a ${prodHoras()} h de impresión al día. <button type="button" class="link-btn" onclick="setProdHoras()">Cambiar horas</button></span>`;
+        +`<span class="sug-detail">${s.en?'En '+esc(s.en)+': cola ':'En cola '}${s.cola?fmtMin(s.cola):'nada'} + este pedido ${fmtMin(s.mine)}, a ${String(r2(s.horas)).replace('.',',')} h de impresión al día. <button type="button" class="link-btn" onclick="setProdHoras()">Cambiar horas</button></span>`;
     }
     window.useFechaSug=iso=>{const el=document.getElementById('q-fecha');if(el){el.value=iso;calcQuote();}};
     window.setProdHoras=()=>{
@@ -5918,54 +5951,156 @@ ${JSON.stringify(asstPending())}`;
       impInfo();calcQuote();
     };
 
+    // ── Partes: una pieza que sale de varias impresoras y después se une ──
+    // q.partes: [{i:impresora, n:nombre, min:minutos, ini, fin, real, parcial}] · q.unir: al final hay que unirlas
+    const minQ=q=>(q.minutos||0)*(q.cant||1);
+    const enPartes=q=>Array.isArray(q.partes)&&q.partes.length>1;
+    const parteNom=(q,k)=>q.partes[k].n||'Parte '+(k+1);
+    const partesListas=q=>q.status==='imprimiendo'&&enPartes(q)&&q.partes.every(r=>r.fin);
+    // Lo que un pedido tiene en las impresoras. e: 'cola' | 'ya' (imprimiendo) | 'fin'. k: qué parte es, o -1 si va entero
+    function tareasQ(q){
+      const im=q.status==='imprimiendo';if(!im&&q.status!=='aprobada')return [];
+      if(!enPartes(q))return [{q,k:-1,i:q.impresoraId||'',min:minQ(q),ini:im?Number(q.steps?.imprimiendo)||0:0,e:im?'ya':'cola'}];
+      return q.partes.map((r,k)=>({q,k,i:r.i||'',min:Number(r.min)||0,ini:im?Number(r.ini)||0:0,e:!im?'cola':r.fin?'fin':r.ini?'ya':'cola'}));
+    }
+    const tareaNom=t=>qLabel(t.q)+(t.k<0?'':' · '+parteNom(t.q,t.k));
+    // Varias piezas distintas, cada una con su impresora puesta en el cotizador: son partes que no se unen
+    function partesItems(q){
+      if(!isMulti(q)||impDe(q.impresoraId)||!q.items.every(i=>impDe(i.impresoraId)))return null;
+      const g={};q.items.forEach(i=>{const x=g[i.impresoraId]||(g[i.impresoraId]={i:i.impresoraId,n:'',min:0});x.n+=(x.n?' + ':'')+(i.pieza||'Pieza');x.min+=(i.minutos||0)*(i.cant||1);});
+      const l=Object.values(g).map(x=>({...x,n:x.n.slice(0,60)}));return l.length>1?l:null;
+    }
+    // Al empezar: arranca una parte por impresora; las demás esperan a que esa máquina se desocupe
+    function empiezaPartes(l,q){
+      if(l.some(r=>r.ini||r.fin))return l;
+      const arranca=oc=>l.map(r=>{if(oc.has(r.i))return {...r};oc.add(r.i);return {...r,ini:Date.now()};});
+      const n=arranca(new Set(quotes.filter(x=>x.id!==q.id).flatMap(tareasQ).filter(t=>t.e==='ya').map(t=>t.i)));
+      return n.some(r=>r.ini)?n:arranca(new Set());
+    }
+    const sumaPartes=l=>({fin:Math.max(0,...l.map(r=>r.fin||0)),min:l.reduce((s,r)=>s+(r.real||0),0),parcial:l.some(r=>!r.fin||r.parcial)});
+    // Cierra una parte con lo que midió la impresora. La que seguía en esa misma máquina empieza sola
+    function cierraParte(l,k,t){
+      const n=l.map((r,j)=>j===k?{...r,fin:t.fin,real:(r.real||0)+(t.min||0),parcial:!!r.parcial||!t.min}:{...r}),s=n.find(r=>r.i===l[k].i&&!r.ini&&!r.fin);
+      if(s)s.ini=t.fin;
+      return n;
+    }
+
     // ── En cada pedido: en qué impresora va ──
     function impPedidoHTML(q){
       const l=misImpresoras();if(!l.length)return '';
-      return `<label class="check-line ord-check">Impresora&nbsp;<select onchange="ponerImpresora('${q.id}',this.value)" aria-label="Impresora de ${esc(q.num||'este pedido')}"><option value="">Sin elegir</option>${l.map(p=>`<option value="${esc(p.id)}" ${p.id===q.impresoraId?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label>`;
+      const div=l.length>1&&['aprobada','imprimiendo'].includes(q.status)?`<button type="button" class="ord-btn" onclick="dividirImp('${q.id}')"><i class="fa-solid fa-puzzle-piece"></i> ${enPartes(q)?'Cambiar las partes':'Sale de varias impresoras'}</button>`:'';
+      if(enPartes(q))return div;
+      return `<label class="check-line ord-check">Impresora&nbsp;<select onchange="ponerImpresora('${q.id}',this.value)" aria-label="Impresora de ${esc(q.num||'este pedido')}"><option value="">Sin elegir</option>${l.map(p=>`<option value="${esc(p.id)}" ${p.id===q.impresoraId?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label>${div}`;
     }
-    window.ponerImpresora=(id,v)=>{const p=impDe(v);return qUpdate(id,{impresoraId:p?p.id:''},p?'Va en '+p.nombre+' ✓':'Sin impresora elegida');};
+    window.ponerImpresora=(id,v)=>{const p=impDe(v);return qUpdate(id,{impresoraId:p?p.id:'',impAuto:false},p?'Va en '+p.nombre+' ✓':'Sin impresora elegida');};
 
     // Al empezar a imprimir se elige la máquina: así la app sabe cuándo termina y cuánto tardó de verdad
     function elegirImp(q){
       const l=impTodas().filter(i=>misImpresoras().some(p=>p.id===i.id));
-      openModal('¿En qué impresora va?',`<div class="settings-desc">${esc(q.num||'')} · ${esc(qLabel(q))}</div><div class="create-list imp-elige">${l.map(i=>`<button type="button" class="create-it" onclick="closeModal();setQuoteStatus('${q.id}','imprimiendo',{impresoraId:'${esc(i.id)}'})"><span class="imp-av">${impEscena(i)}</span><span><b>${esc(i.nombre)}</b><small>${impTrabaja(i)?impEst(i)+(i.pieza?': '+esc(i.pieza):'')+(i.falta?', falta '+fmtMin(i.falta):''):impEst(i)}</small></span></button>`).join('')}</div>`,
+      openModal('¿En qué impresora va?',`<div class="settings-desc">${esc(q.num||'')} · ${esc(qLabel(q))}</div><div class="create-list imp-elige">${l.map(i=>`<button type="button" class="create-it" onclick="closeModal();setQuoteStatus('${q.id}','imprimiendo',{impresoraId:'${esc(i.id)}',impAuto:false})"><span class="imp-av">${impEscena(i)}</span><span><b>${esc(i.nombre)}</b><small>${impTrabaja(i)?impEst(i)+(i.pieza?': '+esc(i.pieza):'')+(i.falta?', falta '+fmtMin(i.falta):''):impEst(i)}</small></span></button>`).join('')}
+        ${l.length>1?`<button type="button" class="create-it imp-varias" onclick="closeModal();dividirImp('${q.id}',true)"><span class="create-ico"><i class="fa-solid fa-puzzle-piece"></i></span><span><b>En varias impresoras</b><small>Cada una hace una parte y después se unen</small></span></button>`:''}</div>`,
         ()=>{closeModal();setQuoteStatus(q.id,'imprimiendo',{impresoraId:''});},'Seguir sin elegir');
       document.querySelector('#g-modal-save i')?.remove();
     }
+    // Ventana para repartir un pedido: qué parte hace cada impresora y cuánto tarda
+    let reparto=null;
+    window.dividirImp=(id,empezar)=>{
+      const q=findQ(id),l=misImpresoras();if(!q||l.length<2||!canWrite())return;
+      const tot=minQ(q),a=impDe(q.impresoraId)||l[0],b=l.find(p=>p.id!==a.id);
+      reparto={id,empezar:!!empezar,unir:enPartes(q)?!!q.unir:true,habia:enPartes(q),
+        l:(enPartes(q)?q.partes:partesItems(q)||[{i:a.id,n:'',min:Math.ceil(tot/2)},{i:b.id,n:'',min:Math.floor(tot/2)}]).map(r=>({...r}))};
+      pintaReparto();
+    };
+    function leeReparto(){
+      document.querySelectorAll('.rep-fila').forEach((f,k)=>{const r=reparto.l[k],v=c=>f.querySelector(c).value;if(!r)return;
+        r.i=v('.rep-i');r.n=v('.rep-n').trim().slice(0,60);r.min=Math.max(0,Math.round((pn(v('.rep-h'))||0)*60+(pn(v('.rep-m'))||0)));});
+      reparto.unir=document.getElementById('rep-unir').checked;
+    }
+    window.repMas=()=>{leeReparto();if(reparto.l.length<8)reparto.l.push({i:misImpresoras()[reparto.l.length%misImpresoras().length].id,n:'',min:0});pintaReparto();};
+    window.repQuita=k=>{leeReparto();if(reparto.l.length>2)reparto.l.splice(k,1);pintaReparto();};
+    window.repSuma=()=>{leeReparto();const q=findQ(reparto.id),e=document.getElementById('rep-suma');if(e&&q)e.textContent='Suma '+fmtMin(reparto.l.reduce((s,r)=>s+r.min,0))+'. Cotizaste '+fmtMin(minQ(q))+' en total.';};
+    function pintaReparto(){
+      const q=findQ(reparto.id);if(!q)return;
+      openModal('¿Qué hace cada impresora?',`<div class="settings-desc">${esc(q.num||'')} · ${esc(qLabel(q))}</div>
+        <div class="rep" oninput="repSuma()">${reparto.l.map((r,k)=>`<div class="rep-fila"><div class="rep-a"><input type="text" class="rep-n" maxlength="60" value="${esc(r.n||'')}" placeholder="Parte ${k+1}" aria-label="Nombre de la parte ${k+1}"/>${reparto.l.length>2?`<button type="button" class="rep-x" onclick="repQuita(${k})" aria-label="Quitar la parte ${k+1}"><i class="fa-solid fa-xmark"></i></button>`:''}</div>
+          <select class="rep-i" aria-label="Impresora de la parte ${k+1}">${misImpresoras().map(p=>`<option value="${esc(p.id)}" ${p.id===r.i?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select>
+          <div class="rep-t"><label><input type="number" min="0" class="rep-h" value="${Math.floor((r.min||0)/60)}"/> h</label><label><input type="number" min="0" max="59" class="rep-m" value="${Math.round((r.min||0)%60)}"/> min</label></div></div>`).join('')}</div>
+        <button type="button" class="btn-ghost" onclick="repMas()"><i class="fa-solid fa-plus"></i> Otra parte</button>
+        <div class="rate-info" id="rep-suma"></div>
+        <label class="check-line"><input type="checkbox" id="rep-unir" ${reparto.unir?'checked':''}/> Al terminar hay que unirlas</label>
+        ${reparto.habia?`<button type="button" class="btn-ghost" onclick="repEntero()">Va entero en una sola impresora</button>`:''}`,
+        async()=>{
+          leeReparto();const {id,empezar,unir}=reparto,q=findQ(id);if(!q)return;
+          const l=reparto.l.map(r=>({i:r.i,n:r.n||'',min:r.min||0,ini:r.ini||0,fin:r.fin||0,real:r.real||0,parcial:!!r.parcial}));
+          if(l.some(r=>!r.min)){showToast('Pon cuánto tarda cada parte','err');return;}
+          closeModal();
+          if(empezar)return setQuoteStatus(id,'imprimiendo',{partes:l,unir,impresoraId:'',impAuto:false});
+          return qUpdate(id,{partes:q.status==='imprimiendo'?empiezaPartes(l,q):l,unir,impresoraId:'',impAuto:false},q.num+': '+l.length+' partes ✓');
+        },reparto.empezar?'Empezar a imprimir':'Guardar');
+      repSuma();
+    }
+    window.repEntero=()=>{const {id,l}=reparto;closeModal();return qUpdate(id,{partes:[],unir:false,impresoraId:l[0].i},'Va entero en '+(impDe(l[0].i)?.nombre||'una impresora')+' ✓');};
+    // Botones de cada parte dentro del pedido
+    window.parteOp=(id,k,op)=>{
+      const q=findQ(id);if(!q||!enPartes(q)||!q.partes[k])return;
+      let l=q.partes.map(r=>({...r}));
+      if(op==='fin'){const t=tareaTermino(tareasQ(q)[k]);l=cierraParte(l,k,t&&!t.est?t:{fin:Date.now(),min:0});}
+      else l[k]={...l[k],ini:Date.now(),fin:0,...(op==='re'?{parcial:true}:{})};
+      return qUpdate(id,{partes:l,impReal:sumaPartes(l)},parteNom(q,k)+(op==='fin'?': lista ✓':op==='re'?': se imprime otra vez':': imprimiendo ✓'));
+    };
+    function partesHTML(q){
+      if(!enPartes(q)||!['aprobada','imprimiendo'].includes(q.status))return '';
+      const w=canWrite(),im=q.status==='imprimiendo';
+      return `<div class="partes"><b class="partes-h">${q.unir?'Se imprime por partes y después se une':'Se imprime en varias impresoras'}</b>${tareasQ(q).map(t=>{
+        const p=impDe(t.i),b=!w||!im?'':t.e==='cola'?['ini','Empezar']:t.e==='ya'?['fin','Ya salió']:['re','Repetir'],v=p&&vivoDe(p),pct=t.e==='ya'&&v&&vivoFresco()&&v.e==='imprimiendo'&&v.p!==undefined?', '+v.p+' %':'';
+        return `<div class="parte parte--${t.e}"><i class="fa-solid ${t.e==='fin'?'fa-circle-check':t.e==='ya'?'fa-print':'fa-clock'}"></i><span><b>${esc(parteNom(q,t.k))}</b><small>${esc(p?p.nombre:'Sin impresora')} · ${t.e==='fin'?'lista':t.e==='ya'?'imprimiendo'+pct:'en espera'} · ${fmtMin(t.min)}</small></span>${b?`<button type="button" class="ord-btn" onclick="parteOp('${q.id}',${t.k},'${b[0]}')">${b[1]}</button>`:''}</div>`;}).join('')}</div>`;
+    }
+
     // ¿La impresora de este pedido ya terminó? En vivo se sabe; sin conexión se estima con el tiempo cotizado
     function impTermino(q){
-      const p=q.status==='imprimiendo'&&impDe(q.impresoraId);if(!p)return null;
-      const v=vivoDe(p),ini=Number(q.steps?.imprimiendo)||0,ya=Number(q.impReal?.fin)||0;if(!ini)return null;
-      if(v){
-        const u=v.u;if(!u||u.fin<=Math.max(ini,ya))return null;
-        // Si iban varios pedidos en la misma tanda, no se sabe cuánto tardó cada uno
-        const n=quotes.filter(x=>x.impresoraId===p.id&&(Number(x.steps?.imprimiendo)||Infinity)<u.fin&&(x.status==='imprimiendo'||x.impReal?.fin===u.fin)).length;
-        return {p,fin:u.fin,min:n===1?u.min:0,a:u.a};
-      }
+      if(q.status!=='imprimiendo')return null;
+      for(const t of tareasQ(q)){const r=t.e==='ya'&&tareaTermino(t);if(r)return r;}
+      return null;
+    }
+    // Cuántos pedidos o partes iban en esa tanda: con más de uno no se sabe cuánto tardó cada cual
+    const enTanda=(id,fin)=>quotes.reduce((s,x)=>s+(enPartes(x)?x.partes.filter(r=>r.i===id&&r.ini&&r.ini<fin&&(r.fin===fin||!r.fin&&x.status==='imprimiendo')).length
+      :+(x.impresoraId===id&&(Number(x.steps?.imprimiendo)||Infinity)<fin&&(x.status==='imprimiendo'||x.impReal?.fin===fin))),0);
+    function tareaTermino(t){
+      const q=t.q,p=impDe(t.i),v=p&&vivoDe(p),ya=t.k<0?Number(q.impReal?.fin)||0:0;if(!p||!t.ini)return null;
+      if(v){const u=v.u;return u&&u.fin>Math.max(t.ini,ya)?{p,k:t.k,fin:u.fin,min:enTanda(p.id,u.fin)===1?u.min:0,a:u.a}:null;}
       const f=impEstado(p).fin,d=Date.now()-f;
-      return f&&d>0&&d<3*864e5&&f>ya?{p,fin:Date.now(),min:0,a:'',est:true}:null;
+      return f&&d>0&&d<3*864e5&&f>ya?{p,k:t.k,fin:Date.now(),min:0,a:'',est:true}:null;
     }
     // Suma el tiempo medido. Si una tanda no se pudo medir queda "parcial" y al entregar se propone lo cotizado
     const impSuma=(q,t)=>({fin:t.fin,min:(q.impReal?.min||0)+t.min,parcial:!!q.impReal?.parcial||!t.min});
+    const trasImprimir=q=>q.noPack?'lista':'empacando';
     window.impFin=(id,op)=>{
       const q=findQ(id),t=q&&impTermino(q);if(!t)return;
-      if(op==='si')return setQuoteStatus(id,q.noPack?'lista':'empacando');
+      if(t.k>=0){
+        const l=op==='si'?cierraParte(q.partes,t.k,t):q.partes.map((r,j)=>j===t.k?{...r,ini:t.fin,...(op==='mas'?{real:(r.real||0)+t.min,parcial:!!r.parcial||!t.min}:{})}:{...r}),n=parteNom(q,t.k);
+        if(op==='si'&&!q.unir&&l.every(r=>r.fin))return setQuoteStatus(id,trasImprimir(q),{partes:l});
+        return qUpdate(id,{partes:l,impReal:sumaPartes(l)},op==='si'?n+': lista ✓':op==='no'?'Listo, no se anotó en '+q.num:n+' sigue imprimiendo ✓');
+      }
+      if(op==='si')return setQuoteStatus(id,trasImprimir(q));
       return qUpdate(id,{impReal:op==='no'?{min:0,parcial:false,...(q.impReal||{}),fin:t.fin}:impSuma(q,t)},op==='no'?'Listo, no se anotó en '+q.num:q.num+' sigue imprimiendo ✓');
     };
     function impFinHTML(q,enPedido){
-      const t=impTermino(q);if(!t||!canWrite())return '';
-      return `<div class="imp-fin">${enPedido?'':`<span class="imp-av">${impEscena(t.p)}</span>`}<div class="imp-fin-t"><b>${esc(t.p.nombre)} ${t.est?'ya debería haber terminado':'terminó de imprimir'}</b><small>${enPedido?'':esc(q.num||'')+' · '+esc(qLabel(q))}${t.min?(enPedido?'Tardó ':' · tardó ')+fmtMin(t.min):t.est?(enPedido?'Según el tiempo que cotizaste':' · según lo cotizado'):''}${t.a?`<br>Archivo: ${esc(t.a)}`:''}</small></div>
-        <div class="imp-fin-b"><button type="button" class="ord-btn ord-btn--main" onclick="impFin('${q.id}','si')">${q.noPack?'Ya está lista':'Pasar a empaque'}</button><button type="button" class="ord-btn" onclick="impFin('${q.id}','mas')">Falta imprimir más</button>${enPedido&&!t.est?`<button type="button" class="ord-btn" onclick="impFin('${q.id}','no')">No era este pedido</button>`:''}</div></div>`;
+      if(!canWrite())return '';
+      if(partesListas(q))return `<div class="imp-fin">${enPedido?'':'<span class="create-ico"><i class="fa-solid fa-puzzle-piece"></i></span>'}<div class="imp-fin-t"><b>${q.unir?'Ya puedes unir las '+q.partes.length+' partes':'Ya salieron las '+q.partes.length+' partes'}</b><small>${enPedido?'':esc(q.num||'')+' · '+esc(qLabel(q))+'<br>'}${esc([...new Set(q.partes.map(r=>impDe(r.i)?.nombre).filter(Boolean))].join(' y '))}</small></div>
+        <div class="imp-fin-b"><button type="button" class="ord-btn ord-btn--main" onclick="setQuoteStatus('${q.id}','${trasImprimir(q)}')">${q.unir?'Ya la uní':q.noPack?'Ya está lista':'Pasar a empaque'}</button></div></div>`;
+      const t=impTermino(q);if(!t)return '';
+      const par=t.k>=0?esc(parteNom(q,t.k)):'';
+      return `<div class="imp-fin">${enPedido?'':`<span class="imp-av">${impEscena(t.p)}</span>`}<div class="imp-fin-t"><b>${esc(t.p.nombre)} ${t.est?'ya debería haber terminado':'terminó de imprimir'}</b><small>${[enPedido?'':esc(q.num||'')+' · '+esc(qLabel(q)),par,t.min?(enPedido&&!par?'Tardó ':'tardó ')+fmtMin(t.min):t.est?(enPedido&&!par?'Según el tiempo que cotizaste':'según lo cotizado'):''].filter(Boolean).join(' · ')}${t.a?`<br>Archivo: ${esc(t.a)}`:''}</small></div>
+        <div class="imp-fin-b"><button type="button" class="ord-btn ord-btn--main" onclick="impFin('${q.id}','si')">${par?'Esa parte ya está':q.noPack?'Ya está lista':'Pasar a empaque'}</button><button type="button" class="ord-btn" onclick="impFin('${q.id}','mas')">Falta imprimir más</button>${enPedido&&!t.est?`<button type="button" class="ord-btn" onclick="impFin('${q.id}','no')">No era este pedido</button>`:''}</div></div>`;
     }
     const impFinTodos=max=>quotes.filter(q=>q.status==='imprimiendo').map(q=>impFinHTML(q)).filter(Boolean).slice(0,max).join('');
 
     // ── En Producción: qué tiene cada impresora y cuándo debería terminar (según el tiempo cotizado) ──
     function impEstado(p,ahora=Date.now()){
-      const minutos=q=>(q.minutos||0)*(q.cant||1);
-      const act=quotes.filter(q=>q.status==='imprimiendo'&&q.impresoraId===p.id),cola=quotes.filter(q=>q.status==='aprobada'&&q.impresoraId===p.id);
-      const ini=Math.min(...act.map(q=>Number(q.steps?.imprimiendo)||Infinity)),tot=act.reduce((s,q)=>s+minutos(q),0);
+      const T=quotes.flatMap(tareasQ).filter(t=>t.i===p.id),ya=T.filter(t=>t.e==='ya'),enCola=T.filter(t=>t.e==='cola'),uno=l=>[...new Set(l.map(t=>t.q))];
+      const ini=Math.min(...ya.map(t=>t.ini||Infinity)),tot=ya.reduce((s,t)=>s+t.min,0);
       const fin=isFinite(ini)&&tot>0?ini+tot*6e4:0;
-      return {act,cola,fin,pct:fin?Math.max(0,Math.min(100,Math.round((ahora-ini)/(fin-ini)*100))):0};
+      return {ya,enCola,act:uno(ya),cola:uno(enCola),fin,pct:fin?Math.max(0,Math.min(100,Math.round((ahora-ini)/(fin-ini)*100))):0};
     }
     const horaFin=t=>{const d=new Date(t),h=d.toLocaleTimeString('es-VE',{hour:'numeric',minute:'2-digit'}).replace(/\s/g,'\u00a0');return today(d)===today()?'hoy a las '+h:fmtFecha(today(d))+' a las '+h;};
     function impProdHTML(){return `<div id="imp-prod">${impProdDentro()}</div>`;}
@@ -5974,14 +6109,14 @@ ${JSON.stringify(asstPending())}`;
       if(!l.length&&!sueltas.length)return '';
       const barra=p=>`<span class="pay-bar" style="display:block;margin-top:6px"><span class="pay-bar-fill" style="display:block;width:${p}%"></span></span>`;
       const fila=(p,v)=>{
-        const e=p?impEstado(p):{act:[],cola:[],fin:0},pas=e.fin&&e.fin<Date.now(),en=v&&vivoFresco();
-        const ped=e.act.map(q=>esc(q.num)+' · '+esc(qLabel(q))).join('<br>');
+        const e=p?impEstado(p):{ya:[],act:[],cola:[],fin:0},pas=e.fin&&e.fin<Date.now(),en=v&&vivoFresco();
+        const ped=e.ya.map(t=>esc(t.q.num)+' · '+esc(tareaNom(t))).join('<br>');
         const lin=en?[vivoTexto(v),ped]:[ped||(v?'':'Libre'),!e.act.length?'':e.fin?(pas?'Ya debería haber terminado':'Termina aprox. '+horaFin(e.fin)):'Sin tiempo cotizado',v?'Sin señal de la PC':''];
         if(e.cola.length)lin.push('Después: '+e.cola.map(q=>esc(q.num)).join(', '));
         const pct=en?(typeof v.p==='number'&&v.e!=='libre'?v.p:null):e.fin?e.pct:null;
         return `<div class="hoy-it imp-it" ${e.act[0]?`role="button" onclick="openPedido('${e.act[0].id}')"`:''}><span class="hoy-av"><i class="fa-solid fa-print"></i></span><span class="hoy-tx"><b>${esc(p?p.nombre:v.n||v.m)}${en?` <em class="imp-vivo imp-vivo--${v.e}">En vivo</em>`:''}</b><small>${lin.filter(Boolean).join('<br>')}</small>${pct===null?'':barra(pct)}</span></div>`;
       };
-      const est=l.some(p=>!vivoDe(p)||!vivoFresco()),sin=l.length?quotes.filter(q=>q.status==='imprimiendo'&&!impDe(q.impresoraId)).length:0;
+      const est=l.some(p=>!vivoDe(p)||!vivoFresco()),sin=l.length?quotes.filter(q=>q.status==='imprimiendo'&&!enPartes(q)&&!impDe(q.impresoraId)).length:0;
       return `<div class="section-label">Tus impresoras</div><div class="hoy-list" style="margin-bottom:8px">${l.map(p=>fila(p,vivoDe(p))).join('')}${sueltas.map(v=>fila(null,v)).join('')}</div>
         <div class="settings-desc" style="margin-bottom:16px">${est?'Donde no dice "En vivo", es un estimado con el tiempo que cotizaste.':'Se actualiza solo, cada minuto más o menos.'}${sin?` Hay ${sin} pedido${sin>1?'s':''} imprimiendo sin impresora elegida: ábrelo${sin>1?'s':''} y elígela en "Editar y cambiar etapa".`:''}</div>`;
     }
@@ -6031,6 +6166,7 @@ ${JSON.stringify(asstPending())}`;
       // La PC dejó de mandar datos con algo imprimiendo: se avisa una sola vez
       if(vivo.at&&!vivoFresco()&&pcAvisada!==vivo.at&&Date.now()-vivo.at<36e5&&vivos().some(v=>v.e==='imprimiendo')){pcAvisada=vivo.at;notify('Se perdió la señal del taller','La PC del monitor dejó de enviar datos: puede ser la luz, el internet o que se cerró el programa.','imp-pc');}
       if(!document.hidden)pintarVivo();
+      avanzaSolo();
     },6e4);
     function subscribeVivo(){
       if(unsubVivo)unsubVivo();
@@ -6045,7 +6181,7 @@ ${JSON.stringify(asstPending())}`;
           else if(v.e==='apagada'&&v.o?.p>=0)notify(nom+' se desconectó mientras imprimía','Iba por el '+v.o.p+' %. Puede ser la luz o el internet.','imp-'+v.id);
           else if(x.e==='apagada'&&x.o?.p>=0&&v.e!=='nube')notify(nom+' volvió a conectarse',evTexto(v.ev.filter(o=>o.q==='on').slice(-1)[0])[1]||'Revisa cómo quedó la pieza.','imp-'+v.id);
           else if(v.e==='detenida'||v.e==='pausada')notify(nom+(v.e==='pausada'?' está en pausa':' se detuvo'),v.x?'Código '+v.x+'. Revísala.':v.a||'Revísala.','imp-'+v.id);});
-        pintarVivo();
+        pintarVivo();avanzaSolo();
       },()=>{});
       unsubVivo=()=>{noVivo();noOrd();};
     }
@@ -6081,10 +6217,10 @@ ${JSON.stringify(asstPending())}`;
     // Un solo objeto por máquina, venga de la conexión en vivo o del tiempo cotizado
     function impTodas(){
       const l=misImpresoras(),de=(p,v)=>{
-        const s=p?impEstado(p):{act:[],cola:[],fin:0,pct:0},en=!!v&&vivoFresco(),q=s.act[0]||null;
+        const s=p?impEstado(p):{ya:[],enCola:[],act:[],cola:[],fin:0,pct:0},en=!!v&&vivoFresco(),t=s.ya[0],q=t?.q||null;
         const e=en?v.e:v?'sinsenal':q?'imprimiendo':'libre',pct=en?(v.e==='terminada'?100:v.p):q&&s.fin&&!v?s.pct:undefined;
-        return {id:p?p.id:'v'+v.id,foto:p?.foto,nombre:p?p.nombre:v.n||v.m,modelo:p?p.modelo:v.m,v:en?v:null,ult:v||null,e,q,cola:s.cola,pct,
-          pieza:en?(v.a||(q&&v.e!=='libre'?qLabel(q):'')):q?qLabel(q):'',
+        return {id:p?p.id:'v'+v.id,foto:p?.foto,nombre:p?p.nombre:v.n||v.m,modelo:p?p.modelo:v.m,v:en?v:null,ult:v||null,e,q,cola:s.cola,enCola:s.enCola,pct,
+          pieza:en?(v.a||(q&&v.e!=='libre'?tareaNom(t):'')):q?tareaNom(t):'',
           fin:en?(v.r&&v.e==='imprimiendo'?vivo.at+v.r*6e4:0):!v&&s.fin||0,falta:en?(v.r||0):!v&&s.fin?Math.max(0,Math.round((s.fin-Date.now())/6e4)):0};
       };
       return [...l.map(p=>de(p,vivoDe(p))),...vivos().filter(v=>!l.some(p=>vivoDe(p)===v)).map(v=>de(null,v))];
@@ -6122,11 +6258,11 @@ ${JSON.stringify(asstPending())}`;
     }
     // ── Las horas de cada impresora: lo que imprime, lo que sigue y, si se está cotizando, dónde cabe la pieza nueva (min) ──
     function agendaImps(){
-      const ya=Date.now(),dur=q=>(q.minutos||0)*(q.cant||1)*6e4;
+      const ya=Date.now();
       return impTodas().map(i=>{
         const b=[];let t=ya,sabe=true;
         if(impTrabaja(i)){if(i.fin>ya){t=i.fin;b.push({a:ya,z:t,k:'ya',n:i.pieza||i.nombre,q:i.q});}else{sabe=false;b.push({a:ya,z:0,k:'ya',n:i.pieza||i.nombre,q:i.q});}}
-        for(const q of [...i.cola].filter(q=>q.id!==editingQuote?.id&&dur(q)>0).sort((a,c)=>(a.fechaEntrega||'9999').localeCompare(c.fechaEntrega||'9999'))){if(sabe)b.push({a:t,z:t+dur(q),k:'cola',n:qLabel(q),q});t+=dur(q);}
+        for(const x of i.enCola.filter(x=>x.q.id!==editingQuote?.id&&x.min>0).sort((a,c)=>(a.q.fechaEntrega||'9999').localeCompare(c.q.fechaEntrega||'9999'))){const z=t+x.min*6e4;if(sabe)b.push({a:t,z,k:'cola',n:tareaNom(x),q:x.q});t=z;}
         return {i,b,libre:t,sabe};
       });
     }
@@ -6145,7 +6281,7 @@ ${JSON.stringify(asstPending())}`;
       return `<div class="ag-h"><b>${min?'¿Cuándo la imprimes?':'Tus impresoras por horas'}</b>${min?'':`<button type="button" onclick="setOrdersView('produccion')">Ver cola</button>`}</div><div class="ag-g"><span></span><span class="ag-t">${[0,1,2,3].map(k=>`<i>${et(k)}</i>`).join('')}</span>${vis.map(r=>`<span class="ag-n">${esc(r.i.nombre)}</span><span class="ag-b">${r.b.map(b=>{const w=b.z?x(b.z)-x(b.a):26,s=`left:${x(b.a).toFixed(1)}%;width:${Math.max(w,2).toFixed(1)}%`,d=esc(b.n)+(b.z?', hasta '+horaFin(b.z):'');return b.q?`<button type="button" class="ag-${b.k}${b.z?'':' sin'}" style="${s}" title="${d}" aria-label="${d}" onclick="${min?'void 0':`openPedido('${b.q.id}')`}">${w>24?esc(firstName(b.q.cliente||'')||b.n):''}</button>`:`<span class="ag-${b.k}${b.z?'':' sin'}" style="${s}" title="${d}">${w>24?b.k==='nueva'?'Esta':esc(b.n):''}</span>`;}).join('')||'<em>Libre</em>'}</span>`).join('')}</div>${frase?`<p>${frase}</p>`:''}`;
     }
     // En Inicio: cortes de luz y piezas que ya terminaron (lo que imprime se ve en grande arriba)
-    const impAhoraHTML=()=>impCortesHTML()+impFinTodos(3);
+    const impAhoraHTML=()=>impCortesHTML()+pasosSolosHTML()+impFinTodos(3);
     function impPanelHTML(){return `<div id="imp-panel">${impPanelDentro()}</div>`;}
     function impPanelDentro(){
       const l=impTodas(),ord={trabajando:0,libres:1,apagadas:2},n=g=>l.filter(i=>impGrupo(i)===g).length;
@@ -6580,3 +6716,163 @@ ${JSON.stringify(asstPending())}`;
       const f=fijosFaltan();if(f.length)out.push(row('fa-solid fa-calendar-check','r',f.length>1?f.length+' gastos fijos sin anotar':'¿Ya pagaste '+esc(f[0].n)+'?',f.length>1?esc(f.map(x=>x.n).join(', ')):'$'+fmt(f[0].m)+' este mes',bt('Ver','abrirFijos()')));
       return out;
     }
+
+    // ═════════ EN AUTOMÁTICO: la impresora mueve el pedido, elige máquina, revisa pagos, filamento y cotizaciones muertas ═════════
+    const autoOn=k=>cotizCfg[k]!==false; // encendido salvo que el taller lo apague en Ajustes
+    window.setAutoOn=(k,v)=>{
+      if(!isAdmin()||!['autoImp','autoElige','autoPerdidas'].includes(k)){showToast('Solo un administrador puede cambiar esto','err');return;}
+      cotizCfg={...cotizCfg,[k]:!!v};
+      try{localStorage.setItem('3dp-cotiz',JSON.stringify(cotizCfg));}catch(_){}
+      setDoc(doc(db,'users',ws,'settings','cotizador'),cotizCfg).then(()=>showToast(v?'Activado ✓':'Apagado')).catch(()=>showToast('No se pudo guardar','err'));
+    };
+    function autoSettingsHTML(){
+      const op=(k,t,s)=>`<label class="check-line"><input type="checkbox" ${autoOn(k)?'checked':''} ${isAdmin()?'':'disabled'} onchange="setAutoOn('${k}',this.checked)"/> ${t}</label><div class="settings-desc">${s}</div>`;
+      return `<div class="settings-section"><div class="settings-label"><i class="fa-solid fa-bolt"></i> En automático</div>
+        ${op('autoImp','Pasar el pedido cuando la impresora termine','Solo cuando la máquina lo confirma en vivo y el tiempo cuadra con lo cotizado. En Inicio puedes deshacerlo.')}
+        ${op('autoElige','Elegir impresora al aprobar','Pone el pedido en la que se desocupa primero. Puedes cambiarla en el pedido.')}
+        ${op('autoPerdidas','Guardar como perdidas las que no responden','Después de 2 recordatorios y 5 días sin respuesta. Si el cliente la aprueba después, vuelve sola.')}</div>`;
+    }
+
+    // ── Elegir impresora: la que se desocupa primero, dejando para el final las que están sin conexión ──
+    function mejorImp(q){
+      if(!autoOn('autoElige')||impDe(q.impresoraId)||enPartes(q)||partesItems(q))return null;
+      const mias=misImpresoras(),fuera=i=>['apagada','sinsenal','detenida','nube'].includes(i.e)?1:0;
+      const l=agendaImps().filter(x=>mias.some(p=>p.id===x.i.id)).sort((a,b)=>fuera(a.i)-fuera(b.i)||a.sabe-b.sabe&&(a.sabe?-1:1)||a.libre-b.libre);
+      return l[0]?impDe(l[0].i.id):null;
+    }
+    const impOcupada=(id,qid)=>{const i=impTodas().find(x=>x.id===id);return !!i&&impTrabaja(i)&&i.q?.id!==qid;};
+
+    // ── La impresora terminó: el pedido avanza solo ──
+    // Hace falta que se sepa en vivo, que en esa tanda fuera un solo pedido y que haya tardado al menos el 70 % de lo cotizado.
+    // Un pedido entero de varias piezas no se mueve solo: puede faltar otra tanda.
+    const avanzando=new Map();
+    function listoSolo(q){
+      const t=impTermino(q);if(!t||t.est||!t.min)return null;
+      const r=t.k>=0?q.partes[t.k]:null,cot=r?r.min:minQ(q),hecho=(r?r.real||0:q.impReal?.min||0)+t.min;
+      if(!(cot>0)||hecho<cot*.7||(r?r.parcial:q.impReal?.parcial))return null;
+      return !r&&qPieces(q).reduce((s,i)=>s+(i.cant||1),0)>1?null:t;
+    }
+    async function avanzaSolo(){
+      if(!autoOn('autoImp')||!canWrite()||!quotesLive||!vivoFresco())return;
+      for(const q of quotes.filter(q=>q.status==='imprimiendo')){
+        const t=listoSolo(q);if(!t)continue;
+        const cl=q.id+t.k+':'+t.fin;if(Date.now()-(avanzando.get(cl)||0)<3e4)continue; // el mismo final no se intenta dos veces seguidas
+        avanzando.set(cl,Date.now());
+        const patch={updatedAt:serverTimestamp()},st=trasImprimir(q);let pasa=true;
+        if(t.k>=0){patch.partes=cierraParte(q.partes,t.k,t);patch.impReal=sumaPartes(patch.partes);pasa=!q.unir&&patch.partes.every(r=>r.fin);}
+        else patch.impReal=impSuma(q,t);
+        const after={...q,...patch};
+        if(pasa){
+          Object.assign(after,{status:st,steps:{...(q.steps||{}),[st]:Date.now()}});
+          Object.assign(patch,{status:st,['steps.'+st]:after.steps[st],autoPaso:{t:Date.now(),a:st,i:t.p.id,k:t.k,fin:t.fin}});
+          const kind=st==='lista'?'listo':'empacando';
+          // El WhatsApp queda escrito, pero lo mandas tú: así ves la pieza antes de decirle al cliente que está
+          if(waPhone(q.telefono)&&(segAuto(q)||autoMsgOn()))patch.autoPend={kind,texto:waText(after,kind),t:Date.now(),app:true};
+        }
+        let ok=false;
+        try{
+          // Con la app abierta en dos teléfonos, solo uno lo mueve
+          ok=await runTransaction(db,async tx=>{
+            const s=await tx.get(qDoc(q.id)),d=s.exists()?s.data():null;if(!d||d.status!=='imprimiendo')return false;
+            if(t.k>=0?!d.partes?.[t.k]||d.partes[t.k].fin||d.partes[t.k].ini!==q.partes[t.k].ini:(Number(d.impReal?.fin)||0)>=t.fin)return false;
+            tx.update(qDoc(q.id),patch);return true;
+          });
+        }catch(_){}
+        if(!ok)continue;
+        if(pasa){notify(q.num+' pasó solo a '+pasoNom(st),t.p.nombre+' terminó. Si no era, puedes deshacerlo en Inicio.','solo-'+q.id);if(q.track)pushTrack(after);}
+        else notify(q.num+': '+parteNom(q,t.k)+' lista',q.unir&&patch.partes.every(r=>r.fin)?'Ya salieron todas las partes: falta unirlas.':t.p.nombre+' terminó su parte.','solo-'+q.id+t.k);
+      }
+    }
+    const pasoNom=st=>st==='lista'?'lista para entregar':'empaque';
+    const pasosSolos=()=>quotes.filter(q=>q.autoPaso?.a&&q.status===q.autoPaso.a&&Date.now()-q.autoPaso.t<864e5);
+    function pasosSolosHTML(){
+      if(!canWrite())return '';
+      return pasosSolos().slice(0,3).map(q=>`<div class="imp-fin"><span class="create-ico"><i class="fa-solid fa-bolt"></i></span><div class="imp-fin-t"><b>${esc(q.num)} pasó solo a ${pasoNom(q.status)}</b><small>${esc(impDe(q.autoPaso.i)?.nombre||'La impresora')} terminó · ${esc(qLabel(q))}</small></div>
+        <div class="imp-fin-b"><button type="button" class="ord-btn ord-btn--main" onclick="pasoOk('${q.id}')">Está bien</button><button type="button" class="ord-btn" onclick="deshacerPaso('${q.id}')">Deshacer</button></div></div>`).join('');
+    }
+    window.pasoOk=id=>qUpdate(id,{autoPaso:null});
+    window.deshacerPaso=async id=>{
+      const q=findQ(id),a=q?.autoPaso;if(!a||q.status!==a.a)return;
+      const patch={status:'imprimiendo',autoPaso:null};
+      if(q.autoPend?.app)patch.autoPend=null;
+      if(a.k>=0&&enPartes(q)){patch.partes=q.partes.map((r,j)=>j===a.k?{...r,fin:0,ini:a.fin}:{...r});patch.impReal=sumaPartes(patch.partes);}
+      if(await qUpdate(id,patch,q.num+' vuelve a imprimiendo ✓')&&q.track)pushTrack({...q,...patch});
+    };
+
+    // ── Pagos reportados: ¿el monto cuadra y la referencia es nueva? Que el dinero llegó lo confirmas tú en el banco ──
+    const refLimpia=r=>String(r||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    // Dos referencias son la misma si son iguales o si una son los últimos dígitos de la otra (6 o más)
+    const mismaRef=(a,b)=>!!a&&!!b&&(a===b||Math.min(a.length,b.length)>=6&&(a.endsWith(b)||b.endsWith(a)));
+    function pagoRepetido(p){
+      const r=refLimpia(p.ref),m=Number(p.monto)||0;if(r.length<4)return '';
+      const vale=(x,monto)=>mismaRef(r,x)&&(r.length>=6&&x.length>=6||Math.abs(monto-m)<.02); // con solo 4 o 5 dígitos hace falta también el mismo monto
+      const o=proofs.find(x=>x.id!==p.id&&vale(refLimpia(x.ref),Number(x.monto)||0));if(o)return 'otro reporte de '+(o.num||'un cliente');
+      const t=allTxs.find(x=>x.type==='Ingreso'&&vale(refLimpia((String(x.concept||'').match(/ref\. (\S+)/)||[])[1]),x.currency==='Bs'?Number(x.amountBs)||0:Number(x.amount)||0));
+      return t?'un pago ya registrado: '+String(t.concept||'').slice(0,60):'';
+    }
+    function revisaPago(p,q){
+      const rep=pagoRepetido(p);if(rep)return {ok:false,t:'Esa referencia ya aparece en '+rep};
+      const m=Number(p.monto)||0,bs=p.moneda==='Bs',pend=qPend(q),nuevo=(q.paidFrac||0)<.001,s=bs?'Bs. ':'$';
+      if(!(m>0))return {ok:false,t:'No dice el monto'};
+      if(!pend)return {ok:false,t:'Este pedido ya está pagado completo'};
+      // En bolívares vale la tasa de hoy, la del pedido o la que hubo el día que pagó
+      const dia=today(new Date(p.creadoEn||Date.now())),tasas=bs?[bcvRate,q.bcvRate,...allTxs.filter(t=>today(txDate(t))===dia).map(t=>t.bcvRate)].filter(x=>x>0):[1];
+      if(!tasas.length)return {ok:null,t:'Sin la tasa BCV no se puede comparar'};
+      const tot=bs?qTotRef(q):qTotDiv(q),es=(f,r)=>Math.abs(m-f*tot*r)<=Math.max(bs?.5*r/100:.01,f*tot*r*.01);
+      if(tasas.some(r=>es(pend,r)))return {ok:true,t:nuevo?'Cuadra: es el pago completo':'Cuadra: es el saldo completo'};
+      if(nuevo&&tasas.some(r=>es(.7,r)))return {ok:true,t:'Cuadra: es el anticipo del 70 %'};
+      const r=tasas[0],meta=(nuevo&&m<.7*tot*r?.7:pend)*tot*r,d=m-meta;
+      if(d>0)return {ok:false,t:'Pagó '+s+fmt(d)+' de más'};
+      return {ok:false,t:'Faltan '+s+fmt(-d)+' para '+(nuevo?(meta<pend*tot*r?'el anticipo del 70 %':'el pago completo'):'el saldo')};
+    }
+    function pagoHTML(p,q){
+      const r=revisaPago(p,q);
+      return `<div class="pago-rev pago-rev--${r.ok?'si':r.ok===false?'no':'x'}"><i class="fa-solid ${r.ok?'fa-circle-check':'fa-triangle-exclamation'}"></i> ${esc(r.t)}.${r.ok?' Confirma que llegó al banco.':''}</div>`;
+    }
+    const pagosTexto=()=>{
+      const l=proofs.map(p=>{const q=quotes.find(q=>q.track&&q.track===p.track);return q?revisaPago(p,q).ok:null;}),no=l.filter(x=>x===false).length;
+      return no?(no>1?no+' no cuadran, revísalos':(l.length>1?'Uno no cuadra':'No cuadra')+', revísalo'):l.length&&l.every(Boolean)?'Cuadra: confirma que llegó al banco':'Revísalo y regístralo';
+    };
+
+    // ── Qué filamento comprar: lo que queda contra lo que gastas por semana y lo que ya aprobaron los clientes ──
+    function compraFil(){
+      const cl=s=>String(s.name||s.material||'').trim().toLowerCase().replace(/\s+/g,' '),g={},de={};
+      spools.forEach(s=>{const k=cl(s);de[s.id]=k;const x=g[k]||(g[k]={n:s.name||s.material,resta:0,peso:0,costo:0,mes:0,usado:0,pide:0});x.resta+=Number(s.restante)||0;if((s.peso||0)>=x.peso){x.peso=s.peso||1000;x.costo=s.costo||0;}});
+      const ap=q=>q.approvedAt||qDate(q).getTime();
+      quotes.forEach(q=>{
+        if(isWon(q))(q.spoolUse||[]).forEach(u=>{const x=g[de[u.id]],d=daysSince(ap(q));if(!x)return;if(d<28)x.mes+=u.g||0;if(d<60)x.usado+=u.g||0;});
+        else if(clientApproved(q))qPieces(q).forEach(i=>{const x=g[de[i.spoolId]];if(x)x.pide+=(i.gramos||0)*(i.cant||1);}); // aprobada por el cliente, todavía sin descontar
+      });
+      return Object.values(g).map(x=>({...x,sem:x.mes/4,queda:x.resta-x.pide})).filter(x=>x.queda<0||(x.usado>0||x.pide>0)&&x.queda<Math.max(LOW_STOCK,x.sem))
+        .map(x=>({...x,compra:Math.max(1,Math.ceil((Math.max(LOW_STOCK,x.sem*2)-x.queda)/(x.peso||1000)))})).sort((a,b)=>a.queda-b.queda);
+    }
+    const compraTexto=l=>'Filamento por comprar:\n'+l.map(x=>'• '+x.compra+' bobina'+(x.compra>1?'s':'')+' de '+x.n+(x.peso?' ('+(x.peso>=1000?String(x.peso/1000).replace('.',',')+' kg':x.peso+' g')+')':'')).join('\n');
+    window.mandaCompra=()=>window.open('https://wa.me/?text='+encodeURIComponent(compraTexto(compraFil())),'_blank','noopener');
+    function compraFilHTML(){
+      const l=compraFil();if(!l.length)return '';
+      const c=l.reduce((s,x)=>s+x.compra*x.costo,0);
+      return `<div class="order-card"><div class="section-label" style="margin:0 0 8px">Toca comprar</div>${l.map(x=>`<div class="prov-row"><div><strong>${x.compra} × ${esc(x.n)}</strong><small>${x.queda<0?'Faltan '+Math.round(-x.queda)+' g para lo que ya aprobaste':'Quedan '+Math.round(x.queda)+' g'}${x.sem>=1?' · gastas unos '+Math.round(x.sem)+' g por semana':''}</small></div>${x.costo?`<span>$${fmt(x.compra*x.costo)}</span>`:''}</div>`).join('')}
+        <div class="order-actions"><button type="button" class="ord-btn ord-btn--wa" onclick="mandaCompra()"><i class="fa-brands fa-whatsapp"></i> Mandar la lista</button>${c?`<span class="pay-info" style="margin:auto 0">Unos $${fmt(c)} en total</span>`:''}</div></div>`;
+    }
+
+    // ── Cotizaciones que nunca respondieron: se guardan como perdidas, y vuelven solas si el cliente la aprueba ──
+    let limpiando=false;
+    async function limpiaMuertas(){
+      if(limpiando||!canWrite()||!quotesLive||!autoOn('autoPerdidas'))return;
+      const vuelve=q=>q.status==='rechazada'&&q.autoPerdida&&q.track&&(clientOks[q.track]?.creadoEn||0)>q.autoPerdida;
+      const muere=q=>q.status==='enviada'&&(q.reminders||0)>=2&&q.remindedAt>0&&daysSince(q.remindedAt)>=5&&!(q.paidFrac>0)&&!clientApproved(q)&&!hayPago(q);
+      const a=quotes.filter(muere).slice(0,100),b=quotes.filter(vuelve).slice(0,100);if(!a.length&&!b.length)return;
+      limpiando=true;
+      try{
+        const w=writeBatch(db),at=Date.now();
+        a.forEach(q=>w.update(qDoc(q.id),{status:'rechazada',motivo:'No respondió',autoPerdida:at,updatedAt:serverTimestamp()}));
+        b.forEach(q=>w.update(qDoc(q.id),{status:'enviada',motivo:'',autoPerdida:0,updatedAt:serverTimestamp()}));
+        await w.commit(); // el enlace del cliente no se toca: si entra, todavía puede aprobarla
+        if(a.length)showToast(a.length>1?a.length+' cotizaciones sin respuesta pasaron a perdidas':a[0].num+' pasó a perdidas: no respondió');
+        if(b.length)showToast(b[0].num+' volvió: el cliente la aprobó ✓');
+      }catch(_){}
+      setTimeout(()=>{limpiando=false;},5000);
+    }
+    const perdidasSolas=()=>quotes.filter(q=>q.status==='rechazada'&&q.autoPerdida&&Date.now()-q.autoPerdida<3*864e5);
+    window.verPerdidas=()=>openModal('Pasaron a perdidas',`<div class="settings-desc">Les recordaste dos veces y no respondieron. Si alguna sigue viva, recupérala.</div>${perdidasSolas().map(q=>`<div class="act-row"><div class="act-info"><strong>${esc(q.num||'')} · ${esc(q.cliente||'')}</strong><span>${esc(qLabel(q))} · $${fmt(qTotRef(q))}</span></div><button type="button" class="ord-btn" onclick="recuperaPerdida('${q.id}',this)">Recuperar</button></div>`).join('')}`,closeModal,'Cerrar');
+    window.recuperaPerdida=async(id,b)=>{if(await qUpdate(id,{status:'enviada',motivo:'',autoPerdida:0,remindedAt:Date.now()},(findQ(id)?.num||'')+' recuperada ✓')&&b){b.disabled=true;b.textContent='Recuperada ✓';}};
