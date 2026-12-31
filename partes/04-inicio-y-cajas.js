@@ -87,7 +87,7 @@
     function cajasCalc(sinId){
       const c=cajasCfg(),t0=new Date(c.desde+'T00:00:00').getTime(),fij=fijosTotal(c);
       const ent={rep:0,op:0,deuda:0,reg:0,res:0,sueldo:0,crec:0},sal={...ent},opMes={};
-      const lista=allTxs.filter(t=>t.id!==sinId&&txDate(t).getTime()>=t0&&(t.type==='Ingreso'||t.type==='Egreso'))
+      const lista=allTxs.filter(t=>t.id!==sinId&&txDate(t).getTime()>=t0&&['Ingreso','Egreso','Ajuste'].includes(t.type))
         .sort((a,b)=>txDate(a)-txDate(b)||((a.createdAt?.seconds||0)-(b.createdAt?.seconds||0)));
       lista.forEach(t=>{
         const amt=Number(t.amount)||0;
@@ -189,12 +189,13 @@
       const enMeta=[c.fij>0&&'op',cf.deuda>0&&'deuda',cf.meta>0&&'reg'];
       return `<div class="gz"><small>Puedes gastar en ti</small><b${neg(c.saldo.sueldo)}>${mon(c.saldo.sueldo)}</b><small>${c.total<-0.005?`En total las cajas van en ${mon(c.total)}: salió más de lo que entró.`:`De ${mon(c.total)} que deberías tener en total`}</small></div>
         ${pos.length>1?`<div class="gz-pila" aria-hidden="true">${pos.map(k=>`<i class="ck-${k}" style="flex:${c.saldo[k]}"></i>`).join('')}</div>`:''}
+        ${dineroHTML()}
         ${canWrite()?`<div class="gz-acc"><button type="button" class="btn-ghost" onclick="abrirMov('Egreso')">Anotar gasto</button><button type="button" class="btn-ghost" onclick="abrirMov('Cambio')">Cambiar moneda</button></div>`:''}
         ${metas?`<div class="home-sec"><h3>Metas</h3></div>${metas}`:''}
         <div class="home-sec"><h3>Guardado</h3></div>
         ${orden.filter(k=>k!=='sueldo'&&!enMeta.includes(k)).map(k=>`<div class="gz-f"><span><i class="ck-${k}"></i><b>${CAJA_NOM[k]}</b><u${neg(c.saldo[k])}>${mon(c.saldo[k])}</u></span><small>${CAJA_USO[k]}</small></div>`).join('')}
         ${ad.gasto>0||ad.n?`<div class="caja-ads ${ad.gan>=ad.gasto*2?'ok':''}">Publicidad este mes: gastaste $${fmt(ad.gasto)} y llegaron ${ad.n} pedido${ad.n!==1?'s':''} por anuncios, con $${fmt(ad.gan)} de ganancia. ${ad.gasto>0?(ad.gan>=ad.gasto*2?'Se paga sola: puedes subir el presupuesto.':'Aún no deja el doble: revisa el producto o la foto antes de subir.'):''}</div>`:''}
-        <div class="caja-tip">Cada domingo compara el total con tu dinero real (bancos, Binance y efectivo). Los bolívares que no vayas a usar esta semana, pásalos a dólares.</div>`;
+        <div class="caja-tip">Los bolívares que no vayas a usar esta semana, pásalos a dólares.</div>`;
     }
 
     let dashVista='resumen';
@@ -388,7 +389,7 @@
       const expenseBs=txs.filter(t=>t.type==='Egreso').reduce((s,t)=>s+txBs(t),0);
       const net=income-expense;
       const byMethod={};METHODS.forEach(m=>byMethod[m]=0);
-      allTxs.forEach(t=>{if(t.type==='Cambio')return;byMethod[t.paymentMethod]=(byMethod[t.paymentMethod]||0)+(t.type==='Ingreso'?t.amount:-t.amount);});
+      allTxs.forEach(t=>{if(t.type==='Cambio')return;byMethod[t.paymentMethod]=(byMethod[t.paymentMethod]||0)+(t.type!=='Egreso'?t.amount:-t.amount);});
       const pct=income+expense>0?Math.round((income/(income+expense))*100):0;
 
       // Utilidad estimada: ingresos − egresos operativos (no resta inversión ni pago a socios)
@@ -481,9 +482,10 @@
         else if(kind==='recordar')rows.push(row('fa-regular fa-clock','r',c+' no responde',n+' · '+esc(txt),wa('Recordar',`remindOne('${q.id}','recordar',this)`)));
         else rows.push(row('fa-solid fa-file-invoice-dollar','r','Enviar cotización a '+c,n+' · '+esc(txt),wa('Enviar',`remindOne('${q.id}','enviar',this)`)));
       });
-      const pl=(n,u,v)=>n+' '+(n!==1?v:u),vis=new Set(rl.slice(0,3).map(r=>r.q.id));
+      rows.push(...dineroHoy(row));
+      const pl=(n,u,v)=>n+' '+(n!==1?v:u),sinC=todos.filter(n=>!n.compra).length,vis=new Set(rl.slice(0,3).map(r=>r.q.id));
       entregas(today()).filter(q=>!vis.has(q.id)).forEach(q=>rows.push(entregaRow(q)));
-      if(todos.length)rows.push(row('fa-solid fa-microphone-lines','r',pl(todos.length,'tarea pendiente','tareas pendientes'),'Dictadas, de la web o de WhatsApp',null,`goTab('tasks')`));
+      if(sinC)rows.push(row('fa-solid fa-microphone-lines','r',pl(sinC,'tarea pendiente','tareas pendientes'),'Dictadas, de la web o de WhatsApp',null,`goTab('tasks')`));
       if(a.pagos)rows.push(row('fa-solid fa-receipt','c',pl(a.pagos,'pago reportado','pagos reportados'),'Revísalo y regístralo',null,`goTab('orders')`));
       if(a.aprobadas)rows.push(row('fa-solid fa-circle-check','r',pl(a.aprobadas,'cotización aprobada','cotizaciones aprobadas'),'Falta que la confirmes',null,`goTab('orders')`));
       if(a.atrasados)rows.push(row('fa-solid fa-calendar-xmark','n',pl(a.atrasados,'pedido atrasado','pedidos atrasados'),'Pasó la fecha prometida',null,`goTab('orders')`));
@@ -503,6 +505,7 @@
     window.openCreate=()=>{
       const op=[
         ['fa-solid fa-arrow-right-arrow-left','Movimiento','Ingreso, gasto o cambio de moneda',"closeModal();openForm()",canWrite()],
+        ['fa-solid fa-camera','Compra con captura','Elige la foto del pago y se llena sola',"closeModal();pideCaptura()",canWrite()],
         ['fa-solid fa-file-invoice-dollar','Cotización','Calcula el precio y guárdala en Pedidos',"closeModal();goTab('cotizador')",true],
         ['fa-solid fa-microphone','Tarea','Díctala y se separa sola en tareas',"closeModal();goTab('tasks');if(window.talkTasks)talkTasks()",canWrite()],
         ['fa-solid fa-wave-square','Hablar con el asistente','Cotiza, anota o registra por voz o texto',"closeModal();openAssistant()",canWrite()]

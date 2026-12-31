@@ -163,7 +163,7 @@
     }
     const impDe=id=>id?misImpresoras().find(p=>p.id===id):null;
     function subscribeImpresoras(){
-      subscribeVivo();
+      subscribeVivo();miraDinero();
       if(unsubImp)unsubImp();
       impresoras=null;
       unsubImp=onSnapshot(doc(db,'users',ws,'settings','impresoras'),s=>{

@@ -1852,3 +1852,18 @@ html[data-theme] .ped-d .ped-btn{min-height:44px;padding:0 0 0 14px;background:n
 .asst,.hoja-fondo{height:var(--alto,100dvh);bottom:auto;}.asst-box{height:min(calc(var(--alto,100dvh) - 24px),680px);}.hoja{max-height:calc(var(--alto,100dvh) - env(safe-area-inset-top,0px) - 12px);}
 /* En el teléfono, arriba va la tasa BCV; la de cobro sigue en el conversor y en Ajustes */
 @media(max-width:899px){.topbar #cobro-pill{display:none;}.topbar #bcv-pill{display:block;}html.vidrio .topbar #bcv-pill{display:flex;}}
+
+/* ── Dinero real ── */
+.mov-r{display:flex;gap:10px;}.mov-r .dict-mov{flex:1;min-width:0;padding-left:10px;padding-right:10px;}
+.din-real{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;text-align:left;margin:18px 0 0;padding:16px 18px;border:0;border-radius:22px;background:var(--green);color:var(--on,#fff);font:inherit;cursor:pointer;}
+.din-real small{display:block;font-size:14px;opacity:.88;}.din-real b{font-size:23px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+.din-real em{flex:none;font-style:normal;font-weight:600;font-size:15px;padding:11px 18px;border-radius:99px;background:var(--on,#fff);color:var(--green);}
+.din-c{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px solid var(--border);}
+.din-c label{font-weight:600;font-size:16px;}.din-c small{display:block;font-weight:400;font-size:13px;color:var(--text2);}
+.din-c input{width:46%;min-width:0;text-align:right;font:inherit;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;padding:12px 14px;border:1px solid var(--border);border-radius:15px;background:var(--bg);color:var(--text);}
+.din-t{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 18px;border-top:1px solid var(--border);}.din-t b{font-size:26px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+.din-r{padding:4px 0 16px;}.din-r small{display:block;color:var(--text2);font-size:14px;}.din-r b{display:block;font-size:42px;line-height:1.1;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums;}
+.din-p{font-size:20px;font-weight:600;letter-spacing:-.01em;margin-bottom:4px;}.din-ok{padding:14px 0 22px;font-weight:600;}.din-ok i{color:var(--green);margin-right:6px;}
+.din-ch{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 18px;}.din-ch button{min-height:44px;padding:0 17px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--text);font:inherit;font-size:15px;font-weight:500;cursor:pointer;}
+.din-ch .on{background:var(--green);border-color:var(--green);color:var(--on,#fff);}
+.act-row.din-f{flex-wrap:nowrap;}.din-f .act-info{flex:1;min-width:0;}.din-f .act-info strong{font-size:16px;}

@@ -114,6 +114,54 @@ export default async function({ev,sl,ok,s}){
   await ev("[...document.querySelectorAll('.ver-marca')].find(b=>b.innerText.includes('3dproject.ve')).click()");await sl(150);
   ok('queda como al principio',await ev(`return ${marca}==='#2f5145'&&document.getElementById('tl-nombre').value==='3dproject.ve'`));
   ok('arriba se ve la tasa BCV y no la de cobro',await ev("goTab('dashboard');const v=i=>document.getElementById(i).offsetWidth>0;return v('bcv-pill')&&!v('cobro-pill')&&/^BCV Bs\\.\\d/.test(document.getElementById('bcv-pill').textContent)"),await ev("return document.getElementById('bcv-pill').textContent"));
+  // Dinero real: contar, explicar la diferencia y anotar compras leídas
+  const pon2=(id,v)=>`document.getElementById('${id}').value='${v}';`,txt="document.getElementById('g-modal').innerText",movs="Object.values(__db.transactions)";
+  await ev("window.confirm=()=>true;goTab('dashboard');setDashVista('cajas')");await sl(150);
+  ok('Cajas ofrece contar el dinero',await ev("return !!document.querySelector('.din-real')"));
+  await ev("abrirConteo()");
+  await ev(pon2('din-binance','1000')+"sumaConteo()");ok('suma las cuentas',await ev("return document.getElementById('din-tot').textContent.replace(/\\s/g,'')==='$1.000,00'"),await ev("return document.getElementById('din-tot').textContent"));
+  await ev("document.getElementById('g-modal-save').click()");await hasta(`return /Sobran/.test(${txt})`);
+  ok('si hay de más, lo dice',await ev(`return /Sobran \\$/.test(${txt})&&/La app calcula/.test(${txt})`),await ev(`return ${txt}`));
+  await ev("[...document.querySelectorAll('.din-ch button')].find(b=>b.textContent==='Ya lo tenía de antes').click();document.getElementById('g-modal-save').click()");await hasta(`return /cuadra/.test(${txt})`);
+  ok('el saldo de antes cuadra la cuenta',await ev(`return /Tu dinero cuadra/.test(${txt})&&${movs}.some(t=>t.type==='Ajuste'&&t.category==='Saldo inicial')`),await ev(`return ${txt}`));
+  ok('el ajuste no cuenta como venta',await ev("closeModal();setDashVista('resumen');return !document.getElementById('main-content').innerText.includes('1.000,00')"));
+  await ev("setDashVista('cajas');abrirConteo();"+pon2('din-binance','940')+pon2('din-banco','0')+"document.getElementById('g-modal-save').click()");await hasta(`return /Faltan/.test(${txt})`);
+  ok('dice cuánto falta',await ev(`return /Faltan \\$60,00/.test(${txt})`),await ev(`return ${txt}`));
+  await ev("document.getElementById('g-modal-save').click()");await sl(80);ok('pide una razón',await ev(`return /Faltan/.test(${txt})&&!${movs}.some(t=>t.conteo&&t.type==='Egreso')`));
+  await ev("[...document.querySelectorAll('.din-ch button')].find(b=>b.textContent==='No me acuerdo').click();"+pon2('din-m','90')+"document.getElementById('g-modal-save').click()");await sl(120);ok('no deja anotar más de lo que falta',await ev(`return !${movs}.some(t=>t.conteo&&t.type==='Egreso')`));
+  await ev(pon2('din-m','20')+"document.getElementById('g-modal-save').click()");await hasta(`return /Faltan \\$40,00/.test(${txt})`);ok('queda el resto por explicar',await ev(`return /Faltan \\$40,00/.test(${txt})`),await ev(`return ${txt}`));
+  await ev("[...document.querySelectorAll('.din-ch button')].find(b=>b.textContent==='Filamento').click();document.getElementById('g-modal-save').click()");await sl(250);
+  ok('filamento abre la compra llena',await ev("return document.getElementById('f-cat').value==='Filamento'&&document.getElementById('f-fil').style.display!=='none'&&/^40/.test(document.getElementById('f-amount').value)"),await ev("return document.getElementById('f-amount').value"));
+  await ev(pon2('f-method','Binance')+pon2('fil-color','Rojo')+pon2('fil-prov','Tienda Uno')+pon2('fil-marca','Kingroon')+"await saveTx()");await hasta(`return /cuadra/.test(${txt})&&document.getElementById('g-modal').style.display==='flex'`);
+  ok('al guardarla vuelve al conteo y cuadra',await ev(`return document.getElementById('g-modal').style.display==='flex'&&/Tu dinero cuadra/.test(${txt})`),await ev(`return ${txt}`));
+  await ev("document.getElementById('g-modal-save').click();goTab('orders');goTab('dashboard')");await sl(120);ok('Cajas muestra lo que hay de verdad',await ev("return /\\$940,00/.test(document.querySelector('.din-real').innerText)&&/hoy/.test(document.querySelector('.din-real').innerText)"),await ev("return document.querySelector('.din-real').innerText"));
+  // Captura: la IA lee y se llena con lo que se le compra siempre a esa tienda
+  const captura=c=>`window.__f=window.fetch;window.fetch=async(u,o)=>String(u).includes('cotizador-ia')?(window.__pide=JSON.parse(o.body),Response.json({compra:${JSON.stringify(c)}})):__f(u,o);const cv=document.createElement('canvas');cv.width=cv.height=60;const bl=await new Promise(r=>cv.toBlob(r,'image/png'));await leerCaptura(new File([bl],'a.png',{type:'image/png'}));window.fetch=__f;`;
+  const cap={monto:25,moneda:'USD',fecha:'2026-12-20',metodo:'Zelle',beneficiario:'TIENDA UNO',concepto:'',ref:'ABC123',material:'',color:'',cantidad:0};
+  await ev(captura(cap));await sl(150);
+  ok('la captura llena la compra con lo de siempre',await ev("const v=i=>document.getElementById(i).value;return __pide.tipo==='compra'&&v('f-type')==='Egreso'&&v('f-cat')==='Filamento'&&/^25/.test(v('f-amount'))&&v('f-method')==='Zelle'&&v('fil-color')==='Rojo'&&v('fil-marca')==='Kingroon'&&v('f-date')==='2026-12-20'"),await ev("const v=i=>document.getElementById(i).value;return [v('f-type'),v('f-cat'),v('f-amount'),v('f-method'),v('fil-color'),v('fil-marca'),v('fil-prov'),v('f-date')].join()"));
+  await ev("await saveTx()");await sl(150);ok('guarda la referencia',await ev(`return ${movs}.filter(t=>t.refPago==='ABC123').length===1`));
+  await ev("window.confirm=m=>{window.__preg=m;return !/ya está anotada/.test(m)};"+captura(cap));await sl(150);ok('avisa si esa captura ya se anotó',await ev("return /ya está anotada/.test(window.__preg||'')&&document.getElementById('tx-modal').style.display!=='flex'"));
+  await ev("window.confirm=()=>true;"+captura(null));await sl(120);ok('sin monto no inventa nada',await ev("return document.getElementById('tx-modal').style.display!=='flex'&&/monto/.test(document.getElementById('toast').textContent)"));
+  // Compra por WhatsApp, bobina en negativo y gastos fijos
+  await ev("__db.quotes.compra_1={status:'porcotizar',hecha:false,num:'Compra',origen:'compra',creadoEn:Date.now(),texto:'Confirmar compra: $12',datos:{},compra:{monto:12,moneda:'USD',fecha:'2026-12-21',metodo:'Efectivo',beneficiario:'Bolsas Maracay',concepto:'Bolsas',ref:''}};const k=Object.keys(__db.quotes)[0];await cambiarCategoria('q8','Otros');goTab('dashboard');setDashVista('resumen')");await sl(200);
+  ok('la compra de WhatsApp sale en Para hoy',await ev("return /¿Anoto esta compra\\?/.test(document.getElementById('main-content').innerText)"));
+  await ev("goTab('tasks')");await sl(100);ok('y en Tareas, con Anotar en vez de Cotizar',await ev("return [...document.querySelectorAll('.todo-row')].some(r=>/Confirmar compra/.test(r.innerText)&&/Anotar/.test(r.innerText)&&!/Cotizar/.test(r.innerText))"));
+  await ev("anotarCompra('compra_1');await saveTx()");await sl(200);ok('al guardarla queda hecha',await ev(`return __db.quotes.compra_1.hecha===true&&${movs}.some(t=>t.concept==='Bolsas'&&t.category==='Materiales'&&t.amount===12)`),await ev(`return JSON.stringify(${movs}.slice(-1))`));
+  await ev("anotarCompra('compra_1')");await sl(80);await ev("closeForm();openForm();document.getElementById('f-concept').value='Suelto';document.getElementById('f-amount').value='3';await saveTx()");await sl(100);ok('un movimiento normal no hereda datos de otra compra',await ev(`const t=${movs}.find(t=>t.concept==='Suelto');return t&&!t.beneficiario&&!t.refPago`));
+  await ev("__bobinas({bobneg:{name:'Kingroon Rojo',material:'PLA',color:'Rojo',marca:'Kingroon',peso:1000,restante:-150,costo:18}});goTab('dashboard');setDashVista('resumen')");await sl(200);
+  ok('si usó más gramos de los que tiene, pregunta',await ev("return /¿Compraste otra bobina\\?/.test(document.getElementById('main-content').innerText)&&/150 g más/.test(document.getElementById('main-content').innerText)"));
+  await ev("reponeBobina('bobneg')");await sl(150);ok('abre la compra con esa bobina',await ev("const v=i=>document.getElementById(i).value;return v('f-cat')==='Filamento'&&v('fil-color')==='Rojo'&&v('fil-gramos')==='1000'&&v('fil-prov')==='Tienda Uno'"),await ev("const v=i=>document.getElementById(i).value;return [v('f-cat'),v('fil-color'),v('fil-gramos'),v('fil-prov'),v('f-amount')].join()"));
+  await ev(pon2('f-method','Efectivo')+"await saveTx()");await sl(250);
+  ok('la nueva descuenta lo ya usado y la vieja queda en cero',await ev("const l=Object.entries(__db.log).map(x=>x[1]);const j=JSON.stringify(l);return /bobneg/.test(j)&&l.some(x=>x[1]?.endsWith?.('spools/bobneg')&&x[2]?.restante===0)&&l.some(x=>/spools\\//.test(x[1]||'')&&!/bobneg/.test(x[1])&&/-150/.test(JSON.stringify(x[2])))"),await ev("return JSON.stringify(__db.log.filter(l=>/spools/.test(l[1])).slice(-4))"));
+  const faltan=await ev("goTab('dashboard');abrirFijos();return document.querySelectorAll('.din-f').length");
+  if(new Date().getDate()>=5){
+    await ev("document.querySelector('.din-f button').click()");await sl(150);await ev(pon2('f-method','Zelle')+"await saveTx()");await sl(200);
+    ok('al pagar un gasto fijo sale de la lista',await ev("abrirFijos();const n=document.querySelectorAll('.din-f').length;closeModal();return n")===faltan-1);
+  }else ok('los primeros días no pide gastos fijos',faltan===0);
+  ok('los ajustes no se editan por error',await ev(`const id=Object.keys(__db.transactions).find(k=>__db.transactions[k].type==='Ajuste');editTx(id);return document.getElementById('tx-modal').style.display!=='flex'`));
+  await ev("goTab('orders');setOrdersView('reportes')");await sl(150);ok('Reportes sigue abriendo con ajustes',await ev("return document.getElementById('main-content').innerText.length>100"));
+  await ev("goTab('dashboard');setDashVista('resumen')");
   // Las ventanas nunca quedan atascadas: caben en la pantalla, se desplazan y la X se puede tocar (también con teclado)
   for(const alto of [844,667,360]){
     await s('Emulation.setDeviceMetricsOverride',{width:375,height:alto,deviceScaleFactor:1,mobile:true});await sl(150);
@@ -126,7 +174,7 @@ export default async function({ev,sl,ok,s}){
   // Todas las demás ventanas, en pantalla baja: la X se puede tocar, el final se alcanza y "atrás" las cierra
   for(const alto of [667,360]){
     await s('Emulation.setDeviceMetricsOverride',{width:375,height:alto,deviceScaleFactor:1,mobile:true});await sl(150);
-    for(const [n,abre] of [['crear','openCreate()'],['notificaciones','openNotes()'],['recordatorios','openReminders()'],['meta','editMeta()'],['asistente inicial','openOnboarding()'],['trabajo nuevo','nuevoTrabajo()'],['impresora nueva','editImpresora()'],['asistente','openAssistant()'],['pedido',"goTab('orders');openPedido('q2')"]]){
+    for(const [n,abre] of [['crear','openCreate()'],['contar dinero','abrirConteo()'],['gastos fijos','abrirFijos()'],['notificaciones','openNotes()'],['recordatorios','openReminders()'],['meta','editMeta()'],['asistente inicial','openOnboarding()'],['trabajo nuevo','nuevoTrabajo()'],['impresora nueva','editImpresora()'],['asistente','openAssistant()'],['pedido',"goTab('orders');openPedido('q2')"]]){
       await ev(`goTab('dashboard');${abre}`);await sl(220);
       const r=await ev(`const F=['.asst','.g-modal','.hoja-fondo'].flatMap(q=>[...document.querySelectorAll(q)]).find(e=>getComputedStyle(e).display!=='none');if(!F)return {falta:1};await Promise.all(F.getAnimations({subtree:true}).filter(a=>a.effect.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));const x=[...F.querySelectorAll('.modal-x,.hoja-x')].find(b=>!b.classList.contains('wa')),b=F.firstElementChild,q=x.getBoundingClientRect(),z=b.getBoundingClientRect();const o={x:q.top>=0&&q.bottom<=innerHeight&&!!document.elementFromPoint(q.left+q.width/2,q.top+q.height/2)?.closest('.modal-x,.hoja-x'),cabe:z.top>=-1&&z.bottom<=innerHeight+1,baja:b.scrollHeight<=b.clientHeight+1||['auto','scroll'].includes(getComputedStyle(b).overflowY)};history.back();await new Promise(r=>setTimeout(r,250));o.atras=!F.isConnected||getComputedStyle(F).display==='none';if(!o.atras)x.click();return o`);
       ok('ventana '+n+' a '+alto,r&&r.x&&r.cabe&&r.baja&&r.atras,JSON.stringify(r));

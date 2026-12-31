@@ -220,7 +220,7 @@
 
     // Categorías: se conservan las originales (compatibilidad con registros existentes) y se agregan nuevas
     const CATS_IN=['Ventas','Servicios','Venta de equipos','Otros ingresos'];
-    const CATS_OUT=['Materiales','Filamento','Repuestos','Publicidad','Pago a Proveedores','Gastos Operativos','Inversión','Pago a Socios','Pago de deuda','Otros gastos'];
+    const CATS_OUT=['Materiales','Filamento','Repuestos','Publicidad','Pago a Proveedores','Gastos Operativos','Inversión','Pago a Socios','Pago de deuda','Diferencia de cambio','Sin identificar','Otros gastos'];
     const CATS=[...CATS_IN,...CATS_OUT];
     // Egresos que NO restan a la utilidad operativa (son reparto o capital)
     const NON_OPEX=['Inversión','Pago a Socios','Pago de deuda'];

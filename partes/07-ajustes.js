@@ -194,7 +194,7 @@
     };
 
     function txRow(tx,full){
-      const isInc=tx.type==='Ingreso';
+      const isInc=tx.type==='Ingreso'||tx.type==='Ajuste';
       const d=tx.date?.seconds?tx.date:{seconds:new Date(tx.date).getTime()/1000};
       return`<div class="tx-item ${isAdmin()?'tx-tap':''}" ${isAdmin()?`onclick="if(!event.target.closest('button'))editTx('${tx.id}')"`:''}>
         <div class="tx-dot ${isInc?'dot-in':tx.type==='Cambio'?'dot-cambio':'dot-out'}"></div>

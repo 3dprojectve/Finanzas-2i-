@@ -36,6 +36,7 @@
     window.editTx=id=>{
       if(!isAdmin()){showToast('Solo un administrador puede editar','err');return;}
       const tx=allTxs.find(t=>t.id===id);if(!tx)return;
+      if(tx.type==='Ajuste'){showToast('Los ajustes no se editan: elimínalo en Historial y cuenta tu dinero otra vez','err');return;}
       openForm();
       editingTx=tx;
       const el=i=>document.getElementById(i);
@@ -97,6 +98,8 @@
         date:new Date(dateStr+'T12:00:00'),caja:caja||null
       };
       if(fil)data.filamento=fil;
+      const extra=old?null:movExtra;let bobs=null;
+      if(!old)Object.assign(data,datosExtra());
       // Pedido al que pertenece este pago (si es de uno) y cómo cambia lo cobrado
       const qid=old?old.quoteId:pendingPay?.id;
       const q=qid?findQ(qid):null;
@@ -117,13 +120,14 @@
                 costo,peso:fil.gramos,restante:fil.gramos,compraTx:nuevo.id,createdAt:serverTimestamp()});
               ids.push(r.id);
             }
-            updateDoc(nuevo,{bobinas:ids}).catch(()=>{});
+            updateDoc(nuevo,{bobinas:ids}).catch(()=>{});bobs=ids;
             showToast(fil.cant>1?fil.cant+' bobinas agregadas al inventario ✓':'Bobina agregada al inventario ✓');
           }
         }
       }catch(_){if(btn)btn.disabled=false;showToast('No se pudo guardar. Revisa tu conexión o tus permisos.','err');return;}
       if(btn)btn.disabled=false;
       if(q&&paid!==(q.paidFrac||0))setPaid(q,paid);
+      cierraExtra(extra,bobs);
       // El comprobante del cliente queda marcado como ya registrado
       if(!old&&pendingPay?.proof)updateDoc(doc(db,'comprobantes',pendingPay.proof),{estado:'registrado',revisadoPor:currentUser.email||''}).catch(()=>{});
       document.getElementById('tx-form').reset();
@@ -278,7 +282,7 @@
     };
 
     window.openForm=()=>{
-      movQueue=[];
+      movQueue=[];movExtra=null;
       document.querySelector('#f-method option[value=""]')?.remove();
       const fd=document.getElementById('f-del');if(fd)fd.style.display='none';
       pendingPay=null;editingTx=null;
@@ -330,7 +334,7 @@
       if(cur==='Bs')ri.textContent=amt?`Bs. ${fmt(amt)} ÷ ${fmt(r)} = se registran $${fmt(amt/r)}`:`Se convertirá a USD con Bs. ${fmt(r)} por dólar`;
       else ri.textContent=amt?`$${fmt(amt)} × ${fmt(r)} = Bs. ${fmt(amt*r)}`:`BCV hoy: Bs.${fmt(bcvRate)} · Paralelo: Bs.${fmt(parRate)}`;
     };
-    window.closeForm=()=>{document.getElementById('tx-modal').style.display='none';pendingPay=null;editingTx=null;movQueue=[];};
+    window.closeForm=()=>{document.getElementById('tx-modal').style.display='none';pendingPay=null;editingTx=null;movQueue=[];movExtra=null;vuelveConteo();};
     window.refetchRates=async()=>{showToast('Actualizando…');await fetchRates();render();showToast('Tasas actualizadas ✓');};
 
     // ── Toast ─────────────────────────────────
